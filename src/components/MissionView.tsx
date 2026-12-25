@@ -1,0 +1,295 @@
+import React, { useMemo, useState } from 'react';
+import { useCare } from '../context/CareContext';
+import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
+import { getMemberPathLabel } from '../utils/scope';
+import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { ArrowUpDown, Compass, Phone, Search, Sparkles } from 'lucide-react';
+
+interface MissionViewProps {
+  scope: ScopeSelection;
+  initialBucket?: string;
+}
+
+interface MissionBucket {
+  id: string;
+  label: string;
+  category: 'Worship' | 'Tithe' | 'Preaching';
+  pillClass: string;
+  badgeClass: string;
+  match: (stats: ReturnType<typeof computeMemberStats>) => boolean;
+}
+
+const MISSION_BUCKETS: MissionBucket[] = [
+  {
+    id: '0w',
+    label: '0 Worship',
+    category: 'Worship',
+    pillClass: 'from-rose-500 to-pink-500',
+    badgeClass: 'bg-rose-100 text-rose-700',
+    match: (s) => s.attendanceTotal === 0,
+  },
+  {
+    id: '1w',
+    label: '1 Worship',
+    category: 'Worship',
+    pillClass: 'from-orange-500 to-amber-500',
+    badgeClass: 'bg-orange-100 text-orange-700',
+    match: (s) => s.attendanceTotal === 1,
+  },
+  {
+    id: '2w',
+    label: '2 Worship',
+    category: 'Worship',
+    pillClass: 'from-amber-500 to-yellow-500',
+    badgeClass: 'bg-amber-100 text-amber-800',
+    match: (s) => s.attendanceTotal === 2,
+  },
+  {
+    id: '3w',
+    label: '3 Worship',
+    category: 'Worship',
+    pillClass: 'from-teal-500 to-emerald-500',
+    badgeClass: 'bg-teal-100 text-teal-700',
+    match: (s) => s.attendanceTotal === 3,
+  },
+  {
+    id: 'tithe0',
+    label: 'Tithe 0',
+    category: 'Tithe',
+    pillClass: 'from-pink-600 to-rose-600',
+    badgeClass: 'bg-pink-100 text-pink-700',
+    match: (s) => !s.tithePaidAny,
+  },
+  {
+    id: 'p0',
+    label: 'Preaching 0',
+    category: 'Preaching',
+    pillClass: 'from-slate-500 to-slate-600',
+    badgeClass: 'bg-slate-100 text-slate-700',
+    match: (s) => s.preachingTotalDays === 0,
+  },
+  {
+    id: 'p1_4',
+    label: 'Preaching 1~4',
+    category: 'Preaching',
+    pillClass: 'from-sky-500 to-blue-500',
+    badgeClass: 'bg-sky-100 text-sky-700',
+    match: (s) => s.preachingTotalDays >= 1 && s.preachingTotalDays <= 4,
+  },
+  {
+    id: 'p5_8',
+    label: 'Preaching 5~8',
+    category: 'Preaching',
+    pillClass: 'from-indigo-500 to-violet-500',
+    badgeClass: 'bg-indigo-100 text-indigo-700',
+    match: (s) => s.preachingTotalDays >= 5 && s.preachingTotalDays <= 8,
+  },
+  {
+    id: 'p9_12',
+    label: 'Preaching 9~12',
+    category: 'Preaching',
+    pillClass: 'from-violet-500 to-purple-600',
+    badgeClass: 'bg-violet-100 text-violet-700',
+    match: (s) => s.preachingTotalDays >= 9 && s.preachingTotalDays <= 12,
+  },
+  {
+    id: 'p12plus',
+    label: 'Preaching 12+',
+    category: 'Preaching',
+    pillClass: 'from-emerald-500 to-green-600',
+    badgeClass: 'bg-emerald-100 text-emerald-700',
+    match: (s) => s.preachingTotalDays > 12,
+  },
+];
+
+export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }) => {
+  const { monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
+  const [selectedBucketId, setSelectedBucketId] = useState<string>(initialBucket || '0w');
+  const [search, setSearch] = useState('');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+
+  const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
+  const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
+
+  const memberStats = useMemo(() => {
+    const members = filterMembersByScope(scopedHierarchy.members, scope);
+    return members.map((member) => ({
+      member,
+      stats: computeMemberStats(recordsByMember[member.id], weeks, daysInMonth),
+    }));
+  }, [scopedHierarchy.members, scope, recordsByMember, weeks, daysInMonth]);
+
+  const bucketCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    MISSION_BUCKETS.forEach((b) => {
+      map[b.id] = memberStats.filter((x) => b.match(x.stats)).length;
+    });
+    return map;
+  }, [memberStats]);
+
+  const activeBucket =
+    MISSION_BUCKETS.find((b) => b.id === selectedBucketId) || MISSION_BUCKETS[0];
+
+  const activeList = useMemo(() => {
+    let list = memberStats.filter((x) => activeBucket.match(x.stats));
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(
+        ({ member }) =>
+          member.name.toLowerCase().includes(q) ||
+          getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
+      );
+    }
+    return [...list].sort((a, b) =>
+      sortOrder === 'asc'
+        ? a.member.name.localeCompare(b.member.name)
+        : b.member.name.localeCompare(a.member.name)
+    );
+  }, [memberStats, activeBucket, search, sortOrder, fullHierarchy]);
+
+  return (
+    <div className="space-y-4">
+      {/* Mission Banner */}
+      <div className="care-card rounded-3xl p-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-500 via-pink-500 to-violet-500 text-white flex items-center justify-center shadow-md shadow-pink-200">
+            <Compass className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-1.5">
+              Mission Care Lists
+              <Sparkles className="w-4 h-4 text-amber-500" />
+            </h2>
+            <p className="text-xs text-slate-500 font-medium">
+              Tap any category below to view members for care follow-up
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* 10 Mission Category Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+        {MISSION_BUCKETS.map((b) => {
+          const isSelected = b.id === activeBucket.id;
+          const count = bucketCounts[b.id] ?? 0;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setSelectedBucketId(b.id)}
+              className={`rounded-2xl p-3 text-left transition-all cursor-pointer border-2 ${
+                isSelected
+                  ? `bg-gradient-to-br ${b.pillClass} text-white border-transparent shadow-lg scale-[1.02]`
+                  : 'care-card border-white hover:border-pink-200 text-slate-700'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className={`text-[10px] font-extrabold uppercase tracking-wider ${
+                    isSelected ? 'text-white/80' : 'text-slate-400'
+                  }`}
+                >
+                  {b.category}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
+                    isSelected ? 'bg-white/25 text-white' : b.badgeClass
+                  }`}
+                >
+                  {count}
+                </span>
+              </div>
+              <p className="text-sm font-extrabold mt-1.5">{b.label}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active List Panel */}
+      <div className="care-card rounded-3xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2">
+            <span
+              className={`px-3 py-1 rounded-xl bg-gradient-to-r ${activeBucket.pillClass} text-white text-xs font-extrabold`}
+            >
+              {activeBucket.label}
+            </span>
+            <span className="text-xs font-bold text-slate-500">
+              {activeList.length} member{activeList.length === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 sm:flex-initial">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search in list..."
+                className="w-full sm:w-48 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'))}
+              className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-600 flex items-center gap-1 cursor-pointer"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
+              {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
+            </button>
+          </div>
+        </div>
+
+        {activeList.length === 0 ? (
+          <div className="py-10 text-center text-slate-400 text-xs font-bold">
+            No members in "{activeBucket.label}" for the current scope.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {activeList.map(({ member, stats }) => (
+              <div
+                key={member.id}
+                className="rounded-2xl bg-white border border-purple-100 p-3.5 flex items-start justify-between gap-2 hover:border-pink-200 transition-all"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                  <p className="text-[11px] font-semibold text-violet-500 truncate mt-0.5">
+                    {getMemberPathLabel(member, fullHierarchy)}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
+                      Worship: {stats.attendanceTotal}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
+                        stats.tithePaidAny
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-rose-50 text-rose-600'
+                      }`}
+                    >
+                      Tithe: {stats.tithePaidAny ? 'Chesaru' : '0'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
+                      Preach: {stats.preachingTotalDays}d
+                    </span>
+                  </div>
+                </div>
+
+                {member.phone && (
+                  <a
+                    href={`tel:${member.phone}`}
+                    className="p-2 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 shrink-0"
+                    title={`Call ${member.phone}`}
+                  >
+                    <Phone className="w-4 h-4" />
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,253 @@
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { auth, db } from '../lib/firebase';
+import { ensureUserProfile } from '../services/careService';
+import type {
+  AgeNode,
+  AreaNode,
+  CareUser,
+  GroupNode,
+  HierarchyState,
+  Member,
+  MemberMonthRecord,
+  ProjectNode,
+  UnitNode,
+} from '../types/care';
+import { formatMonthKey } from '../utils/calendar';
+import { getScopedHierarchy, type ScopedView } from '../utils/scope';
+
+interface CareContextValue {
+  firebaseUser: User | null;
+  careUser: CareUser | null;
+  authLoading: boolean;
+  dataLoading: boolean;
+  monthKey: string;
+  setMonthKey: (key: string) => void;
+  fullHierarchy: HierarchyState;
+  scopedHierarchy: ScopedView;
+  recordsByMember: Record<string, MemberMonthRecord>;
+  allUsers: CareUser[];
+  logout: () => Promise<void>;
+}
+
+const CareContext = createContext<CareContextValue | null>(null);
+
+export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [careUser, setCareUser] = useState<CareUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [monthKey, setMonthKey] = useState(() => formatMonthKey(new Date()));
+
+  const [projects, setProjects] = useState<ProjectNode[]>([]);
+  const [areas, setAreas] = useState<AreaNode[]>([]);
+  const [ages, setAges] = useState<AgeNode[]>([]);
+  const [groups, setGroups] = useState<GroupNode[]>([]);
+  const [units, setUnits] = useState<UnitNode[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [recordsByMember, setRecordsByMember] = useState<Record<string, MemberMonthRecord>>({});
+  const [allUsers, setAllUsers] = useState<CareUser[]>([]);
+
+  // 1. Auth Listener + Profile Sync
+  useEffect(() => {
+    let unsubUserDoc: (() => void) | null = null;
+
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      if (unsubUserDoc) {
+        unsubUserDoc();
+        unsubUserDoc = null;
+      }
+      setFirebaseUser(user);
+
+      if (!user) {
+        setCareUser(null);
+        setAuthLoading(false);
+        return;
+      }
+
+      try {
+        await ensureUserProfile({
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName,
+          photoURL: user.photoURL,
+        });
+
+        unsubUserDoc = onSnapshot(doc(db, 'users', user.uid), (snap) => {
+          if (snap.exists()) {
+            setCareUser(snap.data() as CareUser);
+          }
+          setAuthLoading(false);
+        });
+      } catch (err) {
+        console.error('Failed to sync user profile:', err);
+        setAuthLoading(false);
+      }
+    });
+
+    return () => {
+      unsubAuth();
+      if (unsubUserDoc) unsubUserDoc();
+    };
+  }, []);
+
+  // 2. Hierarchy Real-Time Listeners (only when signed in & authorized)
+  const isAuthorized = Boolean(
+    careUser && careUser.status !== 'inactive' && (careUser.role === 'admin' || careUser.role === 'leader')
+  );
+
+  useEffect(() => {
+    if (!isAuthorized) {
+      setProjects([]);
+      setAreas([]);
+      setAges([]);
+      setGroups([]);
+      setUnits([]);
+      setMembers([]);
+      setDataLoading(false);
+      return;
+    }
+
+    setDataLoading(true);
+    const unsubs: (() => void)[] = [];
+
+    unsubs.push(
+      onSnapshot(collection(db, 'projects'), (snap) => {
+        setProjects(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectNode, 'id'>) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+      })
+    );
+
+    unsubs.push(
+      onSnapshot(collection(db, 'areas'), (snap) => {
+        setAreas(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<AreaNode, 'id'>) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+      })
+    );
+
+    unsubs.push(
+      onSnapshot(collection(db, 'ages'), (snap) => {
+        setAges(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<AgeNode, 'id'>) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+      })
+    );
+
+    unsubs.push(
+      onSnapshot(collection(db, 'groups'), (snap) => {
+        setGroups(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<GroupNode, 'id'>) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+      })
+    );
+
+    unsubs.push(
+      onSnapshot(collection(db, 'units'), (snap) => {
+        setUnits(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<UnitNode, 'id'>) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+      })
+    );
+
+    unsubs.push(
+      onSnapshot(collection(db, 'members'), (snap) => {
+        setMembers(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+        setDataLoading(false);
+      })
+    );
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [isAuthorized]);
+
+  // 3. Monthly Records Listener
+  useEffect(() => {
+    if (!isAuthorized) {
+      setRecordsByMember({});
+      return;
+    }
+    const q = query(collection(db, 'records'), where('monthKey', '==', monthKey));
+    const unsub = onSnapshot(q, (snap) => {
+      const map: Record<string, MemberMonthRecord> = {};
+      snap.docs.forEach((d) => {
+        const data = d.data() as MemberMonthRecord;
+        map[data.memberId] = { ...data, id: d.id };
+      });
+      setRecordsByMember(map);
+    });
+    return () => unsub();
+  }, [isAuthorized, monthKey]);
+
+  // 4. All Users Listener (Admin only)
+  useEffect(() => {
+    if (careUser?.role !== 'admin') {
+      setAllUsers([]);
+      return;
+    }
+    const unsub = onSnapshot(collection(db, 'users'), (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as CareUser)
+        .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
+      setAllUsers(list);
+    });
+    return () => unsub();
+  }, [careUser?.role]);
+
+  const fullHierarchy = useMemo<HierarchyState>(
+    () => ({ projects, areas, ages, groups, units, members }),
+    [projects, areas, ages, groups, units, members]
+  );
+
+  const scopedHierarchy = useMemo(
+    () => getScopedHierarchy(careUser, fullHierarchy),
+    [careUser, fullHierarchy]
+  );
+
+  const logout = async () => {
+    await signOut(auth);
+  };
+
+  return (
+    <CareContext.Provider
+      value={{
+        firebaseUser,
+        careUser,
+        authLoading,
+        dataLoading,
+        monthKey,
+        setMonthKey,
+        fullHierarchy,
+        scopedHierarchy,
+        recordsByMember,
+        allUsers,
+        logout,
+      }}
+    >
+      {children}
+    </CareContext.Provider>
+  );
+};
+
+export function useCare() {
+  const ctx = useContext(CareContext);
+  if (!ctx) throw new Error('useCare must be used inside CareProvider');
+  return ctx;
+}

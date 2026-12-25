@@ -1,0 +1,17 @@
+{
+  "name": "Care — Fellowship & Ministry Tracker",
+  "short_name": "Care",
+  "description": "Care community attendance, tithe, preaching, and mission tracker.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8FF",
+  "theme_color": "#EC4899",
+  "icons": [
+    {
+      "src": "/care-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

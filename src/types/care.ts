@@ -1,0 +1,153 @@
+export type HierarchyLevel = 'project' | 'area' | 'age' | 'group' | 'unit';
+
+export const HIERARCHY_LEVELS: HierarchyLevel[] = [
+  'project',
+  'area',
+  'age',
+  'group',
+  'unit',
+];
+
+export const LEVEL_LABELS: Record<HierarchyLevel, { singular: string; plural: string; example: string }> = {
+  project: { singular: 'Project', plural: 'Projects', example: 'Nellore' },
+  area: { singular: 'Area', plural: 'Areas', example: 'Muthukur' },
+  age: { singular: 'Age Group', plural: 'Age Groups', example: 'Adult Male' },
+  group: { singular: 'Group', plural: 'Groups', example: 'Group A' },
+  unit: { singular: 'Unit', plural: 'Units', example: 'Unit 1' },
+};
+
+export interface ProjectNode {
+  id: string;
+  name: string;
+  color?: string;
+  createdAt?: number;
+  createdBy?: string;
+}
+
+export interface AreaNode {
+  id: string;
+  projectId: string;
+  name: string;
+  createdAt?: number;
+  createdBy?: string;
+}
+
+export interface AgeNode {
+  id: string;
+  projectId: string;
+  areaId: string;
+  name: string;
+  createdAt?: number;
+  createdBy?: string;
+}
+
+export interface GroupNode {
+  id: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  name: string;
+  createdAt?: number;
+  createdBy?: string;
+}
+
+export interface UnitNode {
+  id: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  groupId: string;
+  name: string;
+  createdAt?: number;
+  createdBy?: string;
+}
+
+export interface Member {
+  id: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  groupId: string;
+  unitId: string;
+  name: string;
+  phone?: string;
+  notes?: string;
+  active?: boolean;
+  createdAt?: number;
+  createdBy?: string;
+}
+
+export interface LeaderAssignment {
+  level: HierarchyLevel;
+  nodeId: string;
+  nodeName: string;
+  projectId?: string;
+  areaId?: string;
+  ageId?: string;
+  groupId?: string;
+}
+
+export type UserRole = 'admin' | 'leader' | 'pending';
+
+export interface CareUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string;
+  role: UserRole;
+  canAddMembers: boolean;
+  assignments: LeaderAssignment[];
+  status: 'active' | 'inactive';
+  lastActiveAt?: number;
+  createdAt?: number;
+}
+
+export type AttendanceSlot = 'T' | 'S1' | 'S2' | 'S3';
+
+export interface AttendanceDayEntry {
+  T?: boolean;
+  S1?: boolean;
+  S2?: boolean;
+  S3?: boolean;
+}
+
+export interface PreachingDayEntry {
+  M?: boolean;
+  A?: boolean;
+  E?: boolean;
+}
+
+export interface MemberMonthRecord {
+  id: string; // `${monthKey}_${memberId}`
+  monthKey: string; // YYYY-MM
+  memberId: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  groupId: string;
+  unitId: string;
+  attendance: Record<string, AttendanceDayEntry>; // key = YYYY-MM-DD
+  tithe: Record<string, boolean>; // key = W1..W5
+  preaching: Record<string, PreachingDayEntry>; // key = '1'..'31'
+  updatedAt?: number;
+  updatedBy?: string;
+  updatedByName?: string;
+}
+
+export type MainTab =
+  | 'dashboard'
+  | 'attendance'
+  | 'tithe'
+  | 'preaching'
+  | 'mission'
+  | 'members'
+  | 'admin';
+
+export interface HierarchyState {
+  projects: ProjectNode[];
+  areas: AreaNode[];
+  ages: AgeNode[];
+  groups: GroupNode[];
+  units: UnitNode[];
+  members: Member[];
+}

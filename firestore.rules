@@ -1,0 +1,575 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: config
+// Document ID: app (singleton)
+// Fields:
+//   - adminInitialized: bool (required, must be true)
+//   - ownerUid: string (required, 1..128, must equal request.auth.uid on create)
+//   - ownerEmail: string (required, 0..254, valid email or empty string)
+//   - createdAt: int (required, > 0)
+//   (Entire document is immutable after creation; update/delete denied)
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, 1..128, must equal {uid}, immutable)
+//   - email: string (required, 0..254, valid email or empty string)
+//   - displayName: string (required, 1..120)
+//   - photoURL: string (optional, 0..2048, empty string or http(s) URL)
+//   - role: string (required, enum: 'admin' | 'leader' | 'pending')
+//   - canAddMembers: bool (required)
+//   - assignments: list (required, max 50 items)
+//   - status: string (required, enum: 'active' | 'inactive')
+//   - lastActiveAt: int (optional, >= 0)
+//   - createdAt: int (optional, > 0, immutable)
+//
+// Collection: projects
+// Document ID: {projectId}
+// Fields:
+//   - name: string (required, 1..120)
+//   - color: string (optional, 0..40)
+//   - createdAt: int (optional, > 0, immutable)
+//   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
+//
+// Collection: areas
+// Document ID: {areaId}
+// Fields:
+//   - projectId: string (required, 1..128, immutable)
+//   - name: string (required, 1..120)
+//   - createdAt: int (optional, > 0, immutable)
+//   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
+//
+// Collection: ages
+// Document ID: {ageId}
+// Fields:
+//   - projectId: string (required, 1..128, immutable)
+//   - areaId: string (required, 1..128, immutable)
+//   - name: string (required, 1..120)
+//   - createdAt: int (optional, > 0, immutable)
+//   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
+//
+// Collection: groups
+// Document ID: {groupId}
+// Fields:
+//   - projectId: string (required, 1..128, immutable)
+//   - areaId: string (required, 1..128, immutable)
+//   - ageId: string (required, 1..128, immutable)
+//   - name: string (required, 1..120)
+//   - createdAt: int (optional, > 0, immutable)
+//   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
+//
+// Collection: units
+// Document ID: {unitId}
+// Fields:
+//   - projectId: string (required, 1..128, immutable)
+//   - areaId: string (required, 1..128, immutable)
+//   - ageId: string (required, 1..128, immutable)
+//   - groupId: string (required, 1..128, immutable)
+//   - name: string (required, 1..120)
+//   - createdAt: int (optional, > 0, immutable)
+//   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
+//
+// Collection: members
+// Document ID: {memberId}
+// Fields:
+//   - projectId: string (required, 1..128)
+//   - areaId: string (required, 1..128)
+//   - ageId: string (required, 1..128)
+//   - groupId: string (required, 1..128)
+//   - unitId: string (required, 1..128)
+//   - name: string (required, 1..120)
+//   - phone: string (optional, 0..40)
+//   - notes: string (optional, 0..1000)
+//   - active: bool (optional)
+//   - createdAt: int (optional, > 0, immutable)
+//   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
+//
+// Collection: records
+// Document ID: {recordId} (format: `${monthKey}_${memberId}`)
+// Fields:
+//   - id: string (required, == {recordId}, 1..150, immutable)
+//   - monthKey: string (required, YYYY-MM, immutable)
+//   - memberId: string (required, 1..128, immutable)
+//   - projectId: string (required, 1..128)
+//   - areaId: string (required, 1..128)
+//   - ageId: string (required, 1..128)
+//   - groupId: string (required, 1..128)
+//   - unitId: string (required, 1..128)
+//   - attendance: map (optional, max 31 entries)
+//   - tithe: map (optional, max 6 entries)
+//   - preaching: map (optional, max 31 entries)
+//   - updatedAt: int (optional, >= 0)
+//   - updatedBy: string (optional, 1..128, == auth.uid)
+//   - updatedByName: string (optional, 0..120)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function currentUserPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function currentUserExists() {
+      return isAuthenticated() && exists(currentUserPath());
+    }
+
+    function currentUserData() {
+      return get(currentUserPath()).data;
+    }
+
+    function isActiveAdmin() {
+      return currentUserExists() &&
+        currentUserData().role == 'admin' &&
+        currentUserData().status != 'inactive';
+    }
+
+    function isActiveLeader() {
+      return currentUserExists() &&
+        currentUserData().role == 'leader' &&
+        currentUserData().status != 'inactive';
+    }
+
+    function isActiveStaff() {
+      return currentUserExists() &&
+        currentUserData().role in ['admin', 'leader'] &&
+        currentUserData().status != 'inactive';
+    }
+
+    function canManageMembers() {
+      return isActiveAdmin() ||
+        (isActiveLeader() && currentUserData().canAddMembers == true);
+    }
+
+    function appConfigExists() {
+      return exists(/databases/$(database)/documents/config/app);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalInt(data, field, minVal) {
+      return !(field in data) ||
+        (data[field] is int && data[field] >= minVal);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidEmailOrEmpty(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        (email == '' || isValidEmail(email));
+    }
+
+    function isValidMonthKey(key) {
+      return key is string && key.matches("^\\d{4}-(0[1-9]|1[0-2])$");
+    }
+
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    function isValidOptionalMap(data, field, maxSize) {
+      return !(field in data) ||
+        (data[field] is map && data[field].size() <= maxSize);
+    }
+
+    function createdByMatchesAuthOnCreate(data) {
+      return !('createdBy' in data) || data.createdBy == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidAppConfig(data) {
+      return hasOnlyAllowedFields(data, [
+               'adminInitialized',
+               'ownerUid',
+               'ownerEmail',
+               'createdAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'adminInitialized',
+               'ownerUid',
+               'ownerEmail',
+               'createdAt'
+             ]) &&
+             data.adminInitialized == true &&
+             isNonEmptyString(data.ownerUid, 128) &&
+             isValidEmailOrEmpty(data.ownerEmail) &&
+             data.createdAt is int && data.createdAt > 0;
+    }
+
+    function isValidUser(data, uid) {
+      return hasOnlyAllowedFields(data, [
+               'uid',
+               'email',
+               'displayName',
+               'photoURL',
+               'role',
+               'canAddMembers',
+               'assignments',
+               'status',
+               'lastActiveAt',
+               'createdAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'uid',
+               'email',
+               'displayName',
+               'role',
+               'canAddMembers',
+               'assignments',
+               'status'
+             ]) &&
+             isNonEmptyString(data.uid, 128) &&
+             data.uid == uid &&
+             isValidEmailOrEmpty(data.email) &&
+             isNonEmptyString(data.displayName, 120) &&
+             (!('photoURL' in data) ||
+               (data.photoURL is string &&
+                data.photoURL.size() <= 2048 &&
+                (data.photoURL == '' || isValidUrl(data.photoURL)))) &&
+             data.role in ['admin', 'leader', 'pending'] &&
+             data.canAddMembers is bool &&
+             isValidList(data.assignments, 50) &&
+             data.status in ['active', 'inactive'] &&
+             isValidOptionalInt(data, 'lastActiveAt', 0) &&
+             isValidOptionalInt(data, 'createdAt', 1);
+    }
+
+    function isValidProject(data) {
+      return hasOnlyAllowedFields(data, ['name', 'color', 'createdAt', 'createdBy']) &&
+             hasRequiredFields(data, ['name']) &&
+             isNonEmptyString(data.name, 120) &&
+             isValidOptionalString(data, 'color', 0, 40) &&
+             isValidOptionalInt(data, 'createdAt', 1) &&
+             isValidOptionalString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidArea(data) {
+      return hasOnlyAllowedFields(data, ['projectId', 'name', 'createdAt', 'createdBy']) &&
+             hasRequiredFields(data, ['projectId', 'name']) &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.name, 120) &&
+             isValidOptionalInt(data, 'createdAt', 1) &&
+             isValidOptionalString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidAge(data) {
+      return hasOnlyAllowedFields(data, ['projectId', 'areaId', 'name', 'createdAt', 'createdBy']) &&
+             hasRequiredFields(data, ['projectId', 'areaId', 'name']) &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.name, 120) &&
+             isValidOptionalInt(data, 'createdAt', 1) &&
+             isValidOptionalString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidGroup(data) {
+      return hasOnlyAllowedFields(data, ['projectId', 'areaId', 'ageId', 'name', 'createdAt', 'createdBy']) &&
+             hasRequiredFields(data, ['projectId', 'areaId', 'ageId', 'name']) &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.name, 120) &&
+             isValidOptionalInt(data, 'createdAt', 1) &&
+             isValidOptionalString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidUnit(data) {
+      return hasOnlyAllowedFields(data, ['projectId', 'areaId', 'ageId', 'groupId', 'name', 'createdAt', 'createdBy']) &&
+             hasRequiredFields(data, ['projectId', 'areaId', 'ageId', 'groupId', 'name']) &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.groupId, 128) &&
+             isNonEmptyString(data.name, 120) &&
+             isValidOptionalInt(data, 'createdAt', 1) &&
+             isValidOptionalString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidMember(data) {
+      return hasOnlyAllowedFields(data, [
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'name',
+               'phone',
+               'notes',
+               'active',
+               'createdAt',
+               'createdBy'
+             ]) &&
+             hasRequiredFields(data, [
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'name'
+             ]) &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.groupId, 128) &&
+             isNonEmptyString(data.unitId, 128) &&
+             isNonEmptyString(data.name, 120) &&
+             isValidOptionalString(data, 'phone', 0, 40) &&
+             isValidOptionalString(data, 'notes', 0, 1000) &&
+             (!('active' in data) || data.active is bool) &&
+             isValidOptionalInt(data, 'createdAt', 1) &&
+             isValidOptionalString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidRecord(data, recordId) {
+      return hasOnlyAllowedFields(data, [
+               'id',
+               'monthKey',
+               'memberId',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'attendance',
+               'tithe',
+               'preaching',
+               'updatedAt',
+               'updatedBy',
+               'updatedByName'
+             ]) &&
+             hasRequiredFields(data, [
+               'id',
+               'monthKey',
+               'memberId',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId'
+             ]) &&
+             isNonEmptyString(data.id, 150) &&
+             data.id == recordId &&
+             isValidMonthKey(data.monthKey) &&
+             isNonEmptyString(data.memberId, 128) &&
+             recordId == data.monthKey + '_' + data.memberId &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.groupId, 128) &&
+             isNonEmptyString(data.unitId, 128) &&
+             isValidOptionalMap(data, 'attendance', 31) &&
+             isValidOptionalMap(data, 'tithe', 6) &&
+             isValidOptionalMap(data, 'preaching', 31) &&
+             isValidOptionalInt(data, 'updatedAt', 0) &&
+             (!('updatedBy' in data) ||
+               (isNonEmptyString(data.updatedBy, 128) && data.updatedBy == request.auth.uid)) &&
+             isValidOptionalString(data, 'updatedByName', 0, 120);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Singleton App Bootstrap Configuration
+    match /config/app {
+      // Any signed-in user can check whether the first admin has been initialized.
+      allow read: if isAuthenticated();
+
+      // Only the very first user can create config/app, and only for themselves.
+      allow create: if isAuthenticated() &&
+        !appConfigExists() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        isValidAppConfig(request.resource.data);
+
+      // Immutable once initialized.
+      allow update, delete: if false;
+    }
+
+    // 2. Users Collection (Contains PII: email)
+    match /users/{uid} {
+      // Strict PII protection: only the user themselves or an active admin may read.
+      allow read: if isOwner(uid) || isActiveAdmin();
+
+      // Self-registration:
+      // - Normal user must start as pending with no privileges.
+      // - Very first user (before config/app exists) may bootstrap as admin.
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, uid) &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.assignments.size() == 0 &&
+        (
+          (request.resource.data.role == 'pending' &&
+           request.resource.data.canAddMembers == false) ||
+          (!appConfigExists() &&
+           request.resource.data.role == 'admin' &&
+           request.resource.data.canAddMembers == true)
+        );
+
+      // Updates:
+      // - Active admins may manage roles, permissions, assignments, and status.
+      // - Non-admin owners may ONLY update lastActiveAt, displayName, and photoURL.
+      allow update: if isAuthenticated() &&
+        uidNotModified() &&
+        isValidUser(request.resource.data, uid) &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        (
+          isActiveAdmin() ||
+          (isOwner(uid) &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'lastActiveAt',
+             'displayName',
+             'photoURL'
+           ]))
+        );
+
+      allow delete: if false;
+    }
+
+    // 3. Hierarchy Collections (projects, areas, ages, groups, units)
+    match /projects/{projectId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveAdmin() &&
+        isValidProject(request.resource.data) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveAdmin() &&
+        isValidProject(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+      allow delete: if isActiveAdmin();
+    }
+
+    match /areas/{areaId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveAdmin() &&
+        isValidArea(request.resource.data) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveAdmin() &&
+        isValidArea(request.resource.data) &&
+        areImmutableFieldsUnchanged(['projectId', 'createdAt', 'createdBy']);
+      allow delete: if isActiveAdmin();
+    }
+
+    match /ages/{ageId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveAdmin() &&
+        isValidAge(request.resource.data) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveAdmin() &&
+        isValidAge(request.resource.data) &&
+        areImmutableFieldsUnchanged(['projectId', 'areaId', 'createdAt', 'createdBy']);
+      allow delete: if isActiveAdmin();
+    }
+
+    match /groups/{groupId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveAdmin() &&
+        isValidGroup(request.resource.data) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveAdmin() &&
+        isValidGroup(request.resource.data) &&
+        areImmutableFieldsUnchanged(['projectId', 'areaId', 'ageId', 'createdAt', 'createdBy']);
+      allow delete: if isActiveAdmin();
+    }
+
+    match /units/{unitId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveAdmin() &&
+        isValidUnit(request.resource.data) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveAdmin() &&
+        isValidUnit(request.resource.data) &&
+        areImmutableFieldsUnchanged(['projectId', 'areaId', 'ageId', 'groupId', 'createdAt', 'createdBy']);
+      allow delete: if isActiveAdmin();
+    }
+
+    // 4. Members Collection
+    match /members/{memberId} {
+      allow read: if isActiveStaff();
+      allow create: if canManageMembers() &&
+        isValidMember(request.resource.data) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if canManageMembers() &&
+        isValidMember(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+      allow delete: if isActiveAdmin();
+    }
+
+    // 5. Monthly Records Collection (Attendance, Tithe, Preaching)
+    match /records/{recordId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff() &&
+        isValidRecord(request.resource.data, recordId);
+      allow update: if isActiveStaff() &&
+        isValidRecord(request.resource.data, recordId) &&
+        areImmutableFieldsUnchanged(['id', 'monthKey', 'memberId']);
+      allow delete: if isActiveAdmin();
+    }
+
+    // 6. Default Deny for All Other Paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

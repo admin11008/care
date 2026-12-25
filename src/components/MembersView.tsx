@@ -334,7 +334,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               {/* Cascading Select Boxes: Zion -> Area -> Age -> Group -> Unit */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                 <div>
-                  <label className="text-[10px] font-extrabold text-pink-600 uppercase">Zion</label>
+                  <label className="text-[10px] font-extrabold text-pink-600 uppercase">Main Zion</label>
                   <select
                     value={addProjectId}
                     onChange={(e) => {
@@ -359,7 +359,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] font-extrabold text-violet-600 uppercase">Area</label>
+                  <label className="text-[10px] font-extrabold text-violet-600 uppercase">Zion</label>
                   <select
                     value={addAreaId}
                     onChange={(e) => {
@@ -529,8 +529,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                   >
                     Member
                   </th>
+                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Main Zion</th>
                   <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Zion</th>
-                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Area</th>
                   <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Age</th>
                   <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Group</th>
                   <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Unit</th>
@@ -639,7 +639,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 type="button"
                                 onClick={() => setShiftTargets([m])}
                                 className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
-                                title="Shift to another Unit/Area"
+                                title="Shift to another Unit/Zion"
                               >
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                               </button>

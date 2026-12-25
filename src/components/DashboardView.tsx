@@ -303,7 +303,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
     if (visibleAreas.length > 1 && scope.areaId === 'all') {
       return {
-        title: 'Each Area Breakdown',
+        title: 'Each Zion Breakdown',
         levelKey: 'areaId' as const,
         rows: sortRows(
           visibleAreas.map((a) =>

@@ -356,8 +356,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                   <th className="sticky left-0 z-20 bg-indigo-600 px-3.5 py-3 text-left font-extrabold sticky-col-shadow">
                     Member
                   </th>
+                  <th className="px-2.5 py-3 text-left font-extrabold">Main Zion</th>
                   <th className="px-2.5 py-3 text-left font-extrabold">Zion</th>
-                  <th className="px-2.5 py-3 text-left font-extrabold">Area</th>
                   <th className="px-2.5 py-3 text-left font-extrabold">Unit</th>
                   {sections.map((sec) => (
                     <th key={sec.id} className="px-2.5 py-3 text-center font-extrabold whitespace-nowrap">

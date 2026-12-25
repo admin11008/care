@@ -105,7 +105,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
 
   if (visibleProjects.length > 1) {
     rows.push({
-      label: 'Zion',
+      label: 'Main Zion',
       color: 'text-pink-600',
       activeClass: 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md shadow-pink-200',
       items: visibleProjects.map((p) => ({
@@ -125,7 +125,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
 
   if (showAreaRow) {
     rows.push({
-      label: 'Area',
+      label: 'Zion',
       color: 'text-violet-600',
       activeClass:
         'bg-gradient-to-r from-violet-500 to-purple-500 text-white shadow-md shadow-violet-200',

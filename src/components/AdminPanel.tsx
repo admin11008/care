@@ -113,7 +113,7 @@ export const AdminPanel: React.FC = () => {
       .forEach((x) =>
         list.push({
           level: 'project',
-          typeLabel: 'Zion',
+          typeLabel: 'Main Zion',
           id: x.id,
           name: x.name,
           deletedAt: x.deletedAt,
@@ -125,7 +125,7 @@ export const AdminPanel: React.FC = () => {
       .forEach((x) =>
         list.push({
           level: 'area',
-          typeLabel: 'Area',
+          typeLabel: 'Zion',
           id: x.id,
           name: x.name,
           deletedAt: x.deletedAt,
@@ -456,7 +456,7 @@ export const AdminPanel: React.FC = () => {
               <div>
                 <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-pink-500" />
-                  Quick Start: Create Sample Nellore Zion
+                  Quick Start: Create Sample Nellore Main Zion
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Creates Nellore → Muthukur with all 10 default Age categories automatically!
@@ -474,9 +474,9 @@ export const AdminPanel: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4">
-            {/* 1. Zions */}
+            {/* 1. Main Zions */}
             <HierarchyColumn
-              title="1. Zions"
+              title="1. Main Zions"
               subtitle="e.g. Nellore"
               accent="from-pink-500 to-rose-500"
               items={activeProjects}
@@ -490,7 +490,7 @@ export const AdminPanel: React.FC = () => {
               }}
               inputValue={newProjectName}
               onInputChange={setNewProjectName}
-              placeholder="New Zion (e.g. Nellore)"
+              placeholder="New Main Zion (e.g. Nellore)"
               canAdd={true}
               onAdd={async () => {
                 if (!newProjectName.trim()) return;
@@ -506,17 +506,17 @@ export const AdminPanel: React.FC = () => {
               onDelete={(item) =>
                 askConfirm(
                   'Confirm?',
-                  `Move Zion "${item.name}" to Trash? (Members will NOT be deleted.)`,
+                  `Move Main Zion "${item.name}" to Trash? (Members will NOT be deleted.)`,
                   'Move to Trash',
                   () => softDeleteHierarchyNode('project', item.id, careUser.uid)
                 )
               }
             />
 
-            {/* 2. Areas */}
+            {/* 2. Zions */}
             <HierarchyColumn
-              title="2. Areas / Locations"
-              subtitle="Auto-adds 10 default Ages!"
+              title="2. Zions"
+              subtitle="Auto-adds 10 Ages (10 Groups · 3 Units)"
               accent="from-violet-500 to-purple-500"
               items={filteredAreas}
               selectedId={selArea}
@@ -528,7 +528,7 @@ export const AdminPanel: React.FC = () => {
               }}
               inputValue={newAreaName}
               onInputChange={setNewAreaName}
-              placeholder={selProject ? 'New Area (e.g. Muthukur)' : 'Select a Zion first'}
+              placeholder={selProject ? 'New Zion (e.g. Muthukur)' : 'Select a Main Zion first'}
               canAdd={Boolean(selProject)}
               onAdd={async () => {
                 if (!selProject || !newAreaName.trim()) return;
@@ -544,7 +544,7 @@ export const AdminPanel: React.FC = () => {
               onDelete={(item) =>
                 askConfirm(
                   'Confirm?',
-                  `Move Area "${item.name}" to Trash? (Members will NOT be deleted.)`,
+                  `Move Zion "${item.name}" to Trash? (Members will NOT be deleted.)`,
                   'Move to Trash',
                   () => softDeleteHierarchyNode('area', item.id, careUser.uid)
                 )
@@ -565,7 +565,7 @@ export const AdminPanel: React.FC = () => {
               }}
               inputValue={newAgeName}
               onInputChange={setNewAgeName}
-              placeholder={selArea ? 'Add extra Age category' : 'Select an Area first'}
+              placeholder={selArea ? 'Add extra Age category' : 'Select a Zion first'}
               canAdd={Boolean(selArea)}
               onAdd={async () => {
                 if (!selProject || !selArea || !newAgeName.trim()) return;
@@ -1030,8 +1030,8 @@ export const AdminPanel: React.FC = () => {
                       }}
                       className="px-3 py-2 rounded-xl bg-white border border-purple-200 text-xs font-bold text-slate-700 outline-none"
                     >
-                      <option value="project">Zion Leader (e.g. Nellore)</option>
-                      <option value="area">Area Leader (e.g. Muthukur)</option>
+                      <option value="project">Main Zion Leader (e.g. Nellore)</option>
+                      <option value="area">Zion Leader (e.g. Muthukur)</option>
                       <option value="age">Age Leader (e.g. Adult Male)</option>
                       <option value="group">Group Leader</option>
                       <option value="unit">Unit Leader</option>

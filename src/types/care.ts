@@ -9,8 +9,8 @@ export const HIERARCHY_LEVELS: HierarchyLevel[] = [
 ];
 
 export const LEVEL_LABELS: Record<HierarchyLevel, { singular: string; plural: string; example: string }> = {
-  project: { singular: 'Zion', plural: 'Zions', example: 'Nellore' },
-  area: { singular: 'Area', plural: 'Areas', example: 'Muthukur' },
+  project: { singular: 'Main Zion', plural: 'Main Zions', example: 'Nellore' },
+  area: { singular: 'Zion', plural: 'Zions', example: 'Muthukur' },
   age: { singular: 'Age Group', plural: 'Age Groups', example: 'Adult Male' },
   group: { singular: 'Group', plural: 'Groups', example: 'Group 1' },
   unit: { singular: 'Unit', plural: 'Units', example: 'Unit 1' },

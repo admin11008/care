@@ -384,8 +384,8 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                     <th className="sticky left-0 z-10 bg-purple-50 px-3 py-2.5 text-left">
                       Member
                     </th>
+                    <th className="px-2.5 py-2.5 text-left">Main Zion</th>
                     <th className="px-2.5 py-2.5 text-left">Zion</th>
-                    <th className="px-2.5 py-2.5 text-left">Area</th>
                     <th className="px-2.5 py-2.5 text-left">Age</th>
                     <th className="px-2.5 py-2.5 text-left">Group</th>
                     <th className="px-2.5 py-2.5 text-left">Unit</th>

@@ -165,7 +165,7 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
 
         <div className="space-y-3">
           <div>
-            <label className="text-[10px] font-extrabold text-pink-600 uppercase">1. Zion</label>
+            <label className="text-[10px] font-extrabold text-pink-600 uppercase">1. Main Zion</label>
             <select
               value={projectId}
               onChange={(e) => handleProjectChange(e.target.value)}
@@ -180,14 +180,14 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
           </div>
 
           <div>
-            <label className="text-[10px] font-extrabold text-violet-600 uppercase">2. Area</label>
+            <label className="text-[10px] font-extrabold text-violet-600 uppercase">2. Zion</label>
             <select
               value={areaId}
               onChange={(e) => handleAreaChange(e.target.value)}
               className="mt-1 w-full px-3 py-2 rounded-xl bg-purple-50/40 border border-purple-100 text-xs font-bold text-slate-700 outline-none focus:border-violet-400"
             >
               {areas.length === 0 ? (
-                <option value="">No Areas</option>
+                <option value="">No Zions</option>
               ) : (
                 areas.map((a) => (
                   <option key={a.id} value={a.id}>

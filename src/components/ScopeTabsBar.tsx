@@ -38,31 +38,62 @@ interface ScopeTabsBarProps {
 export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) => {
   const { scopedHierarchy } = useCare();
 
+  // Effective parent filters: if a level has only 1 permitted item, it acts as implicitly selected
+  // so leaders (e.g. Group Leader with 1 Project/Area/Age/Group) jump straight to their Units!
   const visibleProjects = scopedHierarchy.projects;
+  const effectiveProjectId =
+    scope.projectId !== 'all'
+      ? scope.projectId
+      : visibleProjects.length === 1
+      ? visibleProjects[0].id
+      : 'all';
+
   const visibleAreas = scopedHierarchy.areas.filter(
-    (a) => scope.projectId === 'all' || a.projectId === scope.projectId
+    (a) => effectiveProjectId === 'all' || a.projectId === effectiveProjectId
   );
+  const effectiveAreaId =
+    scope.areaId !== 'all'
+      ? scope.areaId
+      : visibleAreas.length === 1 && effectiveProjectId !== 'all'
+      ? visibleAreas[0].id
+      : 'all';
+
   const visibleAges = scopedHierarchy.ages.filter(
     (ag) =>
-      (scope.projectId === 'all' || ag.projectId === scope.projectId) &&
-      (scope.areaId === 'all' || ag.areaId === scope.areaId)
+      (effectiveProjectId === 'all' || ag.projectId === effectiveProjectId) &&
+      (effectiveAreaId === 'all' || ag.areaId === effectiveAreaId)
   );
+  const effectiveAgeId =
+    scope.ageId !== 'all'
+      ? scope.ageId
+      : visibleAges.length === 1 && effectiveAreaId !== 'all'
+      ? visibleAges[0].id
+      : 'all';
+
   const visibleGroups = scopedHierarchy.groups.filter(
     (g) =>
-      (scope.projectId === 'all' || g.projectId === scope.projectId) &&
-      (scope.areaId === 'all' || g.areaId === scope.areaId) &&
-      (scope.ageId === 'all' || g.ageId === scope.ageId)
+      (effectiveProjectId === 'all' || g.projectId === effectiveProjectId) &&
+      (effectiveAreaId === 'all' || g.areaId === effectiveAreaId) &&
+      (effectiveAgeId === 'all' || g.ageId === effectiveAgeId)
   );
+  const effectiveGroupId =
+    scope.groupId !== 'all'
+      ? scope.groupId
+      : visibleGroups.length === 1 && effectiveAgeId !== 'all'
+      ? visibleGroups[0].id
+      : 'all';
+
   const visibleUnits = scopedHierarchy.units.filter(
     (u) =>
-      (scope.projectId === 'all' || u.projectId === scope.projectId) &&
-      (scope.areaId === 'all' || u.areaId === scope.areaId) &&
-      (scope.ageId === 'all' || u.ageId === scope.ageId) &&
-      (scope.groupId === 'all' || u.groupId === scope.groupId)
+      (effectiveProjectId === 'all' || u.projectId === effectiveProjectId) &&
+      (effectiveAreaId === 'all' || u.areaId === effectiveAreaId) &&
+      (effectiveAgeId === 'all' || u.ageId === effectiveAgeId) &&
+      (effectiveGroupId === 'all' || u.groupId === effectiveGroupId)
   );
 
-  // Build rows only for levels that have > 1 option (so a Unit Leader with 1 unit doesn't see clutter,
-  // while a Group Leader sees their Units as instant tabs + "All"!)
+  // Progressive cascading rows:
+  // - Only show a child level row AFTER its parent is narrowed down (either explicitly selected, or only 1 option exists).
+  // - Selecting a parent automatically sets children to 'all' so all permitted members under that parent are shown immediately!
   const rows: {
     label: string;
     color: string;
@@ -88,11 +119,16 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
     });
   }
 
-  if (visibleAreas.length > 1) {
+  const showAreaRow =
+    effectiveProjectId !== 'all' &&
+    (visibleAreas.length > 1 || (visibleAreas.length === 1 && scope.projectId !== 'all'));
+
+  if (showAreaRow) {
     rows.push({
       label: 'Area',
       color: 'text-violet-600',
-      activeClass: 'bg-gradient-to-r from-violet-500 to-purple-500 text-white shadow-md shadow-violet-200',
+      activeClass:
+        'bg-gradient-to-r from-violet-500 to-purple-500 text-white shadow-md shadow-violet-200',
       items: visibleAreas.map((a) => ({
         id: a.id,
         name: a.name,
@@ -104,7 +140,11 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
     });
   }
 
-  if (visibleAges.length > 1) {
+  const showAgeRow =
+    effectiveAreaId !== 'all' &&
+    (visibleAges.length > 1 || (visibleAges.length === 1 && scope.areaId !== 'all'));
+
+  if (showAgeRow) {
     rows.push({
       label: 'Age',
       color: 'text-blue-600',
@@ -119,11 +159,16 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
     });
   }
 
-  if (visibleGroups.length > 1) {
+  const showGroupRow =
+    effectiveAgeId !== 'all' &&
+    (visibleGroups.length > 1 || (visibleGroups.length === 1 && scope.ageId !== 'all'));
+
+  if (showGroupRow) {
     rows.push({
       label: 'Group',
       color: 'text-amber-600',
-      activeClass: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-200',
+      activeClass:
+        'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-200',
       items: visibleGroups.map((g) => ({
         id: g.id,
         name: g.name,
@@ -134,11 +179,17 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
     });
   }
 
-  if (visibleUnits.length > 1 || (visibleUnits.length === 1 && rows.length === 0)) {
+  const showUnitRow =
+    effectiveGroupId !== 'all' &&
+    (visibleUnits.length > 1 ||
+      (visibleUnits.length === 1 && (scope.groupId !== 'all' || rows.length === 0)));
+
+  if (showUnitRow) {
     rows.push({
       label: 'Unit',
       color: 'text-emerald-600',
-      activeClass: 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-200',
+      activeClass:
+        'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-200',
       items: visibleUnits.map((u) => ({
         id: u.id,
         name: u.name,
@@ -156,7 +207,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
       {rows.map((row) => (
         <div key={row.label} className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           <span
-            className={`text-[11px] font-extrabold uppercase tracking-wider shrink-0 flex items-center gap-1 ${row.color}`}
+            className={`text-[11px] font-extrabold uppercase tracking-wider shrink-0 flex items-center gap-1 min-w-[60px] ${row.color}`}
           >
             <Layers className="w-3 h-3" />
             {row.label}

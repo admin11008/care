@@ -1149,6 +1149,7 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState('');
+  const [adding, setAdding] = useState(false);
 
   return (
     <div className="care-card rounded-3xl p-4 flex flex-col">
@@ -1165,24 +1166,30 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          await onAdd();
+          if (adding) return;
+          setAdding(true);
+          try {
+            await onAdd();
+          } finally {
+            setAdding(false);
+          }
         }}
         className="flex gap-1.5 mb-3"
       >
         <input
           type="text"
-          disabled={!canAdd}
+          disabled={!canAdd || adding}
           value={inputValue}
           onChange={(e) => onInputChange(e.target.value)}
-          placeholder={placeholder}
+          placeholder={adding ? 'Creating defaults...' : placeholder}
           className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400 disabled:bg-slate-50"
         />
         <button
           type="submit"
-          disabled={!canAdd || !inputValue.trim()}
+          disabled={!canAdd || !inputValue.trim() || adding}
           className={`px-3 py-2 rounded-xl bg-gradient-to-r ${accent} text-white text-xs font-bold disabled:opacity-40 cursor-pointer`}
         >
-          <Plus className="w-4 h-4" />
+          {adding ? '...' : <Plus className="w-4 h-4" />}
         </button>
       </form>
 

@@ -25,14 +25,6 @@ interface VisitViewProps {
 type VisitFilter = 'all' | 'visited' | 'not_visited' | 'unity';
 type SortBy = 'name_asc' | 'name_desc' | 'visits_desc';
 
-const EMPTY_VISIT: VisitWeekEntry = {
-  visitor1: '',
-  visitor2: '',
-  visitor3: '',
-  unityVisit: false,
-  subject: '',
-};
-
 export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
   const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
   const [search, setSearch] = useState('');
@@ -384,32 +376,41 @@ interface VisitWeekBoxProps {
 }
 
 const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
-  const [v1, setV1] = useState(initial?.visitor1 || '');
-  const [v2, setV2] = useState(initial?.visitor2 || '');
-  const [v3, setV3] = useState(initial?.visitor3 || '');
-  const [unity, setUnity] = useState(Boolean(initial?.unityVisit));
-  const [subject, setSubject] = useState(initial?.subject || '');
+  const initV1 = initial?.visitor1 || '';
+  const initV2 = initial?.visitor2 || '';
+  const initV3 = initial?.visitor3 || '';
+  const initUnity = Boolean(initial?.unityVisit);
+  const initSubject = initial?.subject || '';
+  const initSavedAt = initial?.savedAt || 0;
+
+  const [v1, setV1] = useState(initV1);
+  const [v2, setV2] = useState(initV2);
+  const [v3, setV3] = useState(initV3);
+  const [unity, setUnity] = useState(initUnity);
+  const [subject, setSubject] = useState(initSubject);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
+  // Only sync when primitive values from Firestore actually change (never wipe while typing!)
   useEffect(() => {
-    const src = initial || EMPTY_VISIT;
-    setV1(src.visitor1 || '');
-    setV2(src.visitor2 || '');
-    setV3(src.visitor3 || '');
-    setUnity(Boolean(src.unityVisit));
-    setSubject(src.subject || '');
-  }, [initial]);
+    setV1(initV1);
+    setV2(initV2);
+    setV3(initV3);
+    setUnity(initUnity);
+    setSubject(initSubject);
+  }, [initV1, initV2, initV3, initUnity, initSubject, initSavedAt]);
 
   const isDirty =
-    v1 !== (initial?.visitor1 || '') ||
-    v2 !== (initial?.visitor2 || '') ||
-    v3 !== (initial?.visitor3 || '') ||
-    unity !== Boolean(initial?.unityVisit) ||
-    subject !== (initial?.subject || '');
+    v1 !== initV1 ||
+    v2 !== initV2 ||
+    v3 !== initV3 ||
+    unity !== initUnity ||
+    subject !== initSubject;
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError(null);
     try {
       await onSave({
         visitor1: v1.trim(),
@@ -419,11 +420,24 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
         subject: subject.trim(),
       });
       setJustSaved(true);
-      window.setTimeout(() => setJustSaved(false), 1800);
+      window.setTimeout(() => setJustSaved(false), 2000);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Save failed';
+      setSaveError(msg.replace('Firebase: ', ''));
     } finally {
       setSaving(false);
     }
   };
+
+  const savedLabel = initSavedAt
+    ? new Date(initSavedAt).toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      })
+    : '';
 
   return (
     <div className="rounded-xl bg-white border border-purple-100 p-2 space-y-1.5">
@@ -509,6 +523,13 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
           </>
         )}
       </button>
+
+      {saveError && (
+        <p className="text-[9px] font-extrabold text-rose-600 break-words">{saveError}</p>
+      )}
+      {!saveError && savedLabel && (
+        <p className="text-[9px] font-bold text-emerald-600 text-center">✓ Saved · {savedLabel}</p>
+      )}
     </div>
   );
 };

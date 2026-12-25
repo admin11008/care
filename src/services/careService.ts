@@ -456,13 +456,17 @@ export async function saveVisitWeek(
       unitId: member.unitId,
       visits: {
         [weekKey]: {
-          ...entry,
+          visitor1: String(entry.visitor1 || '').trim(),
+          visitor2: String(entry.visitor2 || '').trim(),
+          visitor3: String(entry.visitor3 || '').trim(),
+          unityVisit: Boolean(entry.unityVisit),
+          subject: String(entry.subject || '').trim(),
           savedAt: Date.now(),
         },
       },
       updatedAt: Date.now(),
       updatedBy: actor.uid,
-      updatedByName: actor.displayName,
+      updatedByName: actor.displayName || '',
     },
     { merge: true }
   );

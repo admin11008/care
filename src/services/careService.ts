@@ -331,6 +331,10 @@ export async function updateUserAccess(
   await updateDoc(doc(db, 'users', targetUid), updates);
 }
 
+export async function removeUserAccount(targetUid: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', targetUid));
+}
+
 export async function toggleAttendanceSlot(
   monthKey: string,
   member: Member,

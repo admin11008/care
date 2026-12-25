@@ -637,7 +637,8 @@ service cloud.firestore {
            ]))
         );
 
-      allow delete: if false;
+      // Active admins may remove other users' profile documents, but cannot delete their own account.
+      allow delete: if isActiveAdmin() && request.auth.uid != uid;
     }
 
     // 3. Hierarchy Collections (projects, areas, ages, groups, units)

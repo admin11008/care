@@ -4,6 +4,7 @@ import {
   createHierarchyNode,
   createMember,
   permanentDeleteFromTrash,
+  removeUserAccount,
   renameHierarchyNode,
   restoreFromTrash,
   shiftMembersToUnit,
@@ -978,18 +979,40 @@ export const AdminPanel: React.FC = () => {
                           <button
                             type="button"
                             onClick={() =>
-                              updateUserAccess(u.uid, {
-                                role: 'pending',
-                                assignments: [],
-                                canAddMembers: false,
-                              })
+                              askConfirm(
+                                'Confirm?',
+                                `Remove Leader role from "${u.displayName}"?`,
+                                'Remove Leader',
+                                () =>
+                                  updateUserAccess(u.uid, {
+                                    role: 'pending',
+                                    assignments: [],
+                                    canAddMembers: false,
+                                    canSignSJ: false,
+                                  })
+                              )
                             }
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 flex items-center gap-1 cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100 flex items-center gap-1 cursor-pointer"
                           >
                             <UserMinus className="w-3.5 h-3.5" />
                             Remove Leader
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            askConfirm(
+                              'Confirm?',
+                              `Remove "${u.displayName}" (${u.email}) from Care Users?`,
+                              'Remove User',
+                              () => removeUserAccount(u.uid)
+                            )
+                          }
+                          className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Remove
+                        </button>
                       </>
                     )}
                   </div>

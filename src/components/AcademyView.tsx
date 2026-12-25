@@ -137,14 +137,58 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
   const { careUser, scopedHierarchy, fullHierarchy, academiesByMember } = useCare();
   const sections = mode === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
 
-  const [view, setView] = useState<'input' | 'summary'>('input');
+  const [view, setViewState] = useState<'input' | 'summary'>(() => {
+    try {
+      const saved = localStorage.getItem(`care_academy_view_${mode}`);
+      if (saved === 'input' || saved === 'summary') return saved;
+    } catch {}
+    return 'input';
+  });
   const [search, setSearch] = useState('');
-  const [selectedMemberId, setSelectedMemberId] = useState<string>('');
-  const [activeSectionId, setActiveSectionId] = useState<string>(sections[0].id);
+  const [selectedMemberId, setSelectedMemberIdState] = useState<string>(() => {
+    try {
+      return localStorage.getItem(`care_academy_member_${mode}`) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [activeSectionId, setActiveSectionIdState] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(`care_academy_sec_${mode}`);
+      if (saved && sections.some((s) => s.id === saved)) return saved;
+    } catch {}
+    return sections[0].id;
+  });
 
-  // Reset active section when switching between Elohim Academy and Preaching Academy
+  const setView = (next: 'input' | 'summary') => {
+    setViewState(next);
+    try {
+      localStorage.setItem(`care_academy_view_${mode}`, next);
+    } catch {}
+  };
+  const setSelectedMemberId = (id: string) => {
+    setSelectedMemberIdState(id);
+    try {
+      localStorage.setItem(`care_academy_member_${mode}`, id);
+    } catch {}
+  };
+  const setActiveSectionId = (id: string) => {
+    setActiveSectionIdState(id);
+    try {
+      localStorage.setItem(`care_academy_sec_${mode}`, id);
+    } catch {}
+  };
+
+  // Restore saved section when switching between Elohim Academy and Preaching Academy
   useEffect(() => {
-    setActiveSectionId(sections[0].id);
+    try {
+      const saved = localStorage.getItem(`care_academy_sec_${mode}`);
+      if (saved && sections.some((s) => s.id === saved)) {
+        setActiveSectionIdState(saved);
+        return;
+      }
+    } catch {}
+    setActiveSectionIdState(sections[0].id);
   }, [mode, sections]);
 
   const scopedMembers = useMemo(

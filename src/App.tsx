@@ -31,13 +31,66 @@ import {
   Users,
 } from 'lucide-react';
 
+const STORAGE_KEYS = {
+  tab: 'care_active_tab',
+  inputSubTab: 'care_input_subtab',
+  scope: 'care_scope_selection',
+  missionBucket: 'care_mission_bucket',
+};
+
+function readStored<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export function App() {
   const { careUser, authLoading, monthKey, setMonthKey, logout } = useCare();
-  const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
-  const [inputSubTab, setInputSubTab] = useState<InputSubTab>('attendance');
-  const [scope, setScope] = useState<ScopeSelection>(INITIAL_SCOPE);
-  const [missionBucket, setMissionBucket] = useState<string>('0w');
+  const [activeTab, setActiveTabState] = useState<MainTab>(() =>
+    readStored<MainTab>(STORAGE_KEYS.tab, 'dashboard')
+  );
+  const [inputSubTab, setInputSubTabState] = useState<InputSubTab>(() =>
+    readStored<InputSubTab>(STORAGE_KEYS.inputSubTab, 'attendance')
+  );
+  const [scope, setScopeState] = useState<ScopeSelection>(() =>
+    readStored<ScopeSelection>(STORAGE_KEYS.scope, INITIAL_SCOPE)
+  );
+  const [missionBucket, setMissionBucketState] = useState<string>(() =>
+    readStored<string>(STORAGE_KEYS.missionBucket, '0w')
+  );
   const pwa = usePwaInstall();
+
+  const setActiveTab = (next: MainTab) => {
+    setActiveTabState(next);
+    try {
+      localStorage.setItem(STORAGE_KEYS.tab, JSON.stringify(next));
+    } catch {}
+  };
+
+  const setInputSubTab = (next: InputSubTab) => {
+    setInputSubTabState(next);
+    try {
+      localStorage.setItem(STORAGE_KEYS.inputSubTab, JSON.stringify(next));
+    } catch {}
+  };
+
+  const setScope = (next: ScopeSelection) => {
+    setScopeState(next);
+    try {
+      localStorage.setItem(STORAGE_KEYS.scope, JSON.stringify(next));
+    } catch {}
+  };
+
+  const setMissionBucket = (next: string) => {
+    setMissionBucketState(next);
+    try {
+      localStorage.setItem(STORAGE_KEYS.missionBucket, JSON.stringify(next));
+    } catch {}
+  };
 
   if (authLoading) {
     return (
@@ -337,6 +390,13 @@ export function App() {
         {activeTab === 'mission' && <MissionView scope={scope} initialBucket={missionBucket} />}
         {activeTab === 'members' && <MembersView scope={scope} />}
         {activeTab === 'admin' && isAdmin && <AdminPanel />}
+        {activeTab === 'admin' && !isAdmin && (
+          <DashboardView
+            scope={scope}
+            onScopeChange={setScope}
+            onJumpToMission={handleJumpToMission}
+          />
+        )}
       </main>
 
       {/* Install App Popup */}

@@ -56,7 +56,20 @@ function timeAgo(ts?: number): string {
 
 export const AdminPanel: React.FC = () => {
   const { careUser, fullHierarchy, allUsers } = useCare();
-  const [subTab, setSubTab] = useState<'structure' | 'leaders' | 'trash'>('structure');
+  const [subTab, setSubTabState] = useState<'structure' | 'leaders' | 'trash'>(() => {
+    try {
+      const saved = localStorage.getItem('care_admin_subtab');
+      if (saved === 'structure' || saved === 'leaders' || saved === 'trash') return saved;
+    } catch {}
+    return 'structure';
+  });
+
+  const setSubTab = (next: 'structure' | 'leaders' | 'trash') => {
+    setSubTabState(next);
+    try {
+      localStorage.setItem('care_admin_subtab', next);
+    } catch {}
+  };
 
   // Active (non-deleted) hierarchy
   const activeProjects = useMemo(

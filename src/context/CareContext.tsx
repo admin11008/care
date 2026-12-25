@@ -42,7 +42,20 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [careUser, setCareUser] = useState<CareUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(true);
-  const [monthKey, setMonthKey] = useState(() => formatMonthKey(new Date()));
+  const [monthKey, setMonthKeyState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('care_month_key');
+      if (saved && /^\d{4}-(0[1-9]|1[0-2])$/.test(saved)) return saved;
+    } catch {}
+    return formatMonthKey(new Date());
+  });
+
+  const setMonthKey = (key: string) => {
+    setMonthKeyState(key);
+    try {
+      localStorage.setItem('care_month_key', key);
+    } catch {}
+  };
 
   const [projects, setProjects] = useState<ProjectNode[]>([]);
   const [areas, setAreas] = useState<AreaNode[]>([]);

@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import {
+  cleanupOrphanedHierarchy,
   createHierarchyNode,
   createMember,
   deleteHierarchyNode,
   updateUserAccess,
 } from '../services/careService';
+import { sanitizeHierarchy } from '../utils/scope';
 import {
   LEVEL_LABELS,
   type CareUser,
@@ -58,6 +60,32 @@ export const AdminPanel: React.FC = () => {
   const [newUnitName, setNewUnitName] = useState('');
   const [newMemberName, setNewMemberName] = useState('');
   const [seeding, setSeeding] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
+
+  // Auto-select first project so Admin immediately sees its Areas instead of empty columns
+  useEffect(() => {
+    if (!selProject && fullHierarchy.projects.length > 0) {
+      setSelProject(fullHierarchy.projects[0].id);
+    } else if (selProject && !fullHierarchy.projects.some((p) => p.id === selProject)) {
+      setSelProject(fullHierarchy.projects[0]?.id || '');
+      setSelArea('');
+      setSelAge('');
+      setSelGroup('');
+      setSelUnit('');
+    }
+  }, [fullHierarchy.projects, selProject]);
+
+  const orphanCount = useMemo(() => {
+    const clean = sanitizeHierarchy(fullHierarchy);
+    return (
+      fullHierarchy.areas.length -
+      clean.areas.length +
+      (fullHierarchy.ages.length - clean.ages.length) +
+      (fullHierarchy.groups.length - clean.groups.length) +
+      (fullHierarchy.units.length - clean.units.length) +
+      (fullHierarchy.members.length - clean.members.length)
+    );
+  }, [fullHierarchy]);
 
   // Leader assignment modal/inline state
   const [appointingUid, setAppointingUid] = useState<string | null>(null);
@@ -270,6 +298,29 @@ export const AdminPanel: React.FC = () => {
       {/* SUB-TAB 1: UNLIMITED STRUCTURE BUILDER */}
       {subTab === 'structure' && (
         <div className="space-y-4">
+          {orphanCount > 0 && (
+            <div className="care-card rounded-3xl p-4 bg-rose-50/90 border border-rose-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <p className="text-xs font-bold text-rose-700">
+                Found {orphanCount} orphaned item(s) from previously deleted parents (already hidden
+                from Dashboard).
+              </p>
+              <button
+                type="button"
+                disabled={cleaning}
+                onClick={async () => {
+                  setCleaning(true);
+                  try {
+                    await cleanupOrphanedHierarchy(fullHierarchy);
+                  } finally {
+                    setCleaning(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {cleaning ? 'Cleaning...' : 'Delete Orphaned Items'}
+              </button>
+            </div>
+          )}
           {fullHierarchy.projects.length === 0 && (
             <div className="care-card rounded-3xl p-6 bg-gradient-to-r from-pink-50 via-purple-50 to-sky-50 border-2 border-dashed border-pink-300 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>

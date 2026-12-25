@@ -3,8 +3,12 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  query,
   setDoc,
   updateDoc,
+  where,
+  writeBatch,
   addDoc,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -121,7 +125,94 @@ export async function deleteHierarchyNode(level: HierarchyLevel, id: string): Pr
       : level === 'group'
       ? 'groups'
       : 'units';
-  await deleteDoc(doc(db, colName, id));
+
+  const fieldName =
+    level === 'project'
+      ? 'projectId'
+      : level === 'area'
+      ? 'areaId'
+      : level === 'age'
+      ? 'ageId'
+      : level === 'group'
+      ? 'groupId'
+      : 'unitId';
+
+  const childCollections: string[] =
+    level === 'project'
+      ? ['areas', 'ages', 'groups', 'units', 'members']
+      : level === 'area'
+      ? ['ages', 'groups', 'units', 'members']
+      : level === 'age'
+      ? ['groups', 'units', 'members']
+      : level === 'group'
+      ? ['units', 'members']
+      : ['members'];
+
+  // Cascade delete all child documents + the node itself
+  const refsToDelete = [doc(db, colName, id)];
+
+  for (const childCol of childCollections) {
+    const snap = await getDocs(query(collection(db, childCol), where(fieldName, '==', id)));
+    snap.docs.forEach((d) => refsToDelete.push(d.ref));
+  }
+
+  // Commit in chunks of 450 (Firestore batch limit is 500)
+  for (let i = 0; i < refsToDelete.length; i += 450) {
+    const batch = writeBatch(db);
+    refsToDelete.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+}
+
+export async function cleanupOrphanedHierarchy(state: {
+  projects: { id: string }[];
+  areas: { id: string; projectId: string }[];
+  ages: { id: string; projectId: string; areaId: string }[];
+  groups: { id: string; projectId: string; areaId: string; ageId: string }[];
+  units: { id: string; projectId: string; areaId: string; ageId: string; groupId: string }[];
+  members: { id: string; projectId: string; areaId: string; ageId: string; groupId: string; unitId: string }[];
+}): Promise<number> {
+  const projectIds = new Set(state.projects.map((p) => p.id));
+  const validAreas = state.areas.filter((a) => projectIds.has(a.projectId));
+  const areaIds = new Set(validAreas.map((a) => a.id));
+  const validAges = state.ages.filter((ag) => projectIds.has(ag.projectId) && areaIds.has(ag.areaId));
+  const ageIds = new Set(validAges.map((ag) => ag.id));
+  const validGroups = state.groups.filter(
+    (g) => projectIds.has(g.projectId) && areaIds.has(g.areaId) && ageIds.has(g.ageId)
+  );
+  const groupIds = new Set(validGroups.map((g) => g.id));
+  const validUnits = state.units.filter(
+    (u) =>
+      projectIds.has(u.projectId) &&
+      areaIds.has(u.areaId) &&
+      ageIds.has(u.ageId) &&
+      groupIds.has(u.groupId)
+  );
+  const unitIds = new Set(validUnits.map((u) => u.id));
+
+  const refs = [
+    ...state.areas.filter((a) => !areaIds.has(a.id)).map((a) => doc(db, 'areas', a.id)),
+    ...state.ages.filter((ag) => !ageIds.has(ag.id)).map((ag) => doc(db, 'ages', ag.id)),
+    ...state.groups.filter((g) => !groupIds.has(g.id)).map((g) => doc(db, 'groups', g.id)),
+    ...state.units.filter((u) => !unitIds.has(u.id)).map((u) => doc(db, 'units', u.id)),
+    ...state.members
+      .filter(
+        (m) =>
+          !projectIds.has(m.projectId) ||
+          !areaIds.has(m.areaId) ||
+          !ageIds.has(m.ageId) ||
+          !groupIds.has(m.groupId) ||
+          !unitIds.has(m.unitId)
+      )
+      .map((m) => doc(db, 'members', m.id)),
+  ];
+
+  for (let i = 0; i < refs.length; i += 450) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+  return refs.length;
 }
 
 export async function createMember(

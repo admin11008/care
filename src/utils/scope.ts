@@ -53,12 +53,45 @@ export function unitMatchesAssignment(
 }
 
 /**
+ * Strips any orphaned nodes/members whose parent no longer exists.
+ */
+export function sanitizeHierarchy(state: HierarchyState): HierarchyState {
+  const projectIds = new Set(state.projects.map((p) => p.id));
+  const areas = state.areas.filter((a) => projectIds.has(a.projectId));
+  const areaIds = new Set(areas.map((a) => a.id));
+  const ages = state.ages.filter((ag) => projectIds.has(ag.projectId) && areaIds.has(ag.areaId));
+  const ageIds = new Set(ages.map((ag) => ag.id));
+  const groups = state.groups.filter(
+    (g) => projectIds.has(g.projectId) && areaIds.has(g.areaId) && ageIds.has(g.ageId)
+  );
+  const groupIds = new Set(groups.map((g) => g.id));
+  const units = state.units.filter(
+    (u) =>
+      projectIds.has(u.projectId) &&
+      areaIds.has(u.areaId) &&
+      ageIds.has(u.ageId) &&
+      groupIds.has(u.groupId)
+  );
+  const unitIds = new Set(units.map((u) => u.id));
+  const members = state.members.filter(
+    (m) =>
+      projectIds.has(m.projectId) &&
+      areaIds.has(m.areaId) &&
+      ageIds.has(m.ageId) &&
+      groupIds.has(m.groupId) &&
+      unitIds.has(m.unitId)
+  );
+  return { projects: state.projects, areas, ages, groups, units, members };
+}
+
+/**
  * Filters the entire hierarchy to only what the current user is allowed to see/manage.
- * - Admins see everything.
+ * - Admins see everything (excluding any orphaned records).
  * - Leaders see all nodes & members within any of their appointed assignments.
  * - Pending/inactive users see nothing.
  */
-export function getScopedHierarchy(user: CareUser | null, state: HierarchyState): ScopedView {
+export function getScopedHierarchy(user: CareUser | null, rawState: HierarchyState): ScopedView {
+  const state = sanitizeHierarchy(rawState);
   if (!user || user.status === 'inactive') {
     return { projects: [], areas: [], ages: [], groups: [], units: [], members: [] };
   }

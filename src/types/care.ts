@@ -136,12 +136,12 @@ export interface MemberMonthRecord {
 
 export type MainTab =
   | 'dashboard'
-  | 'attendance'
-  | 'tithe'
-  | 'preaching'
+  | 'input'
   | 'mission'
   | 'members'
   | 'admin';
+
+export type InputSubTab = 'attendance' | 'tithe' | 'preaching';
 
 export interface HierarchyState {
   projects: ProjectNode[];

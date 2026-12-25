@@ -10,12 +10,13 @@ import { PreachingView } from './components/PreachingView';
 import { INITIAL_SCOPE, ScopeTabsBar, type ScopeSelection } from './components/ScopeTabsBar';
 import { TitheView } from './components/TitheView';
 import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
-import type { MainTab } from './types/care';
+import type { InputSubTab, MainTab } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
   CalendarCheck2,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Clock,
   Coins,
   Compass,
@@ -30,6 +31,7 @@ import {
 export function App() {
   const { careUser, authLoading, monthKey, setMonthKey, logout } = useCare();
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
+  const [inputSubTab, setInputSubTab] = useState<InputSubTab>('attendance');
   const [scope, setScope] = useState<ScopeSelection>(INITIAL_SCOPE);
   const [missionBucket, setMissionBucket] = useState<string>('0w');
   const pwa = usePwaInstall();
@@ -109,22 +111,10 @@ export function App() {
       activeColor: 'from-pink-500 to-rose-500',
     },
     {
-      id: 'attendance',
-      label: 'Attendance',
-      icon: <CalendarCheck2 className="w-4 h-4" />,
+      id: 'input',
+      label: 'Input',
+      icon: <ClipboardCheck className="w-4 h-4" />,
       activeColor: 'from-violet-500 to-purple-500',
-    },
-    {
-      id: 'tithe',
-      label: 'Tithe',
-      icon: <Coins className="w-4 h-4" />,
-      activeColor: 'from-amber-500 to-orange-500',
-    },
-    {
-      id: 'preaching',
-      label: 'Preaching',
-      icon: <Megaphone className="w-4 h-4" />,
-      activeColor: 'from-sky-500 to-blue-500',
     },
     {
       id: 'mission',
@@ -264,9 +254,55 @@ export function App() {
             onJumpToMission={handleJumpToMission}
           />
         )}
-        {activeTab === 'attendance' && <AttendanceView scope={scope} />}
-        {activeTab === 'tithe' && <TitheView scope={scope} />}
-        {activeTab === 'preaching' && <PreachingView scope={scope} />}
+
+        {activeTab === 'input' && (
+          <div className="space-y-4">
+            {/* Input Sub-Tabs: Attendance | Tithe | Preaching */}
+            <div className="care-card rounded-2xl p-1.5 grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setInputSubTab('attendance')}
+                className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  inputSubTab === 'attendance'
+                    ? 'bg-gradient-to-r from-violet-500 to-purple-500 text-white shadow-md shadow-violet-200'
+                    : 'text-slate-600 hover:bg-purple-50'
+                }`}
+              >
+                <CalendarCheck2 className="w-4 h-4 shrink-0" />
+                Attendance
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputSubTab('tithe')}
+                className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  inputSubTab === 'tithe'
+                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-200'
+                    : 'text-slate-600 hover:bg-amber-50'
+                }`}
+              >
+                <Coins className="w-4 h-4 shrink-0" />
+                Tithe
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputSubTab('preaching')}
+                className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  inputSubTab === 'preaching'
+                    ? 'bg-gradient-to-r from-sky-500 to-blue-500 text-white shadow-md shadow-sky-200'
+                    : 'text-slate-600 hover:bg-sky-50'
+                }`}
+              >
+                <Megaphone className="w-4 h-4 shrink-0" />
+                Preaching
+              </button>
+            </div>
+
+            {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
+            {inputSubTab === 'tithe' && <TitheView scope={scope} />}
+            {inputSubTab === 'preaching' && <PreachingView scope={scope} />}
+          </div>
+        )}
+
         {activeTab === 'mission' && <MissionView scope={scope} initialBucket={missionBucket} />}
         {activeTab === 'members' && <MembersView scope={scope} />}
         {activeTab === 'admin' && isAdmin && <AdminPanel />}

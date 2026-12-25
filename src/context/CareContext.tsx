@@ -14,7 +14,7 @@ import type {
   ProjectNode,
   UnitNode,
 } from '../types/care';
-import { formatMonthKey } from '../utils/calendar';
+import { formatMonthKey, shiftMonthKey } from '../utils/calendar';
 import { getScopedHierarchy, type ScopedView } from '../utils/scope';
 
 interface CareContextValue {
@@ -23,10 +23,12 @@ interface CareContextValue {
   authLoading: boolean;
   dataLoading: boolean;
   monthKey: string;
+  prevMonthKey: string;
   setMonthKey: (key: string) => void;
   fullHierarchy: HierarchyState;
   scopedHierarchy: ScopedView;
   recordsByMember: Record<string, MemberMonthRecord>;
+  prevRecordsByMember: Record<string, MemberMonthRecord>;
   allUsers: CareUser[];
   logout: () => Promise<void>;
 }
@@ -47,7 +49,9 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [units, setUnits] = useState<UnitNode[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [recordsByMember, setRecordsByMember] = useState<Record<string, MemberMonthRecord>>({});
+  const [prevRecordsByMember, setPrevRecordsByMember] = useState<Record<string, MemberMonthRecord>>({});
   const [allUsers, setAllUsers] = useState<CareUser[]>([]);
+  const prevMonthKey = useMemo(() => shiftMonthKey(monthKey, -1), [monthKey]);
 
   // 1. Auth Listener + Profile Sync
   useEffect(() => {
@@ -178,14 +182,15 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [isAuthorized]);
 
-  // 3. Monthly Records Listener
+  // 3. Monthly Records Listener (Current Month + Previous Month for comparison)
   useEffect(() => {
     if (!isAuthorized) {
       setRecordsByMember({});
+      setPrevRecordsByMember({});
       return;
     }
-    const q = query(collection(db, 'records'), where('monthKey', '==', monthKey));
-    const unsub = onSnapshot(q, (snap) => {
+    const qCurr = query(collection(db, 'records'), where('monthKey', '==', monthKey));
+    const unsubCurr = onSnapshot(qCurr, (snap) => {
       const map: Record<string, MemberMonthRecord> = {};
       snap.docs.forEach((d) => {
         const data = d.data() as MemberMonthRecord;
@@ -193,8 +198,22 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       setRecordsByMember(map);
     });
-    return () => unsub();
-  }, [isAuthorized, monthKey]);
+
+    const qPrev = query(collection(db, 'records'), where('monthKey', '==', prevMonthKey));
+    const unsubPrev = onSnapshot(qPrev, (snap) => {
+      const map: Record<string, MemberMonthRecord> = {};
+      snap.docs.forEach((d) => {
+        const data = d.data() as MemberMonthRecord;
+        map[data.memberId] = { ...data, id: d.id };
+      });
+      setPrevRecordsByMember(map);
+    });
+
+    return () => {
+      unsubCurr();
+      unsubPrev();
+    };
+  }, [isAuthorized, monthKey, prevMonthKey]);
 
   // 4. All Users Listener (Admin only)
   useEffect(() => {
@@ -233,10 +252,12 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authLoading,
         dataLoading,
         monthKey,
+        prevMonthKey,
         setMonthKey,
         fullHierarchy,
         scopedHierarchy,
         recordsByMember,
+        prevRecordsByMember,
         allUsers,
         logout,
       }}

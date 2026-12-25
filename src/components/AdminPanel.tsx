@@ -535,7 +535,7 @@ export const AdminPanel: React.FC = () => {
             {/* 3. Age Groups */}
             <HierarchyColumn
               title="3. Age / Categories"
-              subtitle="10 defaults + unlimited custom"
+              subtitle="Auto-adds 10 Groups (3 Units each)"
               accent="from-blue-500 to-indigo-500"
               items={filteredAges}
               selectedId={selAge}
@@ -572,7 +572,7 @@ export const AdminPanel: React.FC = () => {
             {/* 4. Groups */}
             <HierarchyColumn
               title="4. Groups"
-              subtitle="Unlimited Groups"
+              subtitle="10 defaults · Auto-adds 3 Units"
               accent="from-amber-500 to-orange-500"
               items={filteredGroups}
               selectedId={selGroup}

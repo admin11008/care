@@ -82,6 +82,9 @@ export const DEFAULT_AGE_CATEGORIES = [
   'Pre-School Female',
 ];
 
+export const DEFAULT_GROUPS_PER_AGE = 10;
+export const DEFAULT_UNITS_PER_GROUP = 3;
+
 function collectionForLevel(level: HierarchyLevel | 'member'): string {
   if (level === 'project') return 'projects';
   if (level === 'area') return 'areas';
@@ -89,6 +92,16 @@ function collectionForLevel(level: HierarchyLevel | 'member'): string {
   if (level === 'group') return 'groups';
   if (level === 'unit') return 'units';
   return 'members';
+}
+
+async function commitSetOps(
+  ops: { ref: ReturnType<typeof doc>; data: Record<string, unknown> }[]
+): Promise<void> {
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 400).forEach((op) => batch.set(op.ref, op.data));
+    await batch.commit();
+  }
 }
 
 export async function createHierarchyNode(
@@ -105,21 +118,91 @@ export async function createHierarchyNode(
     createdBy: uid,
   });
 
-  // Whenever an Area is created, automatically create the 10 default Age / Categories
+  const ops: { ref: ReturnType<typeof doc>; data: Record<string, unknown> }[] = [];
+
+  const enqueueDefaultUnitsForGroup = (
+    projectId: string,
+    areaId: string,
+    ageId: string,
+    groupId: string
+  ) => {
+    for (let u = 1; u <= DEFAULT_UNITS_PER_GROUP; u++) {
+      ops.push({
+        ref: doc(collection(db, 'units')),
+        data: {
+          name: `Unit ${u}`,
+          projectId,
+          areaId,
+          ageId,
+          groupId,
+          deleted: false,
+          createdAt: now,
+          createdBy: uid,
+        },
+      });
+    }
+  };
+
+  const enqueueDefaultGroupsForAge = (projectId: string, areaId: string, ageId: string) => {
+    for (let g = 1; g <= DEFAULT_GROUPS_PER_AGE; g++) {
+      const grpRef = doc(collection(db, 'groups'));
+      ops.push({
+        ref: grpRef,
+        data: {
+          name: `Group ${g}`,
+          projectId,
+          areaId,
+          ageId,
+          deleted: false,
+          createdAt: now,
+          createdBy: uid,
+        },
+      });
+      enqueueDefaultUnitsForGroup(projectId, areaId, ageId, grpRef.id);
+    }
+  };
+
+  // 1. Area created -> 10 default Ages -> each with 10 default Groups -> each with 3 default Units
   if (level === 'area' && typeof payload.projectId === 'string') {
-    const batch = writeBatch(db);
+    const projectId = payload.projectId;
     DEFAULT_AGE_CATEGORIES.forEach((ageName) => {
       const ageRef = doc(collection(db, 'ages'));
-      batch.set(ageRef, {
-        name: ageName,
-        projectId: payload.projectId,
-        areaId: docRef.id,
-        deleted: false,
-        createdAt: now,
-        createdBy: uid,
+      ops.push({
+        ref: ageRef,
+        data: {
+          name: ageName,
+          projectId,
+          areaId: docRef.id,
+          deleted: false,
+          createdAt: now,
+          createdBy: uid,
+        },
       });
+      enqueueDefaultGroupsForAge(projectId, docRef.id, ageRef.id);
     });
-    await batch.commit();
+  }
+
+  // 2. Age created -> 10 default Groups -> each with 3 default Units
+  if (
+    level === 'age' &&
+    typeof payload.projectId === 'string' &&
+    typeof payload.areaId === 'string'
+  ) {
+    enqueueDefaultGroupsForAge(payload.projectId, payload.areaId, docRef.id);
+  }
+
+  // 3. Group created -> 3 default Units
+  if (
+    level === 'group' &&
+    typeof payload.projectId === 'string' &&
+    typeof payload.areaId === 'string' &&
+    typeof payload.ageId === 'string'
+  ) {
+    enqueueDefaultUnitsForGroup(payload.projectId, payload.areaId, payload.ageId, docRef.id);
+  }
+
+  if (ops.length > 0) {
+    await commitSetOps(ops);
   }
 
   return docRef.id;

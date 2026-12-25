@@ -121,7 +121,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProjects(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
         );
       })
     );
@@ -131,7 +131,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAreas(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<AreaNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
         );
       })
     );
@@ -141,7 +141,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAges(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<AgeNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
         );
       })
     );
@@ -151,7 +151,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setGroups(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<GroupNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
         );
       })
     );
@@ -161,7 +161,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUnits(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<UnitNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
         );
       })
     );

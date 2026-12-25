@@ -121,7 +121,7 @@ rules_version = '2';
 //   - attendance: map (optional, max 31 entries)
 //   - tithe: map (optional, max 6 entries)
 //   - preaching: map (optional, max 31 entries)
-//   - visits: map (optional, max 6 entries, keyed W1..W5, values: { visitor1, visitor2, visitor3, unityVisit, subject, savedAt })
+//   - visits: map (optional, max 6 entries)
 //   - updatedAt: int (optional, >= 0)
 //   - updatedBy: string (optional, 1..128, == auth.uid)
 //   - updatedByName: string (optional, 0..120)
@@ -494,37 +494,6 @@ service cloud.firestore {
              isValidOptionalString(data, 'createdBy', 1, 128);
     }
 
-    function isValidVisitWeekEntry(entry) {
-      return entry is map &&
-        hasOnlyAllowedFields(entry, [
-          'visitor1',
-          'visitor2',
-          'visitor3',
-          'unityVisit',
-          'subject',
-          'savedAt'
-        ]) &&
-        isValidOptionalString(entry, 'visitor1', 0, 120) &&
-        isValidOptionalString(entry, 'visitor2', 0, 120) &&
-        isValidOptionalString(entry, 'visitor3', 0, 120) &&
-        isValidOptionalBool(entry, 'unityVisit') &&
-        isValidOptionalString(entry, 'subject', 0, 1000) &&
-        isValidOptionalInt(entry, 'savedAt', 0);
-    }
-
-    function isValidOptionalVisitsMap(data) {
-      return !('visits' in data) ||
-        (data.visits is map &&
-         data.visits.size() <= 6 &&
-         data.visits.keys().hasOnly(['W1', 'W2', 'W3', 'W4', 'W5', 'W6']) &&
-         (!('W1' in data.visits) || isValidVisitWeekEntry(data.visits.W1)) &&
-         (!('W2' in data.visits) || isValidVisitWeekEntry(data.visits.W2)) &&
-         (!('W3' in data.visits) || isValidVisitWeekEntry(data.visits.W3)) &&
-         (!('W4' in data.visits) || isValidVisitWeekEntry(data.visits.W4)) &&
-         (!('W5' in data.visits) || isValidVisitWeekEntry(data.visits.W5)) &&
-         (!('W6' in data.visits) || isValidVisitWeekEntry(data.visits.W6)));
-    }
-
     function isValidRecord(data, recordId) {
       return hasOnlyAllowedFields(data, [
                'id',
@@ -566,7 +535,7 @@ service cloud.firestore {
              isValidOptionalMap(data, 'attendance', 31) &&
              isValidOptionalMap(data, 'tithe', 6) &&
              isValidOptionalMap(data, 'preaching', 31) &&
-             isValidOptionalVisitsMap(data) &&
+             isValidOptionalMap(data, 'visits', 6) &&
              isValidOptionalInt(data, 'updatedAt', 0) &&
              (!('updatedBy' in data) ||
                (isNonEmptyString(data.updatedBy, 128) && data.updatedBy == request.auth.uid)) &&

@@ -10,6 +10,7 @@ import { MissionView } from './components/MissionView';
 import { PreachingView } from './components/PreachingView';
 import { INITIAL_SCOPE, ScopeTabsBar, type ScopeSelection } from './components/ScopeTabsBar';
 import { TitheView } from './components/TitheView';
+import { VisitView } from './components/VisitView';
 import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
 import type { InputSubTab, MainTab } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
@@ -25,6 +26,7 @@ import {
   Crown,
   Download,
   GraduationCap,
+  Home,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -375,6 +377,18 @@ export function App() {
                 <BookOpen className="w-4 h-4 shrink-0" />
                 Preaching Academy
               </button>
+              <button
+                type="button"
+                onClick={() => setInputSubTab('visit')}
+                className={`flex-1 min-w-[92px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  inputSubTab === 'visit'
+                    ? 'bg-gradient-to-r from-rose-500 via-pink-500 to-violet-500 text-white shadow-md shadow-rose-200'
+                    : 'text-slate-600 hover:bg-rose-50'
+                }`}
+              >
+                <Home className="w-4 h-4 shrink-0" />
+                Visit
+              </button>
             </div>
 
             {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
@@ -384,6 +398,7 @@ export function App() {
             {inputSubTab === 'preaching_academy' && (
               <AcademyView mode="preachingAcademy" scope={scope} />
             )}
+            {inputSubTab === 'visit' && <VisitView scope={scope} />}
           </div>
         )}
 

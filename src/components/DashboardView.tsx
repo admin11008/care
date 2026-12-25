@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import type { Member } from '../types/care';
+import { computeAcademySummary, type AcademySummary } from '../utils/academies';
 import {
   computeMemberStats,
   formatMonthTitle,
@@ -18,12 +19,15 @@ import {
   ArrowUpRight,
   Award,
   BarChart3,
+  BookOpen,
   Check,
   ChevronRight,
   Coins,
   Eye,
   Filter,
+  GraduationCap,
   HeartHandshake,
+  Home,
   LayoutGrid,
   LineChart,
   Megaphone,
@@ -43,14 +47,35 @@ interface DashboardViewProps {
   onJumpToMission: (bucketId: string) => void;
 }
 
-type DashFilter = 'all' | '1w' | '4w' | '0w' | 'tither' | 'non_tither' | 'preaching';
+type DashFilter =
+  | 'all'
+  | '1w'
+  | '4w'
+  | '0w'
+  | 'tither'
+  | 'non_tither'
+  | 'preaching'
+  | 'visited'
+  | 'visit0'
+  | 'elohim'
+  | 'preach_acad';
 type DashView = 'overview' | 'charts' | 'compare' | 'table' | 'cards';
-type BreakdownSort = 'name' | 'oneW' | 'fourW' | 'zeroW' | 'tithe' | 'preaching';
+type BreakdownSort =
+  | 'name'
+  | 'oneW'
+  | 'fourW'
+  | 'zeroW'
+  | 'tithe'
+  | 'preaching'
+  | 'visits'
+  | 'elohim'
+  | 'preachAcad';
 
 interface MemberWithStats {
   member: Member;
   stats: MemberMonthlyStats;
   prevStats: MemberMonthlyStats;
+  academy: AcademySummary;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -65,6 +90,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     fullHierarchy,
     recordsByMember,
     prevRecordsByMember,
+    academiesByMember,
   } = useCare();
 
   const [dashView, setDashView] = useState<DashView>('overview');
@@ -98,8 +124,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         member: m,
         stats: computeMemberStats(recordsByMember[m.id], weeks, daysInMonth),
         prevStats: computeMemberStats(prevRecordsByMember[m.id], prevWeeks, prevDaysInMonth),
+        academy: computeAcademySummary(academiesByMember[m.id]),
       })),
-    [members, recordsByMember, prevRecordsByMember, weeks, daysInMonth, prevWeeks, prevDaysInMonth]
+    [
+      members,
+      recordsByMember,
+      prevRecordsByMember,
+      academiesByMember,
+      weeks,
+      daysInMonth,
+      prevWeeks,
+      prevDaysInMonth,
+    ]
   );
 
   // Apply quick dashboard filter
@@ -110,7 +146,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (dashFilter === '0w') return allMemberStats.filter((x) => x.stats.attendanceTotal === 0);
     if (dashFilter === 'tither') return allMemberStats.filter((x) => x.stats.tithePaidAny);
     if (dashFilter === 'non_tither') return allMemberStats.filter((x) => !x.stats.tithePaidAny);
-    return allMemberStats.filter((x) => x.stats.preachingTotalDays > 0);
+    if (dashFilter === 'preaching')
+      return allMemberStats.filter((x) => x.stats.preachingTotalDays > 0);
+    if (dashFilter === 'visited') return allMemberStats.filter((x) => x.stats.visitedAny);
+    if (dashFilter === 'visit0') return allMemberStats.filter((x) => !x.stats.visitedAny);
+    if (dashFilter === 'elohim') return allMemberStats.filter((x) => x.academy.elohimChecks > 0);
+    return allMemberStats.filter((x) => x.academy.preachingChecks > 0);
   }, [allMemberStats, dashFilter]);
 
   const summarize = (list: MemberWithStats[], usePrev: boolean) => {
@@ -128,6 +169,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     let p5_8 = 0;
     let p9_12 = 0;
     let p12 = 0;
+    let visitedMembers = 0;
+    let totalVisits = 0;
+    let unityVisits = 0;
+    let elohimPctSum = 0;
+    let elohimCompleted = 0;
+    let preachAcadPctSum = 0;
+    let preachAcadCompleted = 0;
 
     list.forEach((item) => {
       const s = usePrev ? item.prevStats : item.stats;
@@ -139,6 +187,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (s.tithePaidAny) tithePaid += 1;
       if (s.preachingTotalDays > 0) preachingActive += 1;
       preachingDays += s.preachingTotalDays;
+      if (s.visitedAny) visitedMembers += 1;
+      totalVisits += s.visitsCount;
+      unityVisits += s.unityVisitsCount;
+
+      elohimPctSum += item.academy.elohimPct;
+      elohimCompleted += item.academy.elohimCompleted;
+      preachAcadPctSum += item.academy.preachingPct;
+      preachAcadCompleted += item.academy.preachingCompleted;
 
       const d = s.preachingTotalDays;
       if (d === 0) p0 += 1;
@@ -164,6 +220,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       p5_8,
       p9_12,
       p12,
+      visitedMembers,
+      visit0: total - visitedMembers,
+      totalVisits,
+      unityVisits,
+      visitedPct: total ? Math.round((visitedMembers / total) * 100) : 0,
+      elohimAvgPct: total ? Math.round(elohimPctSum / total) : 0,
+      elohimCompleted,
+      preachAcadAvgPct: total ? Math.round(preachAcadPctSum / total) : 0,
+      preachAcadCompleted,
       oneWPct: total ? Math.round((oneW / total) * 100) : 0,
       fourWPct: total ? Math.round((fourW / total) * 100) : 0,
       zeroWPct: total ? Math.round((zeroW / total) * 100) : 0,
@@ -221,6 +286,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         titheDiff: curr.tithePaid - prev.tithePaid,
         preachingDays: curr.preachingDays,
         preachingDiff: curr.preachingDays - prev.preachingDays,
+        visitedMembers: curr.visitedMembers,
+        visitsDiff: curr.visitedMembers - prev.visitedMembers,
+        unityVisits: curr.unityVisits,
+        elohimAvgPct: curr.elohimAvgPct,
+        preachAcadAvgPct: curr.preachAcadAvgPct,
         subset,
       };
     };
@@ -233,6 +303,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         if (breakdownSort === 'fourW') return b.fourW - a.fourW;
         if (breakdownSort === 'zeroW') return b.zeroW - a.zeroW;
         if (breakdownSort === 'tithe') return b.tithePaid - a.tithePaid;
+        if (breakdownSort === 'visits') return b.visitedMembers - a.visitedMembers;
+        if (breakdownSort === 'elohim') return b.elohimAvgPct - a.elohimAvgPct;
+        if (breakdownSort === 'preachAcad') return b.preachAcadAvgPct - a.preachAcadAvgPct;
         return b.preachingDays - a.preachingDays;
       });
     };
@@ -450,6 +523,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           memberStats.filter((x) => x.stats.preachingTotalDays > 0)
         ),
     },
+    {
+      label: 'Visited',
+      prev: prevKpi.visitedMembers,
+      curr: kpi.visitedMembers,
+      invertGood: false,
+      accent: 'text-rose-600',
+      bar: 'from-rose-400 to-pink-500',
+      onClick: () =>
+        openDetails(
+          'Visited Members',
+          `${kpi.visitedMembers} members · ${kpi.unityVisits} Unity Visits`,
+          'from-rose-500 to-violet-500',
+          memberStats.filter((x) => x.stats.visitedAny)
+        ),
+    },
+    {
+      label: 'Unity Visits',
+      prev: prevKpi.unityVisits,
+      curr: kpi.unityVisits,
+      invertGood: false,
+      accent: 'text-purple-600',
+      bar: 'from-purple-400 to-indigo-500',
+      onClick: () =>
+        openDetails(
+          'Unity Visits',
+          `${kpi.unityVisits} Unity Visits this month`,
+          'from-violet-500 to-pink-500',
+          memberStats.filter((x) => x.stats.unityVisitsCount > 0)
+        ),
+    },
   ];
 
   // Compact SVG Line Chart geometry
@@ -491,6 +594,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               { id: 'tither', label: 'Tithers' },
               { id: 'non_tither', label: 'Non Tithers' },
               { id: 'preaching', label: 'Preaching' },
+              { id: 'visited', label: 'Visited' },
+              { id: 'visit0', label: 'Visit 0' },
+              { id: 'elohim', label: 'Elohim Acad' },
+              { id: 'preach_acad', label: 'Preach Acad' },
             ] as { id: DashFilter; label: string }[]
           ).map((f) => (
             <button
@@ -644,6 +751,62 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               `${kpi.preachingActive} members · ${kpi.preachingDays} days`,
               'from-sky-500 to-blue-500',
               memberStats.filter((x) => x.stats.preachingTotalDays > 0)
+            )
+          }
+        />
+      </div>
+
+      {/* ACADEMY & VISIT KPI RING ROW (Elohim Academy, Preaching Academy, Visit) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <RingKpiCard
+          title="Visit"
+          value={kpi.visitedMembers}
+          pct={kpi.visitedPct}
+          delta={kpi.visitedMembers - prevKpi.visitedMembers}
+          subtitle={`${kpi.unityVisits} Unity · ${kpi.visit0} Visit 0`}
+          color="#F43F5E"
+          track="#FFE4E6"
+          icon={<Home className="w-3.5 h-3.5 text-rose-500" />}
+          onClick={() =>
+            openDetails(
+              'Visited Members',
+              `${kpi.visitedMembers} visited · ${kpi.unityVisits} Unity Visits`,
+              'from-rose-500 to-violet-500',
+              memberStats.filter((x) => x.stats.visitedAny)
+            )
+          }
+        />
+        <RingKpiCard
+          title="Elohim Academy"
+          value={kpi.elohimCompleted}
+          pct={kpi.elohimAvgPct}
+          subtitle={`Avg ${kpi.elohimAvgPct}% · 5/5 subjects`}
+          color="#6366F1"
+          track="#E0E7FF"
+          icon={<GraduationCap className="w-3.5 h-3.5 text-indigo-500" />}
+          onClick={() =>
+            openDetails(
+              'Elohim Academy Progress',
+              `Avg ${kpi.elohimAvgPct}% across ${kpi.total} members`,
+              'from-indigo-500 via-purple-500 to-pink-500',
+              [...memberStats].sort((a, b) => b.academy.elohimPct - a.academy.elohimPct)
+            )
+          }
+        />
+        <RingKpiCard
+          title="Preaching Academy"
+          value={kpi.preachAcadCompleted}
+          pct={kpi.preachAcadAvgPct}
+          subtitle={`Avg ${kpi.preachAcadAvgPct}% · 5/5 subjects`}
+          color="#14B8A6"
+          track="#CCFBF1"
+          icon={<BookOpen className="w-3.5 h-3.5 text-teal-500" />}
+          onClick={() =>
+            openDetails(
+              'Preaching Academy Progress',
+              `Avg ${kpi.preachAcadAvgPct}% across ${kpi.total} members`,
+              'from-teal-500 via-emerald-500 to-sky-500',
+              [...memberStats].sort((a, b) => b.academy.preachingPct - a.academy.preachingPct)
             )
           }
         />
@@ -1091,7 +1254,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
             {compareMetrics.map((m) => {
               const diff = m.curr - m.prev;
               const maxVal = Math.max(1, m.prev, m.curr);
@@ -1156,6 +1319,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <option value="zeroW">Sort: Most 0 W</option>
                 <option value="tithe">Sort: Most Tithe</option>
                 <option value="preaching">Sort: Most Preaching</option>
+                <option value="visits">Sort: Most Visits</option>
+                <option value="elohim">Sort: Elohim Acad %</option>
+                <option value="preachAcad">Sort: Preach Acad %</option>
               </select>
             </div>
           </div>
@@ -1224,6 +1390,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <th className="py-2 px-2 text-center font-extrabold text-rose-500">0 W</th>
                     <th className="py-2 px-2 text-center font-extrabold text-amber-600">Tithe</th>
                     <th className="py-2 px-2 text-center font-extrabold text-sky-600">Preaching</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-rose-600">Visit</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-indigo-600">Elohim</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-teal-600">P.Acad</th>
                     <th className="py-2 px-2 text-right font-extrabold">Actions</th>
                   </tr>
                 </thead>
@@ -1257,6 +1426,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-sky-600 whitespace-nowrap">
                         {r.preachingDays}d <MiniDiff diff={r.preachingDiff} />
+                      </td>
+                      <td className="py-2.5 px-2 text-center font-extrabold text-rose-600 whitespace-nowrap">
+                        {r.visitedMembers} <MiniDiff diff={r.visitsDiff} />
+                      </td>
+                      <td className="py-2.5 px-2 text-center font-extrabold text-indigo-600 whitespace-nowrap">
+                        {r.elohimAvgPct}%
+                      </td>
+                      <td className="py-2.5 px-2 text-center font-extrabold text-teal-600 whitespace-nowrap">
+                        {r.preachAcadAvgPct}%
                       </td>
                       <td className="py-2.5 px-2 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
@@ -1337,7 +1515,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   No members in this category.
                 </p>
               ) : (
-                filteredDetailItems.map(({ member, stats }) => (
+                filteredDetailItems.map(({ member, stats, academy }) => (
                   <div
                     key={member.id}
                     className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-pink-50/30"
@@ -1348,8 +1526,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </p>
                       <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
+                    <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                      <span className="px-1.5 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
                         W:{stats.attendanceTotal}
                       </span>
                       <span
@@ -1366,8 +1544,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <X className="w-3 h-3 stroke-[3]" />
                         )}
                       </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
+                      <span className="px-1.5 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
                         P:{stats.preachingTotalDays}d
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-extrabold">
+                        V:{stats.visitsCount}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">
+                        EA:{academy.elohimPct}%
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-lg bg-teal-50 text-teal-700 text-[10px] font-extrabold">
+                        PA:{academy.preachingPct}%
                       </span>
                       {member.phone && (
                         <a

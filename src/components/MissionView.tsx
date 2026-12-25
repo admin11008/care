@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
+import { computeAcademySummary, type AcademySummary } from '../utils/academies';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -15,10 +16,10 @@ interface MissionViewProps {
 interface MissionBucket {
   id: string;
   label: string;
-  category: 'Worship' | 'Tithe' | 'Preaching';
+  category: 'Worship' | 'Tithe' | 'Preaching' | 'Visit' | 'Academy';
   pillClass: string;
   badgeClass: string;
-  match: (stats: ReturnType<typeof computeMemberStats>) => boolean;
+  match: (stats: ReturnType<typeof computeMemberStats>, academy: AcademySummary) => boolean;
 }
 
 const MISSION_BUCKETS: MissionBucket[] = [
@@ -102,10 +103,34 @@ const MISSION_BUCKETS: MissionBucket[] = [
     badgeClass: 'bg-emerald-100 text-emerald-700',
     match: (s) => s.preachingTotalDays > 12,
   },
+  {
+    id: 'visit0',
+    label: 'Visit 0',
+    category: 'Visit',
+    pillClass: 'from-rose-500 to-orange-500',
+    badgeClass: 'bg-rose-100 text-rose-700',
+    match: (s) => !s.visitedAny,
+  },
+  {
+    id: 'elohim0',
+    label: 'Elohim 0%',
+    category: 'Academy',
+    pillClass: 'from-indigo-500 to-purple-500',
+    badgeClass: 'bg-indigo-100 text-indigo-700',
+    match: (_s, a) => a.elohimChecks === 0,
+  },
+  {
+    id: 'pacad0',
+    label: 'P.Acad 0%',
+    category: 'Academy',
+    pillClass: 'from-teal-500 to-emerald-500',
+    badgeClass: 'bg-teal-100 text-teal-700',
+    match: (_s, a) => a.preachingChecks === 0,
+  },
 ];
 
 export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }) => {
-  const { monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
+  const { monthKey, scopedHierarchy, fullHierarchy, recordsByMember, academiesByMember } = useCare();
   const [selectedBucketId, setSelectedBucketId] = useState<string>(initialBucket || '0w');
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
@@ -119,13 +144,14 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
     return members.map((member) => ({
       member,
       stats: computeMemberStats(recordsByMember[member.id], weeks, daysInMonth),
+      academy: computeAcademySummary(academiesByMember[member.id]),
     }));
-  }, [scopedHierarchy.members, scope, recordsByMember, weeks, daysInMonth]);
+  }, [scopedHierarchy.members, scope, recordsByMember, academiesByMember, weeks, daysInMonth]);
 
   const bucketCounts = useMemo(() => {
     const map: Record<string, number> = {};
     MISSION_BUCKETS.forEach((b) => {
-      map[b.id] = memberStats.filter((x) => b.match(x.stats)).length;
+      map[b.id] = memberStats.filter((x) => b.match(x.stats, x.academy)).length;
     });
     return map;
   }, [memberStats]);
@@ -134,7 +160,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
     MISSION_BUCKETS.find((b) => b.id === selectedBucketId) || MISSION_BUCKETS[0];
 
   const activeList = useMemo(() => {
-    let list = memberStats.filter((x) => activeBucket.match(x.stats));
+    let list = memberStats.filter((x) => activeBucket.match(x.stats, x.academy));
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(
@@ -173,8 +199,8 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
         <ViewModeBar value={viewMode} onChange={setViewMode} />
       </div>
 
-      {/* 10 Mission Category Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-10 gap-2.5">
+      {/* Mission Category Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-7 gap-2.5">
         {MISSION_BUCKETS.map((b) => {
           const isSelected = b.id === activeBucket.id;
           const count = bucketCounts[b.id] ?? 0;
@@ -289,7 +315,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
             </div>
           ) : viewMode === 'grid' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-              {activeList.map(({ member, stats }) => (
+              {activeList.map(({ member, stats, academy }) => (
                 <div
                   key={member.id}
                   className="rounded-2xl bg-white border border-purple-100 p-3.5 flex items-start justify-between gap-2 hover:border-pink-200 transition-all"
@@ -297,26 +323,35 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
                     <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
-                        Worship: {stats.attendanceTotal}
+                    <div className="flex flex-wrap gap-1 mt-2">
+                      <span className="px-1.5 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
+                        W:{stats.attendanceTotal}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold ${
                           stats.tithePaidAny
                             ? 'bg-emerald-50 text-emerald-700'
                             : 'bg-rose-50 text-rose-600'
                         }`}
                       >
-                        Tithe:{' '}
+                        T:
                         {stats.tithePaidAny ? (
                           <Check className="w-3 h-3 stroke-[3]" />
                         ) : (
                           <X className="w-3 h-3 stroke-[3]" />
                         )}
                       </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
-                        Preach: {stats.preachingTotalDays}d
+                      <span className="px-1.5 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
+                        P:{stats.preachingTotalDays}d
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-extrabold">
+                        V:{stats.visitsCount}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">
+                        EA:{academy.elohimPct}%
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-lg bg-teal-50 text-teal-700 text-[10px] font-extrabold">
+                        PA:{academy.preachingPct}%
                       </span>
                     </div>
                   </div>
@@ -392,11 +427,14 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                     <th className="px-2 py-2.5 text-center">Worship</th>
                     <th className="px-2 py-2.5 text-center">Tithe</th>
                     <th className="px-2 py-2.5 text-center">Preaching</th>
+                    <th className="px-2 py-2.5 text-center">Visit</th>
+                    <th className="px-2 py-2.5 text-center">Elohim</th>
+                    <th className="px-2 py-2.5 text-center">P.Acad</th>
                     <th className="px-2 py-2.5 text-center">Phone</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {activeList.map(({ member, stats }) => {
+                  {activeList.map(({ member, stats, academy }) => {
                     const f = getMemberHierarchyFields(member, fullHierarchy);
                     return (
                       <tr key={member.id} className="border-b border-purple-50 hover:bg-pink-50/30">
@@ -440,6 +478,15 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                         </td>
                         <td className="px-2 py-2.5 text-center font-extrabold text-sky-600">
                           {stats.preachingTotalDays}d
+                        </td>
+                        <td className="px-2 py-2.5 text-center font-extrabold text-rose-600">
+                          {stats.visitsCount}
+                        </td>
+                        <td className="px-2 py-2.5 text-center font-extrabold text-indigo-600">
+                          {academy.elohimPct}%
+                        </td>
+                        <td className="px-2 py-2.5 text-center font-extrabold text-teal-600">
+                          {academy.preachingPct}%
                         </td>
                         <td className="px-2 py-2.5 text-center">
                           {member.phone ? (

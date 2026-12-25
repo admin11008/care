@@ -113,6 +113,9 @@ export interface MemberMonthlyStats {
   preachingEvening: number;
   preachingTotalSessions: number;
   preachingTotalDays: number;
+  visitsCount: number; // weeks with any visitor/subject/unityVisit
+  unityVisitsCount: number;
+  visitedAny: boolean;
 }
 
 export function computeMemberStats(
@@ -123,6 +126,7 @@ export function computeMemberStats(
   const attendance = record?.attendance ?? {};
   const tithe = record?.tithe ?? {};
   const preaching = record?.preaching ?? {};
+  const visits = record?.visits ?? {};
 
   let attendanceTotal = 0;
   const weeklyAttendanceCounts = weeks.map((w) => {
@@ -167,6 +171,21 @@ export function computeMemberStats(
     if (dayHit) preachingTotalDays += 1;
   }
 
+  let visitsCount = 0;
+  let unityVisitsCount = 0;
+  weeks.forEach((w) => {
+    const v = visits[w.weekKey];
+    if (!v) return;
+    const hasVisit =
+      Boolean(v.visitor1?.trim()) ||
+      Boolean(v.visitor2?.trim()) ||
+      Boolean(v.visitor3?.trim()) ||
+      Boolean(v.subject?.trim()) ||
+      Boolean(v.unityVisit);
+    if (hasVisit) visitsCount += 1;
+    if (v.unityVisit) unityVisitsCount += 1;
+  });
+
   return {
     attendanceTotal,
     weeklyAttendanceCounts,
@@ -179,5 +198,8 @@ export function computeMemberStats(
     preachingEvening,
     preachingTotalSessions: preachingMorning + preachingAfternoon + preachingEvening,
     preachingTotalDays,
+    visitsCount,
+    unityVisitsCount,
+    visitedAny: visitsCount > 0,
   };
 }

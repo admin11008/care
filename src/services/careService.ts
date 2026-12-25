@@ -17,6 +17,7 @@ import type {
   HierarchyLevel,
   LeaderAssignment,
   Member,
+  VisitWeekEntry,
 } from '../types/care';
 
 export async function ensureUserProfile(firebaseUser: {
@@ -422,6 +423,41 @@ export async function togglePreachingSlot(
       preaching: {
         [String(dayNum)]: {
           [slot]: nextValue,
+        },
+      },
+      updatedAt: Date.now(),
+      updatedBy: actor.uid,
+      updatedByName: actor.displayName,
+    },
+    { merge: true }
+  );
+  updateDoc(doc(db, 'users', actor.uid), { lastActiveAt: Date.now() }).catch(() => {});
+}
+
+export async function saveVisitWeek(
+  monthKey: string,
+  member: Member,
+  weekKey: string,
+  entry: VisitWeekEntry,
+  actor: CareUser
+): Promise<void> {
+  const recId = `${monthKey}_${member.id}`;
+  const recRef = doc(db, 'records', recId);
+  await setDoc(
+    recRef,
+    {
+      id: recId,
+      monthKey,
+      memberId: member.id,
+      projectId: member.projectId,
+      areaId: member.areaId,
+      ageId: member.ageId,
+      groupId: member.groupId,
+      unitId: member.unitId,
+      visits: {
+        [weekKey]: {
+          ...entry,
+          savedAt: Date.now(),
         },
       },
       updatedAt: Date.now(),

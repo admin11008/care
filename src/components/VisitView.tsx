@@ -1,0 +1,514 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useCare } from '../context/CareContext';
+import { saveVisitWeek } from '../services/careService';
+import type { Member, VisitWeekEntry } from '../types/care';
+import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
+import { getMemberPathLabel } from '../utils/scope';
+import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import {
+  ArrowUpDown,
+  Check,
+  Filter,
+  HeartHandshake,
+  Home,
+  Save,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+
+interface VisitViewProps {
+  scope: ScopeSelection;
+}
+
+type VisitFilter = 'all' | 'visited' | 'not_visited' | 'unity';
+type SortBy = 'name_asc' | 'name_desc' | 'visits_desc';
+
+const EMPTY_VISIT: VisitWeekEntry = {
+  visitor1: '',
+  visitor2: '',
+  visitor3: '',
+  unityVisit: false,
+  subject: '',
+};
+
+export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
+  const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<VisitFilter>('all');
+  const [sortBy, setSortBy] = useState<SortBy>('name_asc');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
+
+  const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
+  const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
+
+  const scopedMembers = useMemo(
+    () => filterMembersByScope(scopedHierarchy.members, scope),
+    [scopedHierarchy.members, scope]
+  );
+
+  const rows = useMemo(() => {
+    let list = scopedMembers.map((member) => {
+      const record = recordsByMember[member.id];
+      const stats = computeMemberStats(record, weeks, daysInMonth);
+      return { member, record, stats };
+    });
+
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(
+        ({ member }) =>
+          member.name.toLowerCase().includes(q) ||
+          getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
+      );
+    }
+
+    if (filter === 'visited') list = list.filter((r) => r.stats.visitedAny);
+    if (filter === 'not_visited') list = list.filter((r) => !r.stats.visitedAny);
+    if (filter === 'unity') list = list.filter((r) => r.stats.unityVisitsCount > 0);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'name_asc') return a.member.name.localeCompare(b.member.name);
+      if (sortBy === 'name_desc') return b.member.name.localeCompare(a.member.name);
+      return b.stats.visitsCount - a.stats.visitsCount;
+    });
+  }, [scopedMembers, recordsByMember, weeks, daysInMonth, search, filter, sortBy, fullHierarchy]);
+
+  const summary = useMemo(() => {
+    let visitedMembers = 0;
+    let totalVisits = 0;
+    let unityVisits = 0;
+    const perWeek = weeks.map(() => ({ visits: 0, unity: 0 }));
+
+    rows.forEach(({ record, stats }) => {
+      if (stats.visitedAny) visitedMembers += 1;
+      totalVisits += stats.visitsCount;
+      unityVisits += stats.unityVisitsCount;
+      weeks.forEach((w, idx) => {
+        const v = record?.visits?.[w.weekKey];
+        if (!v) return;
+        const hasAny =
+          Boolean(v.visitor1?.trim()) ||
+          Boolean(v.visitor2?.trim()) ||
+          Boolean(v.visitor3?.trim()) ||
+          Boolean(v.subject?.trim()) ||
+          Boolean(v.unityVisit);
+        if (hasAny) perWeek[idx].visits += 1;
+        if (v.unityVisit) perWeek[idx].unity += 1;
+      });
+    });
+
+    return {
+      visitedMembers,
+      notVisited: rows.length - visitedMembers,
+      totalVisits,
+      unityVisits,
+      perWeek,
+    };
+  }, [rows, weeks]);
+
+  const handleSave = async (member: Member, weekKey: string, entry: VisitWeekEntry) => {
+    if (!careUser) return;
+    await saveVisitWeek(monthKey, member, weekKey, entry, careUser);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-rose-500">
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Members</p>
+          <p className="text-2xl font-extrabold text-slate-800 mt-0.5">{rows.length}</p>
+        </div>
+        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-emerald-500">
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Visited</p>
+          <p className="text-2xl font-extrabold text-emerald-600 mt-0.5">
+            {summary.visitedMembers}
+          </p>
+        </div>
+        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-violet-500">
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Unity Visits</p>
+          <p className="text-2xl font-extrabold text-violet-600 mt-0.5">{summary.unityVisits}</p>
+        </div>
+        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-amber-500">
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Visit 0</p>
+          <p className="text-2xl font-extrabold text-amber-600 mt-0.5">{summary.notVisited}</p>
+        </div>
+      </div>
+
+      {/* Controls & View Switcher */}
+      <div className="care-card rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[160px] max-w-xs">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search member..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-rose-400"
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 text-rose-500 hidden sm:block" />
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as VisitFilter)}
+              className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
+            >
+              <option value="all">All Visit Status</option>
+              <option value="visited">Visited</option>
+              <option value="not_visited">Visit 0</option>
+              <option value="unity">Unity Visit</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+              className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
+            >
+              <option value="name_asc">Name A → Z</option>
+              <option value="name_desc">Name Z → A</option>
+              <option value="visits_desc">Most Visits</option>
+            </select>
+          </div>
+        </div>
+
+        <ViewModeBar value={viewMode} onChange={setViewMode} />
+      </div>
+
+      {/* VIEW 1: TABLE VIEW (Sticky Member Column + Weekly Visit Boxes) */}
+      {viewMode === 'table' && (
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto care-scroll">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-gradient-to-r from-rose-500 via-pink-500 to-violet-500 text-white">
+                  <th className="sticky left-0 z-30 bg-rose-500 px-3.5 py-3 text-left font-extrabold min-w-[140px] sm:min-w-[160px] sticky-col-shadow">
+                    <div className="flex items-center gap-1.5">
+                      <Home className="w-4 h-4 shrink-0" />
+                      Member
+                    </div>
+                  </th>
+                  {weeks.map((w) => (
+                    <th
+                      key={w.weekKey}
+                      className="px-2.5 py-2.5 text-center font-extrabold min-w-[235px] border-l border-white/25"
+                    >
+                      <div>{w.label}</div>
+                      <div className="text-[10px] font-semibold opacity-85">{w.rangeLabel}</div>
+                    </th>
+                  ))}
+                  <th className="px-3 py-3 text-center font-extrabold min-w-[74px] border-l border-white/25">
+                    Total
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={weeks.length + 2}
+                      className="py-10 text-center text-slate-400 font-semibold"
+                    >
+                      No members match the current filter.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map(({ member, record, stats }) => (
+                    <tr
+                      key={member.id}
+                      className="border-b-2 border-purple-100 hover:bg-rose-50/20 align-top"
+                    >
+                      <td className="sticky left-0 z-20 bg-white px-3.5 py-3 border-r border-purple-100 sticky-col-shadow">
+                        <p className="font-extrabold text-slate-800 truncate max-w-[130px] sm:max-w-[150px]">
+                          {member.name}
+                        </p>
+                        <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[130px] sm:max-w-[150px]">
+                          {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9px] font-extrabold">
+                            Visits: {stats.visitsCount}
+                          </span>
+                          {stats.unityVisitsCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[9px] font-extrabold">
+                              Unity: {stats.unityVisitsCount}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {weeks.map((w) => (
+                        <td
+                          key={`${member.id}-${w.weekKey}`}
+                          className="p-2 border-l border-purple-100 bg-purple-50/15"
+                        >
+                          <VisitWeekBox
+                            initial={record?.visits?.[w.weekKey]}
+                            onSave={(entry) => handleSave(member, w.weekKey, entry)}
+                          />
+                        </td>
+                      ))}
+
+                      <td className="px-3 py-3 text-center align-middle bg-pink-50/30 border-l border-purple-100">
+                        <div className="text-base font-extrabold text-rose-600">
+                          {stats.visitsCount}
+                        </div>
+                        <div className="text-[9px] font-bold text-violet-600 mt-0.5">
+                          {stats.unityVisitsCount} Unity
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+
+              {rows.length > 0 && (
+                <tfoot>
+                  <tr className="bg-rose-50 border-t-2 border-rose-200 font-extrabold text-rose-900">
+                    <td className="sticky left-0 z-20 bg-rose-50 px-3.5 py-2.5 border-r border-rose-200 sticky-col-shadow">
+                      Total
+                    </td>
+                    {summary.perWeek.map((pw, idx) => (
+                      <td key={idx} className="px-2 py-2.5 text-center border-l border-rose-200">
+                        <span className="text-emerald-700">{pw.visits} Visits</span>
+                        <span className="text-slate-300 mx-1.5">·</span>
+                        <span className="text-violet-700">{pw.unity} Unity</span>
+                      </td>
+                    ))}
+                    <td className="px-2 py-2.5 text-center border-l border-rose-200 text-rose-700">
+                      {summary.totalVisits}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 2: GRID VIEW */}
+      {viewMode === 'grid' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+          {rows.map(({ member, record, stats }) => (
+            <div key={member.id} className="care-card rounded-3xl p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                  <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
+                </div>
+                <span className="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-600 text-xs font-extrabold shrink-0">
+                  {stats.visitsCount} Visits
+                </span>
+              </div>
+              <div className="space-y-2">
+                {weeks.map((w) => (
+                  <div key={w.weekKey} className="rounded-2xl bg-purple-50/40 p-2 border border-purple-100">
+                    <p className="text-[10px] font-extrabold text-violet-700 mb-1.5">
+                      {w.label} ({w.rangeLabel})
+                    </p>
+                    <VisitWeekBox
+                      initial={record?.visits?.[w.weekKey]}
+                      onSave={(entry) => handleSave(member, w.weekKey, entry)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* VIEW 3: LIST VIEW */}
+      {viewMode === 'list' && (
+        <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
+          {rows.map(({ member, stats }) => (
+            <div
+              key={member.id}
+              className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-rose-50/40"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-extrabold">
+                <span className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700">
+                  Visits: {stats.visitsCount}
+                </span>
+                <span className="px-2.5 py-1 rounded-xl bg-violet-50 text-violet-700">
+                  Unity: {stats.unityVisitsCount}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* VIEW 4: SUMMARY VIEW */}
+      {viewMode === 'summary' && (
+        <div className="care-card rounded-3xl p-5 space-y-4">
+          <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+            <HeartHandshake className="w-4 h-4 text-rose-500" />
+            Weekly Visit Summary
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {weeks.map((w, idx) => (
+              <div
+                key={w.weekKey}
+                className="rounded-2xl bg-white border border-rose-100 p-3.5 text-center"
+              >
+                <p className="text-xs font-extrabold text-slate-700">{w.label}</p>
+                <p className="text-[10px] font-semibold text-slate-400">{w.rangeLabel}</p>
+                <p className="text-2xl font-extrabold text-emerald-600 mt-1.5">
+                  {summary.perWeek[idx].visits}
+                </p>
+                <p className="text-[10px] font-bold text-violet-600">
+                  {summary.perWeek[idx].unity} Unity Visit
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface VisitWeekBoxProps {
+  initial?: VisitWeekEntry;
+  onSave: (entry: VisitWeekEntry) => Promise<void>;
+}
+
+const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
+  const [v1, setV1] = useState(initial?.visitor1 || '');
+  const [v2, setV2] = useState(initial?.visitor2 || '');
+  const [v3, setV3] = useState(initial?.visitor3 || '');
+  const [unity, setUnity] = useState(Boolean(initial?.unityVisit));
+  const [subject, setSubject] = useState(initial?.subject || '');
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+
+  useEffect(() => {
+    const src = initial || EMPTY_VISIT;
+    setV1(src.visitor1 || '');
+    setV2(src.visitor2 || '');
+    setV3(src.visitor3 || '');
+    setUnity(Boolean(src.unityVisit));
+    setSubject(src.subject || '');
+  }, [initial]);
+
+  const isDirty =
+    v1 !== (initial?.visitor1 || '') ||
+    v2 !== (initial?.visitor2 || '') ||
+    v3 !== (initial?.visitor3 || '') ||
+    unity !== Boolean(initial?.unityVisit) ||
+    subject !== (initial?.subject || '');
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await onSave({
+        visitor1: v1.trim(),
+        visitor2: v2.trim(),
+        visitor3: v3.trim(),
+        unityVisit: unity,
+        subject: subject.trim(),
+      });
+      setJustSaved(true);
+      window.setTimeout(() => setJustSaved(false), 1800);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl bg-white border border-purple-100 p-2 space-y-1.5">
+      {/* Row 1: 3 Visitor Name boxes + Unity Visit Checkbox */}
+      <div className="flex items-start gap-1.5">
+        <div className="flex-1 space-y-1 min-w-0">
+          <input
+            type="text"
+            value={v1}
+            onChange={(e) => setV1(e.target.value)}
+            placeholder="Visitor 1..."
+            className="w-full px-2 py-1 rounded-lg bg-pink-50/40 border border-pink-100 text-[11px] font-bold text-slate-700 outline-none focus:border-pink-400"
+          />
+          <input
+            type="text"
+            value={v2}
+            onChange={(e) => setV2(e.target.value)}
+            placeholder="Visitor 2..."
+            className="w-full px-2 py-1 rounded-lg bg-violet-50/40 border border-violet-100 text-[11px] font-bold text-slate-700 outline-none focus:border-violet-400"
+          />
+          <input
+            type="text"
+            value={v3}
+            onChange={(e) => setV3(e.target.value)}
+            placeholder="Visitor 3..."
+            className="w-full px-2 py-1 rounded-lg bg-sky-50/40 border border-sky-100 text-[11px] font-bold text-slate-700 outline-none focus:border-sky-400"
+          />
+        </div>
+
+        {/* Unity Visit Tick Box */}
+        <button
+          type="button"
+          onClick={() => setUnity((u) => !u)}
+          className={`flex flex-col items-center justify-center px-2 py-2 rounded-xl border-2 transition-all cursor-pointer shrink-0 w-[62px] ${
+            unity
+              ? 'bg-gradient-to-br from-violet-500 to-pink-500 border-violet-500 text-white shadow-xs'
+              : 'bg-purple-50/40 border-purple-100 text-slate-500 hover:border-violet-300'
+          }`}
+          title="Unity Visit"
+        >
+          <span
+            className={`w-5 h-5 rounded-md border-2 flex items-center justify-center mb-1 ${
+              unity ? 'bg-white text-violet-600 border-white' : 'bg-white border-slate-300'
+            }`}
+          >
+            {unity && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+          </span>
+          <span className="text-[9px] font-extrabold leading-tight text-center">
+            Unity Visit
+          </span>
+        </button>
+      </div>
+
+      {/* Row 2: Subject Input */}
+      <input
+        type="text"
+        value={subject}
+        onChange={(e) => setSubject(e.target.value)}
+        placeholder="Subject..."
+        className="w-full px-2 py-1.5 rounded-lg bg-amber-50/40 border border-amber-100 text-[11px] font-bold text-slate-700 outline-none focus:border-amber-400"
+      />
+
+      {/* Row 3: Save Button */}
+      <button
+        type="button"
+        disabled={saving}
+        onClick={handleSave}
+        className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+          justSaved
+            ? 'bg-emerald-500 text-white'
+            : isDirty
+            ? 'bg-gradient-to-r from-rose-500 to-violet-500 text-white shadow-xs'
+            : 'bg-purple-50 text-violet-700 hover:bg-purple-100'
+        }`}
+      >
+        {justSaved ? (
+          <>
+            <Sparkles className="w-3 h-3" /> Saved!
+          </>
+        ) : (
+          <>
+            <Save className="w-3 h-3" /> {saving ? 'Saving...' : 'Save'}
+          </>
+        )}
+      </button>
+    </div>
+  );
+};

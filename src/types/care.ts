@@ -136,6 +136,15 @@ export interface PreachingDayEntry {
   E?: boolean;
 }
 
+export interface VisitWeekEntry {
+  visitor1: string;
+  visitor2: string;
+  visitor3: string;
+  unityVisit: boolean;
+  subject: string;
+  savedAt?: number;
+}
+
 export interface MemberMonthRecord {
   id: string; // `${monthKey}_${memberId}`
   monthKey: string; // YYYY-MM
@@ -148,6 +157,7 @@ export interface MemberMonthRecord {
   attendance: Record<string, AttendanceDayEntry>; // key = YYYY-MM-DD
   tithe: Record<string, boolean>; // key = W1..W5
   preaching: Record<string, PreachingDayEntry>; // key = '1'..'31'
+  visits?: Record<string, VisitWeekEntry>; // key = W1..W5
   updatedAt?: number;
   updatedBy?: string;
   updatedByName?: string;
@@ -189,7 +199,8 @@ export type InputSubTab =
   | 'tithe'
   | 'preaching'
   | 'elohim'
-  | 'preaching_academy';
+  | 'preaching_academy'
+  | 'visit';
 
 export interface HierarchyState {
   projects: ProjectNode[];

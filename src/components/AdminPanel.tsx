@@ -6,6 +6,7 @@ import {
   permanentDeleteFromTrash,
   renameHierarchyNode,
   restoreFromTrash,
+  shiftMembersToUnit,
   softDeleteHierarchyNode,
   softDeleteMembers,
   updateMember,
@@ -16,9 +17,13 @@ import {
   type CareUser,
   type HierarchyLevel,
   type LeaderAssignment,
+  type Member,
+  type UnitNode,
 } from '../types/care';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ShiftMembersModal } from './ShiftMembersModal';
 import {
+  ArrowRightLeft,
   Building2,
   Check,
   CheckCircle2,
@@ -181,10 +186,11 @@ export const AdminPanel: React.FC = () => {
   const [newMemberName, setNewMemberName] = useState('');
   const [seeding, setSeeding] = useState(false);
 
-  // Member inline edit + multi-select in Admin column 6
+  // Member inline edit + multi-select + shift in Admin column 6
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [editingMemberName, setEditingMemberName] = useState('');
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
+  const [shiftTargets, setShiftTargets] = useState<Member[]>([]);
 
   // Confirm Dialog state
   const [confirmState, setConfirmState] = useState<{
@@ -664,25 +670,40 @@ export const AdminPanel: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-1.5">
                   {selectedMemberIds.size > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const ids = Array.from(selectedMemberIds);
-                        askConfirm(
-                          'Confirm?',
-                          `Move ${ids.length} selected member(s) to Trash?`,
-                          'Move to Trash',
-                          async () => {
-                            await softDeleteMembers(ids, careUser.uid);
-                            setSelectedMemberIds(new Set());
-                          }
-                        );
-                      }}
-                      className="px-2 py-1 rounded-lg bg-rose-500 text-white text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      Delete ({selectedMemberIds.size})
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShiftTargets(
+                            filteredMembers.filter((m) => selectedMemberIds.has(m.id))
+                          )
+                        }
+                        className="px-2 py-1 rounded-lg bg-sky-500 text-white text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
+                        title="Shift selected members"
+                      >
+                        <ArrowRightLeft className="w-3 h-3" />
+                        Shift ({selectedMemberIds.size})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ids = Array.from(selectedMemberIds);
+                          askConfirm(
+                            'Confirm?',
+                            `Move ${ids.length} selected member(s) to Trash?`,
+                            'Move to Trash',
+                            async () => {
+                              await softDeleteMembers(ids, careUser.uid);
+                              setSelectedMemberIds(new Set());
+                            }
+                          );
+                        }}
+                        className="px-2 py-1 rounded-lg bg-rose-500 text-white text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        ({selectedMemberIds.size})
+                      </button>
+                    </>
                   )}
                   <span className="px-2 py-0.5 rounded-full bg-pink-50 text-pink-600 text-[11px] font-extrabold">
                     {filteredMembers.length}
@@ -776,6 +797,14 @@ export const AdminPanel: React.FC = () => {
                           </>
                         ) : (
                           <>
+                            <button
+                              type="button"
+                              onClick={() => setShiftTargets([m])}
+                              className="p-1 rounded-lg text-slate-400 hover:text-sky-600 cursor-pointer"
+                              title="Shift"
+                            >
+                              <ArrowRightLeft className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -1102,6 +1131,24 @@ export const AdminPanel: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Shift Members Modal */}
+      <ShiftMembersModal
+        open={shiftTargets.length > 0}
+        memberNames={shiftTargets.map((m) => m.name)}
+        hierarchy={fullHierarchy}
+        onConfirm={async (targetUnit: UnitNode) => {
+          const ids = shiftTargets.map((m) => m.id);
+          await shiftMembersToUnit(ids, targetUnit);
+          setShiftTargets([]);
+          setSelectedMemberIds((prev) => {
+            const next = new Set(prev);
+            ids.forEach((id) => next.delete(id));
+            return next;
+          });
+        }}
+        onCancel={() => setShiftTargets([])}
+      />
 
       {/* Reusable Confirm? Dialog */}
       <ConfirmDialog

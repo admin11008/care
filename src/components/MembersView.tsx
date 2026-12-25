@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
-import { createMember, softDeleteMembers, updateMember } from '../services/careService';
-import type { Member } from '../types/care';
+import { createMember, shiftMembersToUnit, softDeleteMembers, updateMember } from '../services/careService';
+import type { Member, UnitNode } from '../types/care';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { ShiftMembersModal } from './ShiftMembersModal';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
+  ArrowRightLeft,
   ArrowUpDown,
   Check,
   Edit3,
@@ -32,8 +34,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [showAdd, setShowAdd] = useState(false);
 
-  // Selection for bulk delete
+  // Selection for bulk delete / shift
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [shiftTargets, setShiftTargets] = useState<Member[]>([]);
 
   // Confirm Dialog
   const [confirmState, setConfirmState] = useState<{
@@ -208,19 +211,31 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           <ViewModeBar value={viewMode} onChange={setViewMode} />
 
           {canManage && selectedIds.size > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                askMoveToTrash(
-                  Array.from(selectedIds),
-                  `${selectedIds.size} selected member(s)`
-                )
-              }
-              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Delete ({selectedIds.size})
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setShiftTargets(members.filter((m) => selectedIds.has(m.id)))
+                }
+                className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                Shift ({selectedIds.size})
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  askMoveToTrash(
+                    Array.from(selectedIds),
+                    `${selectedIds.size} selected member(s)`
+                  )
+                }
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete ({selectedIds.size})
+              </button>
+            </>
           )}
 
           {canManage ? (
@@ -486,6 +501,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
+                                onClick={() => setShiftTargets([m])}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                                title="Shift to another Unit/Area"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => startEdit(m)}
                                 className="p-1.5 rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
                                 title="Edit"
@@ -599,6 +622,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       <>
                         <button
                           type="button"
+                          onClick={() => setShiftTargets([m])}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                          title="Shift"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => startEdit(m)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
                           title="Edit"
@@ -657,13 +688,23 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                     </a>
                   )}
                   {canManage && (
-                    <button
-                      type="button"
-                      onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShiftTargets([m])}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                        title="Shift"
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -692,6 +733,23 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           ))}
         </div>
       )}
+
+      <ShiftMembersModal
+        open={shiftTargets.length > 0}
+        memberNames={shiftTargets.map((m) => m.name)}
+        hierarchy={careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy}
+        onConfirm={async (targetUnit: UnitNode) => {
+          const ids = shiftTargets.map((m) => m.id);
+          await shiftMembersToUnit(ids, targetUnit);
+          setShiftTargets([]);
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            ids.forEach((id) => next.delete(id));
+            return next;
+          });
+        }}
+        onCancel={() => setShiftTargets([])}
+      />
 
       <ConfirmDialog
         open={confirmState.open}

@@ -282,6 +282,31 @@ export async function updateMember(id: string, data: Partial<Member>): Promise<v
   await updateDoc(doc(db, 'members', id), data);
 }
 
+export async function shiftMembersToUnit(
+  memberIds: string[],
+  targetUnit: {
+    id: string;
+    projectId: string;
+    areaId: string;
+    ageId: string;
+    groupId: string;
+  }
+): Promise<void> {
+  for (let i = 0; i < memberIds.length; i += 400) {
+    const batch = writeBatch(db);
+    memberIds.slice(i, i + 400).forEach((id) => {
+      batch.update(doc(db, 'members', id), {
+        projectId: targetUnit.projectId,
+        areaId: targetUnit.areaId,
+        ageId: targetUnit.ageId,
+        groupId: targetUnit.groupId,
+        unitId: targetUnit.id,
+      });
+    });
+    await batch.commit();
+  }
+}
+
 export async function deleteMember(id: string, uid?: string): Promise<void> {
   if (uid) {
     await softDeleteMembers([id], uid);

@@ -10,6 +10,7 @@ import type {
   GroupNode,
   HierarchyState,
   Member,
+  MemberAcademyRecord,
   MemberMonthRecord,
   ProjectNode,
   UnitNode,
@@ -29,6 +30,7 @@ interface CareContextValue {
   scopedHierarchy: ScopedView;
   recordsByMember: Record<string, MemberMonthRecord>;
   prevRecordsByMember: Record<string, MemberMonthRecord>;
+  academiesByMember: Record<string, MemberAcademyRecord>;
   allUsers: CareUser[];
   logout: () => Promise<void>;
 }
@@ -50,6 +52,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [members, setMembers] = useState<Member[]>([]);
   const [recordsByMember, setRecordsByMember] = useState<Record<string, MemberMonthRecord>>({});
   const [prevRecordsByMember, setPrevRecordsByMember] = useState<Record<string, MemberMonthRecord>>({});
+  const [academiesByMember, setAcademiesByMember] = useState<Record<string, MemberAcademyRecord>>({});
   const [allUsers, setAllUsers] = useState<CareUser[]>([]);
   const prevMonthKey = useMemo(() => shiftMonthKey(monthKey, -1), [monthKey]);
 
@@ -215,6 +218,23 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [isAuthorized, monthKey, prevMonthKey]);
 
+  // 3b. Academies Real-Time Listener (Elohim Academy & Preaching Academy)
+  useEffect(() => {
+    if (!isAuthorized) {
+      setAcademiesByMember({});
+      return;
+    }
+    const unsub = onSnapshot(collection(db, 'academies'), (snap) => {
+      const map: Record<string, MemberAcademyRecord> = {};
+      snap.docs.forEach((d) => {
+        const data = d.data() as MemberAcademyRecord;
+        map[d.id] = { ...data, memberId: d.id };
+      });
+      setAcademiesByMember(map);
+    });
+    return () => unsub();
+  }, [isAuthorized]);
+
   // 4. All Users Listener (Admin only)
   useEffect(() => {
     if (careUser?.role !== 'admin') {
@@ -258,6 +278,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         scopedHierarchy,
         recordsByMember,
         prevRecordsByMember,
+        academiesByMember,
         allUsers,
         logout,
       }}

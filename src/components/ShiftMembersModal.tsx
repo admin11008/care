@@ -165,7 +165,7 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
 
         <div className="space-y-3">
           <div>
-            <label className="text-[10px] font-extrabold text-pink-600 uppercase">1. Project</label>
+            <label className="text-[10px] font-extrabold text-pink-600 uppercase">1. Zion</label>
             <select
               value={projectId}
               onChange={(e) => handleProjectChange(e.target.value)}

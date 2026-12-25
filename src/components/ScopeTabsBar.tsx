@@ -105,7 +105,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
 
   if (visibleProjects.length > 1) {
     rows.push({
-      label: 'Project',
+      label: 'Zion',
       color: 'text-pink-600',
       activeClass: 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md shadow-pink-200',
       items: visibleProjects.map((p) => ({

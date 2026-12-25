@@ -10,6 +10,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type {
+  AcademySlotData,
+  AcademySlotKey,
   AttendanceSlot,
   CareUser,
   HierarchyLevel,
@@ -419,6 +421,38 @@ export async function togglePreachingSlot(
       preaching: {
         [String(dayNum)]: {
           [slot]: nextValue,
+        },
+      },
+      updatedAt: Date.now(),
+      updatedBy: actor.uid,
+      updatedByName: actor.displayName,
+    },
+    { merge: true }
+  );
+  updateDoc(doc(db, 'users', actor.uid), { lastActiveAt: Date.now() }).catch(() => {});
+}
+
+export async function saveAcademySlot(
+  academyType: 'elohim' | 'preachingAcademy',
+  member: Member,
+  itemKey: string,
+  slotKey: AcademySlotKey,
+  slotData: AcademySlotData,
+  actor: CareUser
+): Promise<void> {
+  const ref = doc(db, 'academies', member.id);
+  await setDoc(
+    ref,
+    {
+      memberId: member.id,
+      projectId: member.projectId,
+      areaId: member.areaId,
+      ageId: member.ageId,
+      groupId: member.groupId,
+      unitId: member.unitId,
+      [academyType]: {
+        [itemKey]: {
+          [slotKey]: slotData,
         },
       },
       updatedAt: Date.now(),

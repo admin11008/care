@@ -9,10 +9,10 @@ export const HIERARCHY_LEVELS: HierarchyLevel[] = [
 ];
 
 export const LEVEL_LABELS: Record<HierarchyLevel, { singular: string; plural: string; example: string }> = {
-  project: { singular: 'Project', plural: 'Projects', example: 'Nellore' },
+  project: { singular: 'Zion', plural: 'Zions', example: 'Nellore' },
   area: { singular: 'Area', plural: 'Areas', example: 'Muthukur' },
   age: { singular: 'Age Group', plural: 'Age Groups', example: 'Adult Male' },
-  group: { singular: 'Group', plural: 'Groups', example: 'Group A' },
+  group: { singular: 'Group', plural: 'Groups', example: 'Group 1' },
   unit: { singular: 'Unit', plural: 'Units', example: 'Unit 1' },
 };
 
@@ -152,6 +152,30 @@ export interface MemberMonthRecord {
   updatedByName?: string;
 }
 
+export type AcademySlotKey = 'm1' | 'm2' | 'm3' | 'sj' | 'ov';
+
+export interface AcademySlotData {
+  name: string;
+  checked: boolean;
+  checkedAt?: number | null;
+}
+
+export type AcademySubjectSlots = Partial<Record<AcademySlotKey, AcademySlotData>>;
+
+export interface MemberAcademyRecord {
+  memberId: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  groupId: string;
+  unitId: string;
+  elohim?: Record<string, AcademySubjectSlots>; // L1_S1..L5_S10, SM_S1..SM_S20
+  preachingAcademy?: Record<string, AcademySubjectSlots>; // B1..B12
+  updatedAt?: number;
+  updatedBy?: string;
+  updatedByName?: string;
+}
+
 export type MainTab =
   | 'dashboard'
   | 'input'
@@ -159,7 +183,12 @@ export type MainTab =
   | 'members'
   | 'admin';
 
-export type InputSubTab = 'attendance' | 'tithe' | 'preaching';
+export type InputSubTab =
+  | 'attendance'
+  | 'tithe'
+  | 'preaching'
+  | 'elohim'
+  | 'preaching_academy';
 
 export interface HierarchyState {
   projects: ProjectNode[];

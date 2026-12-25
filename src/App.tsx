@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useCare } from './context/CareContext';
 import { AuthScreen } from './components/AuthScreen';
 import { AdminPanel } from './components/AdminPanel';
+import { AcademyView } from './components/AcademyView';
 import { AttendanceView } from './components/AttendanceView';
 import { DashboardView } from './components/DashboardView';
 import { MembersView } from './components/MembersView';
@@ -13,6 +14,7 @@ import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
 import type { InputSubTab, MainTab } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
+  BookOpen,
   CalendarCheck2,
   ChevronLeft,
   ChevronRight,
@@ -22,6 +24,7 @@ import {
   Compass,
   Crown,
   Download,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -257,12 +260,12 @@ export function App() {
 
         {activeTab === 'input' && (
           <div className="space-y-4">
-            {/* Input Sub-Tabs: Attendance | Tithe | Preaching */}
-            <div className="care-card rounded-2xl p-1.5 grid grid-cols-3 gap-1.5">
+            {/* Input Sub-Tabs: Attendance | Tithe | Preaching | Elohim Academy | Preaching Academy */}
+            <div className="care-card rounded-2xl p-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setInputSubTab('attendance')}
-                className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`flex-1 min-w-[105px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   inputSubTab === 'attendance'
                     ? 'bg-gradient-to-r from-violet-500 to-purple-500 text-white shadow-md shadow-violet-200'
                     : 'text-slate-600 hover:bg-purple-50'
@@ -274,7 +277,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setInputSubTab('tithe')}
-                className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`flex-1 min-w-[85px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   inputSubTab === 'tithe'
                     ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-200'
                     : 'text-slate-600 hover:bg-amber-50'
@@ -286,7 +289,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setInputSubTab('preaching')}
-                className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`flex-1 min-w-[100px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   inputSubTab === 'preaching'
                     ? 'bg-gradient-to-r from-sky-500 to-blue-500 text-white shadow-md shadow-sky-200'
                     : 'text-slate-600 hover:bg-sky-50'
@@ -295,11 +298,39 @@ export function App() {
                 <Megaphone className="w-4 h-4 shrink-0" />
                 Preaching
               </button>
+              <button
+                type="button"
+                onClick={() => setInputSubTab('elohim')}
+                className={`flex-1 min-w-[135px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  inputSubTab === 'elohim'
+                    ? 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white shadow-md shadow-pink-200'
+                    : 'text-slate-600 hover:bg-pink-50'
+                }`}
+              >
+                <GraduationCap className="w-4 h-4 shrink-0" />
+                Elohim Academy
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputSubTab('preaching_academy')}
+                className={`flex-1 min-w-[148px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  inputSubTab === 'preaching_academy'
+                    ? 'bg-gradient-to-r from-teal-500 via-emerald-500 to-sky-500 text-white shadow-md shadow-emerald-200'
+                    : 'text-slate-600 hover:bg-emerald-50'
+                }`}
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                Preaching Academy
+              </button>
             </div>
 
             {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
             {inputSubTab === 'tithe' && <TitheView scope={scope} />}
             {inputSubTab === 'preaching' && <PreachingView scope={scope} />}
+            {inputSubTab === 'elohim' && <AcademyView mode="elohim" scope={scope} />}
+            {inputSubTab === 'preaching_academy' && (
+              <AcademyView mode="preachingAcademy" scope={scope} />
+            )}
           </div>
         )}
 

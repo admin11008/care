@@ -100,7 +100,7 @@ export const AdminPanel: React.FC = () => {
       .forEach((x) =>
         list.push({
           level: 'project',
-          typeLabel: 'Project',
+          typeLabel: 'Zion',
           id: x.id,
           name: x.name,
           deletedAt: x.deletedAt,
@@ -443,7 +443,7 @@ export const AdminPanel: React.FC = () => {
               <div>
                 <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-pink-500" />
-                  Quick Start: Create Sample Nellore Project
+                  Quick Start: Create Sample Nellore Zion
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Creates Nellore → Muthukur with all 10 default Age categories automatically!
@@ -461,9 +461,9 @@ export const AdminPanel: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4">
-            {/* 1. Projects */}
+            {/* 1. Zions */}
             <HierarchyColumn
-              title="1. Projects"
+              title="1. Zions"
               subtitle="e.g. Nellore"
               accent="from-pink-500 to-rose-500"
               items={activeProjects}
@@ -477,7 +477,7 @@ export const AdminPanel: React.FC = () => {
               }}
               inputValue={newProjectName}
               onInputChange={setNewProjectName}
-              placeholder="New Project (e.g. Nellore)"
+              placeholder="New Zion (e.g. Nellore)"
               canAdd={true}
               onAdd={async () => {
                 if (!newProjectName.trim()) return;
@@ -493,7 +493,7 @@ export const AdminPanel: React.FC = () => {
               onDelete={(item) =>
                 askConfirm(
                   'Confirm?',
-                  `Move Project "${item.name}" to Trash? (Members will NOT be deleted.)`,
+                  `Move Zion "${item.name}" to Trash? (Members will NOT be deleted.)`,
                   'Move to Trash',
                   () => softDeleteHierarchyNode('project', item.id, careUser.uid)
                 )
@@ -515,7 +515,7 @@ export const AdminPanel: React.FC = () => {
               }}
               inputValue={newAreaName}
               onInputChange={setNewAreaName}
-              placeholder={selProject ? 'New Area (e.g. Muthukur)' : 'Select a Project first'}
+              placeholder={selProject ? 'New Area (e.g. Muthukur)' : 'Select a Zion first'}
               canAdd={Boolean(selProject)}
               onAdd={async () => {
                 if (!selProject || !newAreaName.trim()) return;
@@ -999,7 +999,7 @@ export const AdminPanel: React.FC = () => {
                       }}
                       className="px-3 py-2 rounded-xl bg-white border border-purple-200 text-xs font-bold text-slate-700 outline-none"
                     >
-                      <option value="project">Project Leader (e.g. Nellore)</option>
+                      <option value="project">Zion Leader (e.g. Nellore)</option>
                       <option value="area">Area Leader (e.g. Muthukur)</option>
                       <option value="age">Age Leader (e.g. Adult Male)</option>
                       <option value="group">Group Leader</option>

@@ -45,11 +45,15 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     onConfirm: () => Promise<void>;
   }>({ open: false, message: '', onConfirm: async () => {} });
 
-  // Add form state
+  // Add form cascading select state (Zion -> Area -> Age -> Group -> Unit)
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
-  const [selectedUnitId, setSelectedUnitId] = useState('');
+  const [addProjectId, setAddProjectId] = useState('');
+  const [addAreaId, setAddAreaId] = useState('');
+  const [addAgeId, setAddAgeId] = useState('');
+  const [addGroupId, setAddGroupId] = useState('');
+  const [addUnitId, setAddUnitId] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Inline edit state
@@ -130,11 +134,53 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     });
   };
 
+  const addAreas = useMemo(
+    () => scopedHierarchy.areas.filter((a) => !addProjectId || a.projectId === addProjectId),
+    [scopedHierarchy.areas, addProjectId]
+  );
+  const addAges = useMemo(
+    () => scopedHierarchy.ages.filter((ag) => !addAreaId || ag.areaId === addAreaId),
+    [scopedHierarchy.ages, addAreaId]
+  );
+  const addGroups = useMemo(
+    () => scopedHierarchy.groups.filter((g) => !addAgeId || g.ageId === addAgeId),
+    [scopedHierarchy.groups, addAgeId]
+  );
+  const addUnits = useMemo(
+    () => scopedHierarchy.units.filter((u) => !addGroupId || u.groupId === addGroupId),
+    [scopedHierarchy.units, addGroupId]
+  );
+
+  const initAddSelects = () => {
+    const p =
+      (scope.projectId !== 'all' ? scope.projectId : scopedHierarchy.projects[0]?.id) || '';
+    const a =
+      (scope.areaId !== 'all'
+        ? scope.areaId
+        : scopedHierarchy.areas.find((x) => x.projectId === p)?.id) || '';
+    const ag =
+      (scope.ageId !== 'all'
+        ? scope.ageId
+        : scopedHierarchy.ages.find((x) => x.areaId === a)?.id) || '';
+    const g =
+      (scope.groupId !== 'all'
+        ? scope.groupId
+        : scopedHierarchy.groups.find((x) => x.ageId === ag)?.id) || '';
+    const u =
+      (scope.unitId !== 'all'
+        ? scope.unitId
+        : scopedHierarchy.units.find((x) => x.groupId === g)?.id) || '';
+    setAddProjectId(p);
+    setAddAreaId(a);
+    setAddAgeId(ag);
+    setAddGroupId(g);
+    setAddUnitId(u);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!careUser || !name.trim()) return;
-    const unitId = selectedUnitId || availableUnits[0]?.id;
-    const unit = scopedHierarchy.units.find((u) => u.id === unitId);
+    const unit = scopedHierarchy.units.find((u) => u.id === addUnitId);
     if (!unit) return;
 
     setSaving(true);
@@ -242,7 +288,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             <button
               type="button"
               onClick={() => {
-                setSelectedUnitId(availableUnits[0]?.id || '');
+                initAddSelects();
                 setShowAdd((v) => !v);
               }}
               className="care-btn-primary px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer"
@@ -279,61 +325,151 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             </button>
           </div>
 
-          {availableUnits.length === 0 ? (
+          {scopedHierarchy.units.length === 0 ? (
             <p className="text-xs text-rose-600 font-semibold">
               No Units exist in this scope yet. Ask Admin to create a Unit first.
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase">Unit *</label>
-                <select
-                  value={selectedUnitId || availableUnits[0]?.id || ''}
-                  onChange={(e) => setSelectedUnitId(e.target.value)}
-                  className="mt-1 w-full px-3 py-2.5 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
-                >
-                  {availableUnits.map((u) => {
-                    const grp = fullHierarchy.groups.find((g) => g.id === u.groupId)?.name;
-                    const area = fullHierarchy.areas.find((a) => a.id === u.areaId)?.name;
-                    return (
-                      <option key={u.id} value={u.id}>
-                        {[u.name, grp, area].filter(Boolean).join(' · ')}
+            <div className="space-y-3">
+              {/* Cascading Select Boxes: Zion -> Area -> Age -> Group -> Unit */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                <div>
+                  <label className="text-[10px] font-extrabold text-pink-600 uppercase">Zion</label>
+                  <select
+                    value={addProjectId}
+                    onChange={(e) => {
+                      const p = e.target.value;
+                      setAddProjectId(p);
+                      const a = scopedHierarchy.areas.find((x) => x.projectId === p)?.id || '';
+                      setAddAreaId(a);
+                      const ag = scopedHierarchy.ages.find((x) => x.areaId === a)?.id || '';
+                      setAddAgeId(ag);
+                      const g = scopedHierarchy.groups.find((x) => x.ageId === ag)?.id || '';
+                      setAddGroupId(g);
+                      const u = scopedHierarchy.units.find((x) => x.groupId === g)?.id || '';
+                      setAddUnitId(u);
+                    }}
+                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-pink-400"
+                  >
+                    {scopedHierarchy.projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
                       </option>
-                    );
-                  })}
-                </select>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-extrabold text-violet-600 uppercase">Area</label>
+                  <select
+                    value={addAreaId}
+                    onChange={(e) => {
+                      const a = e.target.value;
+                      setAddAreaId(a);
+                      const ag = scopedHierarchy.ages.find((x) => x.areaId === a)?.id || '';
+                      setAddAgeId(ag);
+                      const g = scopedHierarchy.groups.find((x) => x.ageId === ag)?.id || '';
+                      setAddGroupId(g);
+                      const u = scopedHierarchy.units.find((x) => x.groupId === g)?.id || '';
+                      setAddUnitId(u);
+                    }}
+                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-violet-400"
+                  >
+                    {addAreas.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-extrabold text-sky-600 uppercase">Age</label>
+                  <select
+                    value={addAgeId}
+                    onChange={(e) => {
+                      const ag = e.target.value;
+                      setAddAgeId(ag);
+                      const g = scopedHierarchy.groups.find((x) => x.ageId === ag)?.id || '';
+                      setAddGroupId(g);
+                      const u = scopedHierarchy.units.find((x) => x.groupId === g)?.id || '';
+                      setAddUnitId(u);
+                    }}
+                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-sky-400"
+                  >
+                    {addAges.map((ag) => (
+                      <option key={ag.id} value={ag.id}>
+                        {ag.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-extrabold text-amber-600 uppercase">Group</label>
+                  <select
+                    value={addGroupId}
+                    onChange={(e) => {
+                      const g = e.target.value;
+                      setAddGroupId(g);
+                      const u = scopedHierarchy.units.find((x) => x.groupId === g)?.id || '';
+                      setAddUnitId(u);
+                    }}
+                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-amber-400"
+                  >
+                    {addGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-extrabold text-emerald-600 uppercase">Unit</label>
+                  <select
+                    value={addUnitId}
+                    onChange={(e) => setAddUnitId(e.target.value)}
+                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-emerald-400"
+                  >
+                    {addUnits.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase">
-                  Member Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Full Name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full px-3 py-2.5 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase">Phone</label>
-                <input
-                  type="tel"
-                  placeholder="Optional phone"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="mt-1 w-full px-3 py-2.5 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
-                />
-              </div>
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="w-full care-btn-primary py-2.5 px-4 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-60"
-                >
-                  {saving ? 'Saving...' : 'Save Member'}
-                </button>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="text-[10px] font-extrabold text-slate-500 uppercase">
+                    Member Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Full Name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-extrabold text-slate-500 uppercase">Phone</label>
+                  <input
+                    type="tel"
+                    placeholder="Optional phone"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={saving || !addUnitId}
+                    className="w-full care-btn-primary py-2.5 px-4 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : 'Save Member'}
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -393,7 +529,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                   >
                     Member
                   </th>
-                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Project</th>
+                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Zion</th>
                   <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Area</th>
                   <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Age</th>
                   <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Group</th>

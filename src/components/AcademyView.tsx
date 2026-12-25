@@ -1,0 +1,694 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useCare } from '../context/CareContext';
+import { saveAcademySlot } from '../services/careService';
+import type {
+  AcademySlotData,
+  AcademySlotKey,
+  AcademySubjectSlots,
+} from '../types/care';
+import { getMemberHierarchyFields } from '../utils/scope';
+import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import {
+  Award,
+  BookOpen,
+  Check,
+  Clock,
+  GraduationCap,
+  LayoutGrid,
+  Search,
+  Table2,
+  User,
+} from 'lucide-react';
+
+interface AcademyViewProps {
+  mode: 'elohim' | 'preachingAcademy';
+  scope: ScopeSelection;
+}
+
+interface AcademySection {
+  id: string;
+  label: string;
+  shortLabel: string;
+  items: { key: string; label: string }[];
+}
+
+const SLOTS: { key: AcademySlotKey; label: string; short: string; accent: string; checkBg: string }[] = [
+  { key: 'm1', label: 'Member 1', short: 'M1', accent: 'border-pink-200 bg-pink-50/40', checkBg: 'bg-pink-500 border-pink-500' },
+  { key: 'm2', label: 'Member 2', short: 'M2', accent: 'border-violet-200 bg-violet-50/40', checkBg: 'bg-violet-500 border-violet-500' },
+  { key: 'm3', label: 'Member 3', short: 'M3', accent: 'border-sky-200 bg-sky-50/40', checkBg: 'bg-sky-500 border-sky-500' },
+  { key: 'sj', label: 'Saengdonim / Jibsanim', short: 'S/J', accent: 'border-amber-200 bg-amber-50/40', checkBg: 'bg-amber-500 border-amber-500' },
+  { key: 'ov', label: 'Overseer', short: 'OV', accent: 'border-emerald-200 bg-emerald-50/40', checkBg: 'bg-emerald-500 border-emerald-500' },
+];
+
+const ELOHIM_SECTIONS: AcademySection[] = [
+  ...Array.from({ length: 5 }, (_, lvlIdx) => ({
+    id: `L${lvlIdx + 1}`,
+    label: `Level ${lvlIdx + 1}`,
+    shortLabel: `L${lvlIdx + 1}`,
+    items: Array.from({ length: 10 }, (_, sIdx) => ({
+      key: `L${lvlIdx + 1}_S${sIdx + 1}`,
+      label: `Subject ${sIdx + 1}`,
+    })),
+  })),
+  {
+    id: 'SM',
+    label: 'Staff of Moses',
+    shortLabel: 'Staff of Moses',
+    items: Array.from({ length: 20 }, (_, sIdx) => ({
+      key: `SM_S${sIdx + 1}`,
+      label: `Subject ${sIdx + 1}`,
+    })),
+  },
+];
+
+const PREACHING_ACADEMY_SECTIONS: AcademySection[] = [
+  {
+    id: 'BOOKS',
+    label: 'Books 1 – 12',
+    shortLabel: 'Books 1–12',
+    items: Array.from({ length: 12 }, (_, bIdx) => ({
+      key: `B${bIdx + 1}`,
+      label: `Book ${bIdx + 1}`,
+    })),
+  },
+];
+
+function formatStamp(ts?: number | null): string {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function computeProgress(
+  data: Record<string, AcademySubjectSlots> | undefined,
+  sections: AcademySection[]
+) {
+  let totalItems = 0;
+  let completedItems = 0;
+  let totalChecks = 0;
+  let totalSlots = 0;
+
+  const perSection = sections.map((sec) => {
+    let secChecks = 0;
+    let secCompleted = 0;
+    const secSlots = sec.items.length * SLOTS.length;
+    sec.items.forEach((item) => {
+      const slots = data?.[item.key];
+      let itemChecks = 0;
+      SLOTS.forEach((s) => {
+        if (slots?.[s.key]?.checked) itemChecks += 1;
+      });
+      secChecks += itemChecks;
+      if (itemChecks === SLOTS.length) secCompleted += 1;
+    });
+    totalItems += sec.items.length;
+    completedItems += secCompleted;
+    totalChecks += secChecks;
+    totalSlots += secSlots;
+    return {
+      id: sec.id,
+      checks: secChecks,
+      slots: secSlots,
+      completed: secCompleted,
+      total: sec.items.length,
+      pct: secSlots ? Math.round((secChecks / secSlots) * 100) : 0,
+    };
+  });
+
+  return {
+    totalItems,
+    completedItems,
+    totalChecks,
+    totalSlots,
+    pct: totalSlots ? Math.round((totalChecks / totalSlots) * 100) : 0,
+    perSection,
+  };
+}
+
+export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
+  const { careUser, scopedHierarchy, fullHierarchy, academiesByMember } = useCare();
+  const sections = mode === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
+
+  const [view, setView] = useState<'input' | 'summary'>('input');
+  const [search, setSearch] = useState('');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('');
+  const [activeSectionId, setActiveSectionId] = useState<string>(sections[0].id);
+
+  // Reset active section when switching between Elohim Academy and Preaching Academy
+  useEffect(() => {
+    setActiveSectionId(sections[0].id);
+  }, [mode, sections]);
+
+  const scopedMembers = useMemo(
+    () => filterMembersByScope(scopedHierarchy.members, scope),
+    [scopedHierarchy.members, scope]
+  );
+
+  const memberRows = useMemo(() => {
+    let list = scopedMembers.map((member) => {
+      const rec = academiesByMember[member.id];
+      const map = mode === 'elohim' ? rec?.elohim : rec?.preachingAcademy;
+      const prog = computeProgress(map, sections);
+      return { member, map, prog };
+    });
+
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter((x) => x.member.name.toLowerCase().includes(q));
+    }
+    return list;
+  }, [scopedMembers, academiesByMember, mode, sections, search]);
+
+  useEffect(() => {
+    if (!selectedMemberId && memberRows.length > 0) {
+      setSelectedMemberId(memberRows[0].member.id);
+    } else if (selectedMemberId && !memberRows.some((r) => r.member.id === selectedMemberId)) {
+      setSelectedMemberId(memberRows[0]?.member.id || '');
+    }
+  }, [memberRows, selectedMemberId]);
+
+  const selectedRow =
+    memberRows.find((r) => r.member.id === selectedMemberId) || memberRows[0] || null;
+  const activeSection =
+    sections.find((s) => s.id === activeSectionId) || sections[0];
+
+  const overallStats = useMemo(() => {
+    const count = memberRows.length;
+    if (count === 0) return { avgPct: 0, totalCompleted: 0, totalChecks: 0 };
+    let sumPct = 0;
+    let totalCompleted = 0;
+    let totalChecks = 0;
+    memberRows.forEach((r) => {
+      sumPct += r.prog.pct;
+      totalCompleted += r.prog.completedItems;
+      totalChecks += r.prog.totalChecks;
+    });
+    return {
+      avgPct: Math.round(sumPct / count),
+      totalCompleted,
+      totalChecks,
+    };
+  }, [memberRows]);
+
+  const isElohim = mode === 'elohim';
+  const title = isElohim ? 'Elohim Academy' : 'Preaching Academy';
+  const subtitle = isElohim
+    ? 'Level 1–5 (10 Subjects each) + Staff of Moses (20 Subjects)'
+    : 'Book 1 to Book 12 Verification Tracker';
+  const gradClass = isElohim
+    ? 'from-indigo-500 via-purple-500 to-pink-500'
+    : 'from-teal-500 via-emerald-500 to-sky-500';
+
+  return (
+    <div className="space-y-4">
+      {/* Header + Overall Status Bar */}
+      <div className="care-card rounded-3xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div
+              className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${gradClass} text-white flex items-center justify-center shadow-md shrink-0`}
+            >
+              {isElohim ? <GraduationCap className="w-6 h-6" /> : <BookOpen className="w-5 h-5" />}
+            </div>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-800">{title}</h2>
+              <p className="text-xs text-slate-500 font-medium">{subtitle}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:flex-initial">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search member..."
+                className="w-full sm:w-44 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
+              />
+            </div>
+
+            <div className="inline-flex p-1 rounded-xl bg-purple-50 border border-purple-100">
+              <button
+                type="button"
+                onClick={() => setView('input')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer ${
+                  view === 'input' ? 'bg-white text-violet-700 shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Input
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('summary')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer ${
+                  view === 'summary' ? 'bg-white text-pink-600 shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                Summary
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Overall KPI & Animated Status Bar */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+          <div className="rounded-2xl bg-white border border-purple-100 p-3">
+            <p className="text-[10px] font-bold text-slate-400 uppercase">Members</p>
+            <p className="text-xl font-extrabold text-slate-800">{memberRows.length}</p>
+          </div>
+          <div className="rounded-2xl bg-white border border-purple-100 p-3">
+            <p className="text-[10px] font-bold text-slate-400 uppercase">Overall Progress</p>
+            <p className="text-xl font-extrabold text-violet-600">{overallStats.avgPct}%</p>
+          </div>
+          <div className="rounded-2xl bg-white border border-purple-100 p-3">
+            <p className="text-[10px] font-bold text-slate-400 uppercase">
+              Completed {isElohim ? 'Subjects' : 'Books'} (5/5)
+            </p>
+            <p className="text-xl font-extrabold text-emerald-600">{overallStats.totalCompleted}</p>
+          </div>
+          <div className="rounded-2xl bg-white border border-purple-100 p-3">
+            <p className="text-[10px] font-bold text-slate-400 uppercase">Total Stamps</p>
+            <p className="text-xl font-extrabold text-pink-600">{overallStats.totalChecks}</p>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500">
+            <span>Scope Completion Status Bar</span>
+            <span className="text-violet-700">{overallStats.avgPct}%</span>
+          </div>
+          <div className="h-2.5 w-full rounded-full bg-purple-100 overflow-hidden">
+            <div
+              className={`h-full rounded-full bg-gradient-to-r ${gradClass} transition-all duration-700`}
+              style={{ width: `${overallStats.avgPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {memberRows.length === 0 ? (
+        <div className="care-card rounded-3xl p-10 text-center text-xs font-bold text-slate-400">
+          No members found in current scope.
+        </div>
+      ) : view === 'summary' ? (
+        /* SUMMARY TABLE VIEW */
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto care-scroll">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className={`bg-gradient-to-r ${gradClass} text-white`}>
+                  <th className="sticky left-0 z-20 bg-indigo-600 px-3.5 py-3 text-left font-extrabold sticky-col-shadow">
+                    Member
+                  </th>
+                  <th className="px-2.5 py-3 text-left font-extrabold">Zion</th>
+                  <th className="px-2.5 py-3 text-left font-extrabold">Area</th>
+                  <th className="px-2.5 py-3 text-left font-extrabold">Unit</th>
+                  {sections.map((sec) => (
+                    <th key={sec.id} className="px-2.5 py-3 text-center font-extrabold whitespace-nowrap">
+                      {sec.shortLabel}
+                    </th>
+                  ))}
+                  <th className="px-3 py-3 text-center font-extrabold">Completed</th>
+                  <th className="px-3 py-3 text-left font-extrabold min-w-[140px]">Progress</th>
+                </tr>
+              </thead>
+              <tbody>
+                {memberRows.map(({ member, prog }) => {
+                  const f = getMemberHierarchyFields(member, fullHierarchy);
+                  return (
+                    <tr
+                      key={member.id}
+                      onClick={() => {
+                        setSelectedMemberId(member.id);
+                        setView('input');
+                      }}
+                      className="border-b border-purple-50 hover:bg-pink-50/40 cursor-pointer transition-colors"
+                    >
+                      <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
+                        {member.name}
+                      </td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap text-pink-700 font-bold">
+                        {f.project}
+                      </td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap text-violet-700 font-bold">
+                        {f.area}
+                      </td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap text-emerald-700 font-bold">
+                        {f.unit}
+                      </td>
+                      {prog.perSection.map((sp) => (
+                        <td key={sp.id} className="px-2.5 py-2.5 text-center whitespace-nowrap">
+                          <span className="font-extrabold text-slate-700">{sp.pct}%</span>
+                          <span className="text-[10px] text-slate-400 ml-1">
+                            ({sp.completed}/{sp.total})
+                          </span>
+                        </td>
+                      ))}
+                      <td className="px-3 py-2.5 text-center font-extrabold text-emerald-600">
+                        {prog.completedItems}/{prog.totalItems}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-2 rounded-full bg-purple-100 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full bg-gradient-to-r ${gradClass}`}
+                              style={{ width: `${prog.pct}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-extrabold text-violet-700 w-9 text-right">
+                            {prog.pct}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        /* INPUT / DETAIL VIEW: Member Sidebar (PC) / Horizontal Pills (Phone) + Subject/Book Cards */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Member Picker */}
+          <div className="lg:col-span-3 care-card rounded-3xl p-3 space-y-2">
+            <p className="text-[11px] font-extrabold text-slate-400 uppercase px-1 flex items-center gap-1">
+              <User className="w-3.5 h-3.5 text-pink-500" />
+              Select Member ({memberRows.length})
+            </p>
+            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[68vh] care-scroll pb-1 lg:pb-0">
+              {memberRows.map(({ member, prog }) => {
+                const active = selectedRow?.member.id === member.id;
+                return (
+                  <button
+                    key={member.id}
+                    type="button"
+                    onClick={() => setSelectedMemberId(member.id)}
+                    className={`shrink-0 lg:w-full text-left px-3 py-2.5 rounded-2xl border transition-all cursor-pointer ${
+                      active
+                        ? `bg-gradient-to-r ${gradClass} text-white border-transparent shadow-md`
+                        : 'bg-white border-purple-100 text-slate-700 hover:border-pink-200'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold truncate">{member.name}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                          active ? 'bg-white/25 text-white' : 'bg-purple-50 text-violet-700'
+                        }`}
+                      >
+                        {prog.pct}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full rounded-full bg-black/10 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${active ? 'bg-white' : 'bg-pink-500'}`}
+                        style={{ width: `${prog.pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Selected Member Progress & Subject/Book 5-Slot Boxes */}
+          {selectedRow && (
+            <div className="lg:col-span-9 space-y-3.5">
+              {/* Selected Member Header + Status Bar */}
+              <div className="care-card rounded-3xl p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                      {selectedRow.member.name}
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-extrabold flex items-center gap-1">
+                        <Award className="w-3.5 h-3.5" />
+                        {selectedRow.prog.pct}%
+                      </span>
+                    </h3>
+                    <MemberHierarchyBadges
+                      member={selectedRow.member}
+                      hierarchy={fullHierarchy}
+                      compact
+                    />
+                  </div>
+                  <div className="text-xs font-extrabold text-slate-600">
+                    <span className="text-emerald-600">{selectedRow.prog.completedItems}</span> /{' '}
+                    {selectedRow.prog.totalItems} {isElohim ? 'Subjects' : 'Books'} Done ·{' '}
+                    <span className="text-pink-600">{selectedRow.prog.totalChecks}</span> /{' '}
+                    {selectedRow.prog.totalSlots} Stamps
+                  </div>
+                </div>
+
+                {/* Member Status Bar */}
+                <div className="h-3 w-full rounded-full bg-purple-100 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full bg-gradient-to-r ${gradClass} transition-all duration-500`}
+                    style={{ width: `${selectedRow.prog.pct}%` }}
+                  />
+                </div>
+
+                {/* Section Tabs (Level 1..5 + Staff of Moses for Elohim Academy) */}
+                {sections.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+                    {sections.map((sec, idx) => {
+                      const sp = selectedRow.prog.perSection[idx];
+                      const active = sec.id === activeSection.id;
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => setActiveSectionId(sec.id)}
+                          className={`shrink-0 px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+                            active
+                              ? `bg-gradient-to-r ${gradClass} text-white shadow-sm`
+                              : 'bg-white border border-purple-100 text-slate-600 hover:border-pink-200'
+                          }`}
+                        >
+                          <span>{sec.label}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              active ? 'bg-white/25 text-white' : 'bg-purple-50 text-violet-700'
+                            }`}
+                          >
+                            {sp?.pct ?? 0}%
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Subjects / Books List with 5 Name + Checkbox + Stamp Boxes */}
+              <div className="space-y-2.5">
+                {activeSection.items.map((item) => {
+                  const itemSlots = selectedRow.map?.[item.key] || {};
+                  const doneCount = SLOTS.filter((s) => itemSlots[s.key]?.checked).length;
+                  const itemPct = Math.round((doneCount / SLOTS.length) * 100);
+                  const allDone = doneCount === SLOTS.length;
+
+                  return (
+                    <div
+                      key={item.key}
+                      className={`care-card rounded-2xl p-3.5 space-y-2.5 transition-all ${
+                        allDone ? 'border-emerald-300 bg-emerald-50/30' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${
+                              allDone
+                                ? 'bg-emerald-500 text-white'
+                                : 'bg-purple-100 text-violet-800'
+                            }`}
+                          >
+                            {activeSection.id === 'BOOKS'
+                              ? item.label
+                              : `${activeSection.shortLabel} · ${item.label}`}
+                          </span>
+                          <span className="text-[11px] font-extrabold text-slate-500">
+                            {doneCount} / {SLOTS.length} ({itemPct}%)
+                          </span>
+                        </div>
+                        <div className="w-24 sm:w-32 h-2 rounded-full bg-purple-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              allDone
+                                ? 'bg-emerald-500'
+                                : 'bg-gradient-to-r from-pink-500 to-violet-500'
+                            }`}
+                            style={{ width: `${itemPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* 5 Verification Slot Boxes */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
+                        {SLOTS.map((slot) => (
+                          <AcademySlotBox
+                            key={`${selectedRow.member.id}-${item.key}-${slot.key}`}
+                            label={slot.label}
+                            accentClass={slot.accent}
+                            checkBg={slot.checkBg}
+                            data={itemSlots[slot.key]}
+                            onSave={async (nextData) => {
+                              if (!careUser) return;
+                              await saveAcademySlot(
+                                mode,
+                                selectedRow.member,
+                                item.key,
+                                slot.key,
+                                nextData,
+                                careUser
+                              );
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface AcademySlotBoxProps {
+  label: string;
+  accentClass: string;
+  checkBg: string;
+  data?: AcademySlotData;
+  onSave: (next: AcademySlotData) => Promise<void>;
+}
+
+const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
+  label,
+  accentClass,
+  checkBg,
+  data,
+  onSave,
+}) => {
+  const [localName, setLocalName] = useState(data?.name || '');
+  const [hint, setHint] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setLocalName(data?.name || '');
+  }, [data?.name]);
+
+  const checked = Boolean(data?.checked);
+  const checkedAt = data?.checkedAt ?? null;
+
+  const handleToggle = async () => {
+    const trimmed = localName.trim();
+    if (!checked && !trimmed) {
+      // Name is REQUIRED before checkbox can be checked!
+      setHint(true);
+      return;
+    }
+    setHint(false);
+    setBusy(true);
+    try {
+      const nextChecked = !checked;
+      await onSave({
+        name: trimmed,
+        checked: nextChecked,
+        checkedAt: nextChecked ? Date.now() : null,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBlur = async () => {
+    const trimmed = localName.trim();
+    if (trimmed === (data?.name || '')) return;
+    setBusy(true);
+    try {
+      await onSave({
+        name: trimmed,
+        checked: trimmed ? checked : false,
+        checkedAt: trimmed && checked ? checkedAt : null,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className={`rounded-xl border p-2 space-y-1.5 transition-all ${accentClass} ${
+        hint ? 'ring-2 ring-rose-400 border-rose-400' : ''
+      }`}
+    >
+      <div className="text-[10px] font-extrabold text-slate-600 truncate" title={label}>
+        {label}
+      </div>
+
+      {/* Name Input + Checkbox */}
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={localName}
+          onChange={(e) => {
+            setLocalName(e.target.value);
+            if (hint && e.target.value.trim()) setHint(false);
+          }}
+          onBlur={handleBlur}
+          placeholder="Name..."
+          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white border border-purple-100 text-[11px] font-bold text-slate-700 outline-none focus:border-pink-400"
+        />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleToggle}
+          title={
+            checked
+              ? 'Checked — click to uncheck'
+              : localName.trim()
+              ? 'Check & stamp date/time'
+              : 'Enter name first to check'
+          }
+          className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+            checked
+              ? `${checkBg} text-white shadow-xs`
+              : localName.trim()
+              ? 'bg-white border-slate-300 hover:border-pink-400'
+              : 'bg-slate-100 border-slate-200 opacity-60'
+          }`}
+        >
+          {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+        </button>
+      </div>
+
+      {/* Stamp right under Name OR validation hint */}
+      {hint ? (
+        <p className="text-[9px] font-extrabold text-rose-600">Enter name first!</p>
+      ) : checked && checkedAt ? (
+        <p className="text-[9px] font-bold text-emerald-700 flex items-center gap-1 truncate">
+          <Clock className="w-2.5 h-2.5 shrink-0" />
+          {formatStamp(checkedAt)}
+        </p>
+      ) : (
+        <p className="text-[9px] font-semibold text-slate-400 truncate">No stamp yet</p>
+      )}
+    </div>
+  );
+};

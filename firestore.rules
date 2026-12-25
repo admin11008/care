@@ -124,6 +124,21 @@ rules_version = '2';
 //   - updatedBy: string (optional, 1..128, == auth.uid)
 //   - updatedByName: string (optional, 0..120)
 //
+// Collection: academies
+// Document ID: {memberId}
+// Fields:
+//   - memberId: string (required, 1..128, == {memberId}, immutable)
+//   - projectId: string (required, 1..128)
+//   - areaId: string (required, 1..128)
+//   - ageId: string (required, 1..128)
+//   - groupId: string (required, 1..128)
+//   - unitId: string (required, 1..128)
+//   - elohim: map (optional, max 100 entries)
+//   - preachingAcademy: map (optional, max 30 entries)
+//   - updatedAt: int (optional, >= 0)
+//   - updatedBy: string (optional, 1..128, == auth.uid)
+//   - updatedByName: string (optional, 0..120)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -521,6 +536,43 @@ service cloud.firestore {
              isValidOptionalString(data, 'updatedByName', 0, 120);
     }
 
+    function isValidAcademy(data, memberId) {
+      return hasOnlyAllowedFields(data, [
+               'memberId',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'elohim',
+               'preachingAcademy',
+               'updatedAt',
+               'updatedBy',
+               'updatedByName'
+             ]) &&
+             hasRequiredFields(data, [
+               'memberId',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId'
+             ]) &&
+             isNonEmptyString(data.memberId, 128) &&
+             data.memberId == memberId &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.groupId, 128) &&
+             isNonEmptyString(data.unitId, 128) &&
+             isValidOptionalMap(data, 'elohim', 100) &&
+             isValidOptionalMap(data, 'preachingAcademy', 30) &&
+             isValidOptionalInt(data, 'updatedAt', 0) &&
+             (!('updatedBy' in data) ||
+               (isNonEmptyString(data.updatedBy, 128) && data.updatedBy == request.auth.uid)) &&
+             isValidOptionalString(data, 'updatedByName', 0, 120);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -672,7 +724,18 @@ service cloud.firestore {
       allow delete: if isActiveAdmin();
     }
 
-    // 6. Default Deny for All Other Paths
+    // 6. Member Academies Collection (Elohim Academy & Preaching Academy)
+    match /academies/{memberId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff() &&
+        isValidAcademy(request.resource.data, memberId);
+      allow update: if isActiveStaff() &&
+        isValidAcademy(request.resource.data, memberId) &&
+        areImmutableFieldsUnchanged(['memberId']);
+      allow delete: if isActiveAdmin();
+    }
+
+    // 7. Default Deny for All Other Paths
     match /{document=**} {
       allow read, write: if false;
     }

@@ -19,7 +19,7 @@ export const MemberHierarchyBadges: React.FC<MemberHierarchyBadgesProps> = ({
 }) => {
   const f = getMemberHierarchyFields(member, hierarchy);
   const items = [
-    { label: 'Project', value: f.project, cls: 'bg-pink-50 text-pink-700 border-pink-100' },
+    { label: 'Zion', value: f.project, cls: 'bg-pink-50 text-pink-700 border-pink-100' },
     { label: 'Area', value: f.area, cls: 'bg-violet-50 text-violet-700 border-violet-100' },
     { label: 'Age', value: f.age, cls: 'bg-sky-50 text-sky-700 border-sky-100' },
     { label: 'Group', value: f.group, cls: 'bg-amber-50 text-amber-700 border-amber-100' },

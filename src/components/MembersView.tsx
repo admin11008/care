@@ -512,7 +512,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           </div>
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
           {members.map((m, idx) => {
             const avatarColors = [
               'from-pink-500 to-rose-400',
@@ -671,7 +671,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           })}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
           {unitCounts.map(({ unit, count, area, group }) => (
             <div key={unit.id} className="care-card rounded-2xl p-4 flex items-center justify-between">
               <div className="min-w-0">

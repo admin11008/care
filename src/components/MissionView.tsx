@@ -174,7 +174,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
       </div>
 
       {/* 10 Mission Category Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-10 gap-2.5">
         {MISSION_BUCKETS.map((b) => {
           const isSelected = b.id === activeBucket.id;
           const count = bucketCounts[b.id] ?? 0;
@@ -288,7 +288,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
               No members in "{activeBucket.label}" for the current scope.
             </div>
           ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
               {activeList.map(({ member, stats }) => (
                 <div
                   key={member.id}

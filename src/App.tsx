@@ -148,7 +148,7 @@ export function App() {
     <div className="min-h-screen pb-24 lg:pb-8">
       {/* Top Sticky Header */}
       <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-purple-100/80">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <div className="w-full px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           {/* Brand */}
           <div className="flex items-center gap-2.5">
             <img
@@ -219,7 +219,7 @@ export function App() {
 
         {/* Desktop Horizontal Nav Tabs */}
         <div className="hidden lg:block border-t border-purple-50 bg-white/60">
-          <div className="max-w-7xl mx-auto px-6 py-2 flex items-center gap-2">
+          <div className="w-full px-6 lg:px-8 py-2 flex items-center gap-2">
             {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -243,7 +243,7 @@ export function App() {
       </header>
 
       {/* Main Content Container */}
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
+      <main className="w-full px-3 sm:px-6 lg:px-8 pt-4 space-y-4">
         {/* Scope Drill-Down Tabs (shown on all tracking/dashboard tabs, hidden on Admin tab) */}
         {activeTab !== 'admin' && <ScopeTabsBar scope={scope} onChange={setScope} />}
 

@@ -5,6 +5,7 @@ import type { AttendanceSlot, Member } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberPathLabel } from '../utils/scope';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
   ArrowUpDown,
   CalendarCheck2,
@@ -27,6 +28,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<AttendanceFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('name_asc');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
@@ -70,17 +72,28 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     });
   }, [rows, search, filter, sortBy, fullHierarchy]);
 
-  // Weekly & monthly aggregates (across filtered rows)
+  // Weekly metrics: This Week (unique >=1 in that week) / 1 W (cumulative >=1 from W1..this week) / 4 W (cumulative >=4 from W1..this week)
   const weeklySummary = useMemo(() => {
     return weeks.map((w, idx) => {
-      let uniqueMembers = 0;
+      let thisWeek = 0;
+      let cum1W = 0;
+      let cum4W = 0;
       let totalSessions = 0;
+
       filteredRows.forEach(({ stats }) => {
-        const c = stats.weeklyAttendanceCounts[idx] ?? 0;
-        if (c > 0) uniqueMembers += 1;
-        totalSessions += c;
+        const wCount = stats.weeklyAttendanceCounts[idx] ?? 0;
+        if (wCount >= 1) thisWeek += 1;
+        totalSessions += wCount;
+
+        let cumSum = 0;
+        for (let j = 0; j <= idx; j++) {
+          cumSum += stats.weeklyAttendanceCounts[j] ?? 0;
+        }
+        if (cumSum >= 1) cum1W += 1;
+        if (cumSum >= 4) cum4W += 1;
       });
-      return { week: w, uniqueMembers, totalSessions };
+
+      return { week: w, thisWeek, cum1W, cum4W, totalSessions };
     });
   }, [weeks, filteredRows]);
 
@@ -98,7 +111,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     return { oneW, fourW, zeroW, grandSessions };
   }, [filteredRows]);
 
-  const handleToggle = async (member: Member, dateStr: string, slot: AttendanceSlot, current: boolean) => {
+  const handleToggle = async (
+    member: Member,
+    dateStr: string,
+    slot: AttendanceSlot,
+    current: boolean
+  ) => {
     if (!careUser) return;
     const key = `${member.id}_${dateStr}_${slot}`;
     setBusyKey(key);
@@ -130,27 +148,27 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
       {/* Top KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-pink-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Members Shown</p>
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Members</p>
           <p className="text-2xl font-extrabold text-slate-800 mt-0.5">{filteredRows.length}</p>
         </div>
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-emerald-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">1 W (≥1 Worship)</p>
+          <p className="text-[11px] font-bold text-slate-400 uppercase">1 W</p>
           <p className="text-2xl font-extrabold text-emerald-600 mt-0.5">{totals.oneW}</p>
         </div>
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-violet-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">4 W (4+ Worship)</p>
+          <p className="text-[11px] font-bold text-slate-400 uppercase">4 W</p>
           <p className="text-2xl font-extrabold text-violet-600 mt-0.5">{totals.fourW}</p>
         </div>
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-amber-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Total Check-ins</p>
-          <p className="text-2xl font-extrabold text-amber-600 mt-0.5">{totals.grandSessions}</p>
+        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-rose-500">
+          <p className="text-[11px] font-bold text-slate-400 uppercase">0 W</p>
+          <p className="text-2xl font-extrabold text-rose-600 mt-0.5">{totals.zeroW}</p>
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="care-card rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 flex-1">
-          <div className="relative flex-1 max-w-xs">
+      {/* Filter, Search, Sort & View Mode Bar */}
+      <div className="care-card rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[160px] max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -168,20 +186,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
               className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none focus:border-pink-400"
             >
               <option value="all">All Worship</option>
-              <option value="0w">0 Worship</option>
-              <option value="1w_plus">1 W (≥1 Attendance)</option>
-              <option value="4w_plus">4 W (4+ Attendance)</option>
+              <option value="0w">0 W</option>
+              <option value="1w_plus">1 W (≥1)</option>
+              <option value="4w_plus">4 W (4+)</option>
               <option value="exact_1">Exact 1 Worship</option>
               <option value="exact_2">Exact 2 Worship</option>
               <option value="exact_3">Exact 3 Worship</option>
             </select>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold text-slate-400 hidden sm:inline">
-            T=Tue · S1=Sat M · S2=Sat A · S3=Sat E
-          </span>
           <div className="flex items-center gap-1">
             <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
             <select
@@ -196,234 +208,457 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
             </select>
           </div>
         </div>
+
+        <div className="flex items-center justify-between lg:justify-end gap-2">
+          <span className="text-[10px] font-bold text-slate-400 hidden xl:inline">
+            T=Tue · S1=Sat M · S2=Sat A · S3=Sat E
+          </span>
+          <ViewModeBar value={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
-      {/* Attendance Table */}
-      <div className="care-card rounded-3xl overflow-hidden">
-        <div className="overflow-x-auto care-scroll">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              {/* Row 1: Week Group Headers */}
-              <tr>
-                <th
-                  rowSpan={3}
-                  className="sticky left-0 z-20 bg-white/95 backdrop-blur px-4 py-3 text-left font-extrabold text-slate-800 border-b border-r border-purple-100 min-w-[165px] sticky-col-shadow"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <CalendarCheck2 className="w-4 h-4 text-pink-500" />
-                    Member
-                  </div>
-                </th>
-                {weeks.map((w, idx) => (
-                  <th
-                    key={w.weekKey}
-                    colSpan={4}
-                    className={`px-2 py-2 text-center font-extrabold tracking-wide border-r border-white/40 ${
-                      weekHeaderPalette[idx % weekHeaderPalette.length]
-                    }`}
-                  >
-                    {w.label}
-                  </th>
-                ))}
-                <th
-                  rowSpan={3}
-                  className="px-3 py-3 text-center font-extrabold text-violet-800 bg-violet-100/80 border-b border-l border-purple-200 min-w-[74px]"
-                >
-                  Total
-                </th>
-                <th
-                  rowSpan={3}
-                  className="px-3 py-3 text-center font-extrabold text-pink-800 bg-pink-100/80 border-b border-l border-pink-200 min-w-[78px]"
-                >
-                  Status
-                </th>
-              </tr>
-
-              {/* Row 2: T, S1, S2, S3 */}
-              <tr>
-                {weeks.map((w, idx) => {
-                  const bg = weekBgPalette[idx % weekBgPalette.length];
-                  return (
-                    <React.Fragment key={`${w.weekKey}-slots`}>
-                      <th className={`px-1.5 py-1.5 text-center font-extrabold text-rose-600 border-b ${bg}`}>
-                        T
-                      </th>
-                      <th className={`px-1.5 py-1.5 text-center font-extrabold text-violet-700 border-b ${bg}`}>
-                        S1
-                      </th>
-                      <th className={`px-1.5 py-1.5 text-center font-extrabold text-sky-700 border-b ${bg}`}>
-                        S2
-                      </th>
-                      <th className={`px-1.5 py-1.5 text-center font-extrabold text-emerald-700 border-b border-r ${bg}`}>
-                        S3
-                      </th>
-                    </React.Fragment>
-                  );
-                })}
-              </tr>
-
-              {/* Row 3: Dates */}
-              <tr>
-                {weeks.map((w, idx) => {
-                  const bg = weekBgPalette[idx % weekBgPalette.length];
-                  return (
-                    <React.Fragment key={`${w.weekKey}-dates`}>
-                      <th className={`px-1 py-1 text-center text-[10px] font-bold text-slate-500 border-b whitespace-nowrap ${bg}`}>
-                        {w.tuesdayDisplay}
-                      </th>
-                      <th
-                        colSpan={3}
-                        className={`px-1 py-1 text-center text-[10px] font-bold text-slate-500 border-b border-r whitespace-nowrap ${bg}`}
-                      >
-                        {w.saturdayDisplay}
-                      </th>
-                    </React.Fragment>
-                  );
-                })}
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredRows.length === 0 ? (
+      {/* VIEW 1: TABLE VIEW */}
+      {viewMode === 'table' && (
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto care-scroll">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                {/* Row 1: Week Group Headers */}
                 <tr>
-                  <td
-                    colSpan={weeks.length * 4 + 3}
-                    className="py-10 text-center text-slate-400 font-semibold"
+                  <th
+                    rowSpan={3}
+                    className="sticky left-0 z-30 bg-white px-3.5 py-3 text-left font-extrabold text-slate-800 border-b border-r border-purple-100 min-w-[140px] sm:min-w-[165px] sticky-col-shadow"
                   >
-                    No members match the current filter.
-                  </td>
+                    <div className="flex items-center gap-1.5">
+                      <CalendarCheck2 className="w-4 h-4 text-pink-500 shrink-0" />
+                      Member
+                    </div>
+                  </th>
+                  {weeks.map((w, idx) => (
+                    <th
+                      key={w.weekKey}
+                      colSpan={4}
+                      className={`px-2 py-2 text-center font-extrabold tracking-wide border-r border-white/40 whitespace-nowrap ${
+                        weekHeaderPalette[idx % weekHeaderPalette.length]
+                      }`}
+                    >
+                      {w.label}
+                    </th>
+                  ))}
+                  <th
+                    rowSpan={3}
+                    className="px-3 py-3 text-center font-extrabold text-violet-800 bg-violet-100/80 border-b border-l border-purple-200 min-w-[78px]"
+                  >
+                    Total
+                  </th>
+                  <th
+                    rowSpan={3}
+                    className="px-3 py-3 text-center font-extrabold text-pink-800 bg-pink-100/80 border-b border-l border-pink-200 min-w-[84px]"
+                  >
+                    Status
+                  </th>
                 </tr>
-              ) : (
-                filteredRows.map(({ member, record, stats }) => (
-                  <tr
-                    key={member.id}
-                    className="hover:bg-pink-50/40 transition-colors border-b border-purple-50"
-                  >
-                    <td className="sticky left-0 z-10 bg-white/95 backdrop-blur px-4 py-2.5 border-r border-purple-100 sticky-col-shadow">
-                      <p className="font-extrabold text-slate-800 truncate max-w-[155px]">
-                        {member.name}
-                      </p>
-                      <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[155px]">
-                        {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
-                      </p>
+
+                {/* Row 2: T, S1, S2, S3 */}
+                <tr>
+                  {weeks.map((w, idx) => {
+                    const bg = weekBgPalette[idx % weekBgPalette.length];
+                    return (
+                      <React.Fragment key={`${w.weekKey}-slots`}>
+                        <th className={`px-1.5 py-1.5 text-center font-extrabold text-rose-600 border-b ${bg}`}>
+                          T
+                        </th>
+                        <th className={`px-1.5 py-1.5 text-center font-extrabold text-violet-700 border-b ${bg}`}>
+                          S1
+                        </th>
+                        <th className={`px-1.5 py-1.5 text-center font-extrabold text-sky-700 border-b ${bg}`}>
+                          S2
+                        </th>
+                        <th className={`px-1.5 py-1.5 text-center font-extrabold text-emerald-700 border-b border-r ${bg}`}>
+                          S3
+                        </th>
+                      </React.Fragment>
+                    );
+                  })}
+                </tr>
+
+                {/* Row 3: Dates */}
+                <tr>
+                  {weeks.map((w, idx) => {
+                    const bg = weekBgPalette[idx % weekBgPalette.length];
+                    return (
+                      <React.Fragment key={`${w.weekKey}-dates`}>
+                        <th className={`px-1 py-1 text-center text-[10px] font-bold text-slate-500 border-b whitespace-nowrap ${bg}`}>
+                          {w.tuesdayDisplay}
+                        </th>
+                        <th
+                          colSpan={3}
+                          className={`px-1 py-1 text-center text-[10px] font-bold text-slate-500 border-b border-r whitespace-nowrap ${bg}`}
+                        >
+                          {w.saturdayDisplay}
+                        </th>
+                      </React.Fragment>
+                    );
+                  })}
+                </tr>
+              </thead>
+
+              <tbody>
+                {filteredRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={weeks.length * 4 + 3}
+                      className="py-10 text-center text-slate-400 font-semibold"
+                    >
+                      No members match the current filter.
                     </td>
+                  </tr>
+                ) : (
+                  filteredRows.map(({ member, record, stats }) => (
+                    <tr
+                      key={member.id}
+                      className="hover:bg-pink-50/40 transition-colors border-b border-purple-50"
+                    >
+                      <td className="sticky left-0 z-20 bg-white px-3.5 py-2.5 border-r border-purple-100 sticky-col-shadow">
+                        <p className="font-extrabold text-slate-800 truncate max-w-[130px] sm:max-w-[155px]">
+                          {member.name}
+                        </p>
+                        <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[130px] sm:max-w-[155px]">
+                          {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                        </p>
+                      </td>
 
-                    {weeks.map((w, wIdx) => {
-                      const tueVal = Boolean(w.tuesdayDate && record?.attendance?.[w.tuesdayDate]?.T);
-                      const satEntry = w.saturdayDate ? record?.attendance?.[w.saturdayDate] : undefined;
-                      const s1Val = Boolean(satEntry?.S1);
-                      const s2Val = Boolean(satEntry?.S2);
-                      const s3Val = Boolean(satEntry?.S3);
-                      const bg = weekBgPalette[wIdx % weekBgPalette.length];
+                      {weeks.map((w, wIdx) => {
+                        const tueVal = Boolean(w.tuesdayDate && record?.attendance?.[w.tuesdayDate]?.T);
+                        const satEntry = w.saturdayDate ? record?.attendance?.[w.saturdayDate] : undefined;
+                        const s1Val = Boolean(satEntry?.S1);
+                        const s2Val = Boolean(satEntry?.S2);
+                        const s3Val = Boolean(satEntry?.S3);
+                        const bg = weekBgPalette[wIdx % weekBgPalette.length];
 
-                      return (
-                        <React.Fragment key={`${member.id}-${w.weekKey}`}>
-                          <SlotCell
+                        return (
+                          <React.Fragment key={`${member.id}-${w.weekKey}`}>
+                            <SlotCell
+                              active={tueVal}
+                              disabled={!w.tuesdayDate}
+                              busy={busyKey === `${member.id}_${w.tuesdayDate}_T`}
+                              color="bg-rose-500 border-rose-500"
+                              cellClass={bg}
+                              onClick={() =>
+                                w.tuesdayDate && handleToggle(member, w.tuesdayDate, 'T', tueVal)
+                              }
+                            />
+                            <SlotCell
+                              active={s1Val}
+                              disabled={!w.saturdayDate}
+                              busy={busyKey === `${member.id}_${w.saturdayDate}_S1`}
+                              color="bg-violet-500 border-violet-500"
+                              cellClass={bg}
+                              onClick={() =>
+                                w.saturdayDate && handleToggle(member, w.saturdayDate, 'S1', s1Val)
+                              }
+                            />
+                            <SlotCell
+                              active={s2Val}
+                              disabled={!w.saturdayDate}
+                              busy={busyKey === `${member.id}_${w.saturdayDate}_S2`}
+                              color="bg-sky-500 border-sky-500"
+                              cellClass={bg}
+                              onClick={() =>
+                                w.saturdayDate && handleToggle(member, w.saturdayDate, 'S2', s2Val)
+                              }
+                            />
+                            <SlotCell
+                              active={s3Val}
+                              disabled={!w.saturdayDate}
+                              busy={busyKey === `${member.id}_${w.saturdayDate}_S3`}
+                              color="bg-emerald-500 border-emerald-500"
+                              cellClass={`${bg} border-r`}
+                              onClick={() =>
+                                w.saturdayDate && handleToggle(member, w.saturdayDate, 'S3', s3Val)
+                              }
+                            />
+                          </React.Fragment>
+                        );
+                      })}
+
+                      {/* Total */}
+                      <td className="px-3 py-2.5 text-center font-extrabold text-sm text-violet-700 bg-violet-50/40 border-l border-purple-100">
+                        {stats.attendanceTotal}
+                      </td>
+
+                      {/* 1 W / 4 W Badge */}
+                      <td className="px-2 py-2.5 text-center bg-pink-50/30 border-l border-pink-100">
+                        <WorshipBadge is4W={stats.is4W} is1W={stats.is1W} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+
+              {/* Updated Weekly Totals Footer */}
+              {filteredRows.length > 0 && (
+                <tfoot>
+                  <tr className="bg-purple-50 border-t-2 border-purple-200 font-extrabold text-slate-700">
+                    <td className="sticky left-0 z-20 bg-purple-50 px-3.5 py-2.5 border-r border-purple-200 sticky-col-shadow">
+                      <div className="flex items-center gap-1.5 text-[11px] text-violet-800 whitespace-nowrap">
+                        <Users className="w-3.5 h-3.5 shrink-0" />
+                        This Week / 1 W / 4 W
+                      </div>
+                    </td>
+                    {weeklySummary.map(({ week, thisWeek, cum1W, cum4W }) => (
+                      <td
+                        key={`sum-${week.weekKey}`}
+                        colSpan={4}
+                        className="px-2 py-2 text-center border-r border-purple-200 whitespace-nowrap"
+                      >
+                        <div className="text-xs font-extrabold">
+                          <span className="text-sky-600">{thisWeek}</span>
+                          <span className="text-slate-300 mx-1">/</span>
+                          <span className="text-emerald-600">{cum1W}</span>
+                          <span className="text-slate-300 mx-1">/</span>
+                          <span className="text-violet-600">{cum4W}</span>
+                        </div>
+                        <div className="text-[9px] font-semibold text-slate-400 mt-0.5">
+                          Wk / 1W / 4W
+                        </div>
+                      </td>
+                    ))}
+                    <td className="px-3 py-2 text-center bg-violet-100/80 whitespace-nowrap">
+                      <div className="text-xs font-extrabold">
+                        <span className="text-rose-600">{totals.zeroW}</span>
+                        <span className="text-slate-400 mx-1">/</span>
+                        <span className="text-emerald-700">{totals.oneW}</span>
+                      </div>
+                      <div className="text-[9px] font-semibold text-slate-400 mt-0.5">0 / 1+</div>
+                    </td>
+                    <td className="px-2 py-2 text-center bg-pink-100/70 whitespace-nowrap">
+                      <div className="text-xs font-extrabold">
+                        <span className="text-emerald-700">{totals.oneW}</span>
+                        <span className="text-slate-400 mx-1">/</span>
+                        <span className="text-violet-700">{totals.fourW}</span>
+                      </div>
+                      <div className="text-[9px] font-semibold text-slate-400 mt-0.5">
+                        1 W / 4 W
+                      </div>
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 2: GRID VIEW */}
+      {viewMode === 'grid' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filteredRows.length === 0 ? (
+            <EmptyCard />
+          ) : (
+            filteredRows.map(({ member, record, stats }) => (
+              <div key={member.id} className="care-card rounded-2xl p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                    <p className="text-[11px] font-semibold text-violet-500 truncate">
+                      {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded-lg bg-violet-50 text-violet-700 text-xs font-extrabold">
+                      {stats.attendanceTotal}
+                    </span>
+                    <WorshipBadge is4W={stats.is4W} is1W={stats.is1W} />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {weeks.map((w, idx) => {
+                    const tueVal = Boolean(w.tuesdayDate && record?.attendance?.[w.tuesdayDate]?.T);
+                    const satEntry = w.saturdayDate ? record?.attendance?.[w.saturdayDate] : undefined;
+                    const s1Val = Boolean(satEntry?.S1);
+                    const s2Val = Boolean(satEntry?.S2);
+                    const s3Val = Boolean(satEntry?.S3);
+                    return (
+                      <div
+                        key={w.weekKey}
+                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border ${
+                          weekBgPalette[idx % weekBgPalette.length]
+                        }`}
+                      >
+                        <span className="text-[11px] font-extrabold text-slate-600">
+                          {w.shortLabel}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <MiniSlotBtn
+                            label="T"
                             active={tueVal}
                             disabled={!w.tuesdayDate}
-                            busy={busyKey === `${member.id}_${w.tuesdayDate}_T`}
-                            color="bg-rose-500 border-rose-500"
-                            cellClass={bg}
+                            color="bg-rose-500 text-white border-rose-500"
                             onClick={() =>
                               w.tuesdayDate && handleToggle(member, w.tuesdayDate, 'T', tueVal)
                             }
                           />
-                          <SlotCell
+                          <MiniSlotBtn
+                            label="S1"
                             active={s1Val}
                             disabled={!w.saturdayDate}
-                            busy={busyKey === `${member.id}_${w.saturdayDate}_S1`}
-                            color="bg-violet-500 border-violet-500"
-                            cellClass={bg}
+                            color="bg-violet-500 text-white border-violet-500"
                             onClick={() =>
                               w.saturdayDate && handleToggle(member, w.saturdayDate, 'S1', s1Val)
                             }
                           />
-                          <SlotCell
+                          <MiniSlotBtn
+                            label="S2"
                             active={s2Val}
                             disabled={!w.saturdayDate}
-                            busy={busyKey === `${member.id}_${w.saturdayDate}_S2`}
-                            color="bg-sky-500 border-sky-500"
-                            cellClass={bg}
+                            color="bg-sky-500 text-white border-sky-500"
                             onClick={() =>
                               w.saturdayDate && handleToggle(member, w.saturdayDate, 'S2', s2Val)
                             }
                           />
-                          <SlotCell
+                          <MiniSlotBtn
+                            label="S3"
                             active={s3Val}
                             disabled={!w.saturdayDate}
-                            busy={busyKey === `${member.id}_${w.saturdayDate}_S3`}
-                            color="bg-emerald-500 border-emerald-500"
-                            cellClass={`${bg} border-r`}
+                            color="bg-emerald-500 text-white border-emerald-500"
                             onClick={() =>
                               w.saturdayDate && handleToggle(member, w.saturdayDate, 'S3', s3Val)
                             }
                           />
-                        </React.Fragment>
-                      );
-                    })}
-
-                    {/* Total */}
-                    <td className="px-3 py-2.5 text-center font-extrabold text-sm text-violet-700 bg-violet-50/40 border-l border-purple-100">
-                      {stats.attendanceTotal}
-                    </td>
-
-                    {/* 1 W / 4 W Badge */}
-                    <td className="px-2 py-2.5 text-center bg-pink-50/30 border-l border-pink-100">
-                      {stats.is4W ? (
-                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-500 to-pink-500 text-white text-[10px] font-extrabold shadow-xs">
-                          <Sparkles className="w-2.5 h-2.5" />4 W
-                        </span>
-                      ) : stats.is1W ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">
-                          1 W
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[10px] font-bold">
-                          0 W
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-
-            {/* Weekly Totals Footer */}
-            {filteredRows.length > 0 && (
-              <tfoot>
-                <tr className="bg-purple-50/90 border-t-2 border-purple-200 font-extrabold text-slate-700">
-                  <td className="sticky left-0 z-10 bg-purple-50 px-4 py-2.5 border-r border-purple-200 sticky-col-shadow">
-                    <div className="flex items-center gap-1.5 text-[11px] text-violet-800">
-                      <Users className="w-3.5 h-3.5" />
-                      Weekly Members / Times
-                    </div>
-                  </td>
-                  {weeklySummary.map(({ week, uniqueMembers, totalSessions }) => (
-                    <td
-                      key={`sum-${week.weekKey}`}
-                      colSpan={4}
-                      className="px-2 py-2 text-center border-r border-purple-200"
-                    >
-                      <span className="text-emerald-700">{uniqueMembers} mem</span>
-                      <span className="text-slate-400 mx-1">·</span>
-                      <span className="text-pink-600">{totalSessions} times</span>
-                    </td>
-                  ))}
-                  <td className="px-3 py-2 text-center text-violet-800 bg-violet-100/80">
-                    {totals.grandSessions}
-                  </td>
-                  <td className="px-2 py-2 text-center text-[10px] text-pink-700 bg-pink-100/70">
-                    {totals.oneW} (1W) · {totals.fourW} (4W)
-                  </td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
         </div>
-      </div>
+      )}
+
+      {/* VIEW 3: LIST VIEW */}
+      {viewMode === 'list' && (
+        <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
+          {filteredRows.length === 0 ? (
+            <EmptyCard />
+          ) : (
+            filteredRows.map(({ member, stats }) => (
+              <div
+                key={member.id}
+                className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-pink-50/40 transition-colors"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                  <p className="text-[11px] font-semibold text-slate-400 truncate">
+                    {getMemberPathLabel(member, fullHierarchy)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {weeks.map((w, i) => (
+                    <span
+                      key={w.weekKey}
+                      className={`w-6 h-6 rounded-lg text-[11px] font-extrabold flex items-center justify-center ${
+                        (stats.weeklyAttendanceCounts[i] ?? 0) > 0
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-slate-100 text-slate-400'
+                      }`}
+                      title={`${w.label}: ${stats.weeklyAttendanceCounts[i] ?? 0}`}
+                    >
+                      {stats.weeklyAttendanceCounts[i] ?? 0}
+                    </span>
+                  ))}
+                  <span className="ml-1 px-2.5 py-1 rounded-xl bg-violet-100 text-violet-700 text-xs font-extrabold">
+                    {stats.attendanceTotal}
+                  </span>
+                  <WorshipBadge is4W={stats.is4W} is1W={stats.is1W} />
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* VIEW 4: SUMMARY VIEW */}
+      {viewMode === 'summary' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {weeklySummary.map(({ week, thisWeek, cum1W, cum4W, totalSessions }, idx) => (
+            <div key={week.weekKey} className="care-card rounded-3xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span
+                  className={`px-3 py-1 rounded-xl text-xs font-extrabold ${
+                    weekHeaderPalette[idx % weekHeaderPalette.length]
+                  }`}
+                >
+                  {week.label}
+                </span>
+                <span className="text-[11px] font-bold text-slate-400">{week.rangeLabel}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-2xl bg-sky-50 p-2.5">
+                  <div className="text-xl font-extrabold text-sky-600">{thisWeek}</div>
+                  <div className="text-[10px] font-bold text-sky-500 uppercase">This Week</div>
+                </div>
+                <div className="rounded-2xl bg-emerald-50 p-2.5">
+                  <div className="text-xl font-extrabold text-emerald-600">{cum1W}</div>
+                  <div className="text-[10px] font-bold text-emerald-500 uppercase">1 W (Cum)</div>
+                </div>
+                <div className="rounded-2xl bg-violet-50 p-2.5">
+                  <div className="text-xl font-extrabold text-violet-600">{cum4W}</div>
+                  <div className="text-[10px] font-bold text-violet-500 uppercase">4 W (Cum)</div>
+                </div>
+              </div>
+              <p className="text-[11px] font-semibold text-slate-400 text-right">
+                Total check-ins this week: <strong className="text-pink-600">{totalSessions}</strong>
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
+
+const WorshipBadge: React.FC<{ is4W: boolean; is1W: boolean }> = ({ is4W, is1W }) =>
+  is4W ? (
+    <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-500 to-pink-500 text-white text-[10px] font-extrabold shadow-xs">
+      <Sparkles className="w-2.5 h-2.5" />4 W
+    </span>
+  ) : is1W ? (
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">
+      1 W
+    </span>
+  ) : (
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-500 text-[10px] font-bold">
+      0 W
+    </span>
+  );
+
+const MiniSlotBtn: React.FC<{
+  label: string;
+  active: boolean;
+  disabled: boolean;
+  color: string;
+  onClick: () => void;
+}> = ({ label, active, disabled, color, onClick }) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className={`px-2 py-1 rounded-lg border text-[10px] font-extrabold transition-all cursor-pointer disabled:opacity-30 ${
+      active ? color : 'bg-white border-slate-200 text-slate-500'
+    }`}
+  >
+    {label}
+  </button>
+);
+
+const EmptyCard: React.FC = () => (
+  <div className="col-span-full py-10 text-center text-slate-400 text-xs font-bold">
+    No members match the current filter.
+  </div>
+);
 
 const SlotCell: React.FC<{
   active: boolean;

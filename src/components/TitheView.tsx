@@ -5,7 +5,8 @@ import type { Member } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberPathLabel } from '../utils/scope';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
-import { ArrowUpDown, Check, Coins, Filter, Search } from 'lucide-react';
+import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import { ArrowUpDown, Check, Coins, Filter, Search, X } from 'lucide-react';
 
 interface TitheViewProps {
   scope: ScopeSelection;
@@ -19,6 +20,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<TitheFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('name_asc');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
@@ -81,23 +83,23 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
       {/* KPI Cards */}
       <div className="grid grid-cols-3 gap-3">
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-amber-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Total Members</p>
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Members</p>
           <p className="text-2xl font-extrabold text-slate-800 mt-0.5">{rows.length}</p>
         </div>
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-emerald-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Chesaru (Paid)</p>
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Tither</p>
           <p className="text-2xl font-extrabold text-emerald-600 mt-0.5">{summary.paidCount}</p>
         </div>
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-rose-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Cheyaledu (0)</p>
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Non Tither</p>
           <p className="text-2xl font-extrabold text-rose-600 mt-0.5">{summary.unpaidCount}</p>
         </div>
       </div>
 
-      {/* Controls */}
-      <div className="care-card rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 flex-1">
-          <div className="relative flex-1 max-w-xs">
+      {/* Controls & View Switcher */}
+      <div className="care-card rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[160px] max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -115,135 +117,253 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
               className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
             >
               <option value="all">All Status</option>
-              <option value="paid">Chesaru (Paid)</option>
-              <option value="unpaid">Cheyaledu (Tithe 0)</option>
+              <option value="paid">Tither</option>
+              <option value="unpaid">Non Tither</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+              className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
+            >
+              <option value="name_asc">Name A → Z</option>
+              <option value="name_desc">Name Z → A</option>
+              <option value="weeks_desc">Most Weeks Paid</option>
+              <option value="weeks_asc">Least Weeks Paid</option>
             </select>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortBy)}
-            className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-          >
-            <option value="name_asc">Name A → Z</option>
-            <option value="name_desc">Name Z → A</option>
-            <option value="weeks_desc">Most Weeks Paid</option>
-            <option value="weeks_asc">Least Weeks Paid</option>
-          </select>
-        </div>
+        <ViewModeBar value={viewMode} onChange={setViewMode} />
       </div>
 
-      {/* Tithe Table */}
-      <div className="care-card rounded-3xl overflow-hidden">
-        <div className="overflow-x-auto care-scroll">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 text-white">
-                <th className="sticky left-0 z-20 bg-amber-500 px-4 py-3 text-left font-extrabold min-w-[165px] sticky-col-shadow">
-                  <div className="flex items-center gap-1.5">
-                    <Coins className="w-4 h-4" />
-                    Member
-                  </div>
-                </th>
-                {weeks.map((w) => (
-                  <th key={w.weekKey} className="px-3 py-2.5 text-center font-extrabold min-w-[88px]">
-                    <div>{w.label}</div>
-                    <div className="text-[10px] font-semibold opacity-85">{w.rangeLabel}</div>
+      {/* VIEW 1: TABLE VIEW */}
+      {viewMode === 'table' && (
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto care-scroll">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 text-white">
+                  <th className="sticky left-0 z-30 bg-amber-500 px-3.5 py-3 text-left font-extrabold min-w-[140px] sm:min-w-[165px] sticky-col-shadow">
+                    <div className="flex items-center gap-1.5">
+                      <Coins className="w-4 h-4 shrink-0" />
+                      Member
+                    </div>
                   </th>
-                ))}
-                <th className="px-3 py-3 text-center font-extrabold min-w-[70px]">Weeks</th>
-                <th className="px-3 py-3 text-center font-extrabold min-w-[130px]">Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={weeks.length + 3} className="py-10 text-center text-slate-400 font-semibold">
-                    No members match the current filter.
-                  </td>
+                  {weeks.map((w) => (
+                    <th
+                      key={w.weekKey}
+                      className="px-3 py-2.5 text-center font-extrabold min-w-[88px] whitespace-nowrap"
+                    >
+                      <div>{w.label}</div>
+                      <div className="text-[10px] font-semibold opacity-85">{w.rangeLabel}</div>
+                    </th>
+                  ))}
+                  <th className="px-3 py-3 text-center font-extrabold min-w-[68px]">Weeks</th>
+                  <th className="px-3 py-3 text-center font-extrabold min-w-[90px]">Result</th>
                 </tr>
-              ) : (
-                rows.map(({ member, record, stats }) => (
-                  <tr
-                    key={member.id}
-                    className="border-b border-purple-50 hover:bg-amber-50/40 transition-colors"
-                  >
-                    <td className="sticky left-0 z-10 bg-white/95 backdrop-blur px-4 py-3 border-r border-purple-100 sticky-col-shadow">
-                      <p className="font-extrabold text-slate-800 truncate max-w-[155px]">
-                        {member.name}
-                      </p>
-                      <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[155px]">
-                        {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
-                      </p>
-                    </td>
-
-                    {weeks.map((w) => {
-                      const checked = Boolean(record?.tithe?.[w.weekKey]);
-                      const busy = busyKey === `${member.id}_${w.weekKey}`;
-                      return (
-                        <td key={w.weekKey} className="px-2 py-2.5 text-center">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleToggle(member, w.weekKey, checked)}
-                            className={`w-7 h-7 rounded-xl border-2 flex items-center justify-center mx-auto transition-all cursor-pointer ${
-                              checked
-                                ? 'bg-gradient-to-br from-emerald-500 to-teal-500 border-emerald-500 text-white shadow-sm scale-105'
-                                : 'bg-white border-slate-200 hover:border-amber-300'
-                            } ${busy ? 'opacity-50' : ''}`}
-                          >
-                            {checked && <Check className="w-4 h-4 stroke-[3]" />}
-                          </button>
-                        </td>
-                      );
-                    })}
-
-                    <td className="px-3 py-2.5 text-center font-extrabold text-sm text-amber-700">
-                      {stats.titheWeeksPaid}
-                    </td>
-
-                    <td className="px-3 py-2.5 text-center">
-                      {stats.tithePaidAny ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-extrabold">
-                          ✓ Chesaru
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-600 text-[11px] font-extrabold">
-                          ✕ Cheyaledu
-                        </span>
-                      )}
+              </thead>
+              <tbody>
+                {rows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={weeks.length + 3}
+                      className="py-10 text-center text-slate-400 font-semibold"
+                    >
+                      No members match the current filter.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
+                ) : (
+                  rows.map(({ member, record, stats }) => (
+                    <tr
+                      key={member.id}
+                      className="border-b border-purple-50 hover:bg-amber-50/40 transition-colors"
+                    >
+                      <td className="sticky left-0 z-20 bg-white px-3.5 py-3 border-r border-purple-100 sticky-col-shadow">
+                        <p className="font-extrabold text-slate-800 truncate max-w-[130px] sm:max-w-[155px]">
+                          {member.name}
+                        </p>
+                        <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[130px] sm:max-w-[155px]">
+                          {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                        </p>
+                      </td>
 
-            {rows.length > 0 && (
-              <tfoot>
-                <tr className="bg-amber-50/90 border-t-2 border-amber-200 font-extrabold text-amber-900">
-                  <td className="sticky left-0 z-10 bg-amber-50 px-4 py-2.5 border-r border-amber-200 sticky-col-shadow">
-                    Weekly Paid Count
-                  </td>
-                  {summary.perWeek.map((cnt, idx) => (
-                    <td key={idx} className="px-2 py-2.5 text-center text-emerald-700">
-                      {cnt}
+                      {weeks.map((w) => {
+                        const checked = Boolean(record?.tithe?.[w.weekKey]);
+                        const busy = busyKey === `${member.id}_${w.weekKey}`;
+                        return (
+                          <td key={w.weekKey} className="px-2 py-2.5 text-center">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleToggle(member, w.weekKey, checked)}
+                              className={`w-7 h-7 rounded-xl border-2 flex items-center justify-center mx-auto transition-all cursor-pointer ${
+                                checked
+                                  ? 'bg-gradient-to-br from-emerald-500 to-teal-500 border-emerald-500 text-white shadow-sm scale-105'
+                                  : 'bg-white border-slate-200 hover:border-amber-300'
+                              } ${busy ? 'opacity-50' : ''}`}
+                            >
+                              {checked && <Check className="w-4 h-4 stroke-[3]" />}
+                            </button>
+                          </td>
+                        );
+                      })}
+
+                      <td className="px-3 py-2.5 text-center font-extrabold text-sm text-amber-700">
+                        {stats.titheWeeksPaid}
+                      </td>
+
+                      <td className="px-3 py-2.5 text-center">
+                        <TitheStatusIcon paid={stats.tithePaidAny} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+
+              {rows.length > 0 && (
+                <tfoot>
+                  <tr className="bg-amber-50 border-t-2 border-amber-200 font-extrabold text-amber-900">
+                    <td className="sticky left-0 z-20 bg-amber-50 px-3.5 py-2.5 border-r border-amber-200 sticky-col-shadow">
+                      Total
                     </td>
-                  ))}
-                  <td className="px-3 py-2.5 text-center">—</td>
-                  <td className="px-3 py-2.5 text-center text-[11px]">
-                    <span className="text-emerald-700">{summary.paidCount} Paid</span>
-                    {' · '}
-                    <span className="text-rose-600">{summary.unpaidCount} No</span>
-                  </td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
+                    {summary.perWeek.map((cnt, idx) => (
+                      <td key={idx} className="px-2 py-2.5 text-center text-emerald-700">
+                        {cnt}
+                      </td>
+                    ))}
+                    <td className="px-3 py-2.5 text-center">—</td>
+                    <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 text-emerald-600 font-extrabold">
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        {summary.paidCount}
+                      </span>
+                      <span className="text-slate-300 mx-1.5">·</span>
+                      <span className="inline-flex items-center gap-0.5 text-rose-600 font-extrabold">
+                        <X className="w-3.5 h-3.5 stroke-[3]" />
+                        {summary.unpaidCount}
+                      </span>
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* VIEW 2: GRID VIEW */}
+      {viewMode === 'grid' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {rows.map(({ member, record, stats }) => (
+            <div key={member.id} className="care-card rounded-2xl p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                  <p className="text-[11px] font-semibold text-violet-500 truncate">
+                    {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                  </p>
+                </div>
+                <TitheStatusIcon paid={stats.tithePaidAny} />
+              </div>
+              <div className="flex items-center justify-between gap-1.5">
+                {weeks.map((w) => {
+                  const checked = Boolean(record?.tithe?.[w.weekKey]);
+                  return (
+                    <button
+                      key={w.weekKey}
+                      type="button"
+                      onClick={() => handleToggle(member, w.weekKey, checked)}
+                      className={`flex-1 py-2 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer ${
+                        checked
+                          ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-500 hover:border-amber-300'
+                      }`}
+                    >
+                      {w.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* VIEW 3: LIST VIEW */}
+      {viewMode === 'list' && (
+        <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
+          {rows.map(({ member, stats }) => (
+            <div
+              key={member.id}
+              className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-amber-50/40 transition-colors"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                <p className="text-[11px] font-semibold text-slate-400 truncate">
+                  {getMemberPathLabel(member, fullHierarchy)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-700 text-xs font-extrabold">
+                  {stats.titheWeeksPaid} wk
+                </span>
+                <TitheStatusIcon paid={stats.tithePaidAny} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* VIEW 4: SUMMARY VIEW */}
+      {viewMode === 'summary' && (
+        <div className="care-card rounded-3xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-slate-800">Weekly Tither Summary</h3>
+            <div className="flex items-center gap-3 text-xs font-extrabold">
+              <span className="inline-flex items-center gap-1 text-emerald-600">
+                <Check className="w-4 h-4 stroke-[3]" /> {summary.paidCount} Tither
+              </span>
+              <span className="inline-flex items-center gap-1 text-rose-600">
+                <X className="w-4 h-4 stroke-[3]" /> {summary.unpaidCount} Non Tither
+              </span>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {weeks.map((w, idx) => (
+              <div
+                key={w.weekKey}
+                className="rounded-2xl bg-white border border-amber-100 p-3.5 text-center"
+              >
+                <p className="text-xs font-extrabold text-slate-700">{w.label}</p>
+                <p className="text-[10px] font-semibold text-slate-400">{w.rangeLabel}</p>
+                <p className="text-2xl font-extrabold text-emerald-600 mt-1.5">
+                  {summary.perWeek[idx]}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
+const TitheStatusIcon: React.FC<{ paid: boolean }> = ({ paid }) =>
+  paid ? (
+    <span
+      className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-100 text-emerald-600"
+      title="Tither"
+    >
+      <Check className="w-4 h-4 stroke-[3]" />
+    </span>
+  ) : (
+    <span
+      className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-100 text-rose-600"
+      title="Non Tither"
+    >
+      <X className="w-4 h-4 stroke-[3]" />
+    </span>
+  );

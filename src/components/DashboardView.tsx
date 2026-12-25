@@ -201,23 +201,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           gradient="from-pink-500 to-rose-500"
         />
         <KpiCard
-          title="1 Worship (1 W)"
+          title="1 W"
           value={kpi.oneW}
-          subtitle={`${kpi.oneWPct}% · ≥1 attendance`}
+          subtitle={`${kpi.oneWPct}% · ≥1 worship`}
           icon={<Sparkles className="w-5 h-5" />}
           gradient="from-emerald-500 to-teal-500"
         />
         <KpiCard
-          title="4 Worship (4 W)"
+          title="4 W"
           value={kpi.fourW}
-          subtitle={`${kpi.fourWPct}% · 4+ attendances`}
+          subtitle={`${kpi.fourWPct}% · 4+ worship`}
           icon={<Award className="w-5 h-5" />}
           gradient="from-violet-500 to-purple-600"
         />
         <KpiCard
-          title="Tithe Chesaru"
+          title="Tither"
           value={kpi.tithePaid}
-          subtitle={`${kpi.tithePct}% paid · ${kpi.titheUnpaid} pending`}
+          subtitle={`${kpi.tithePct}% · ${kpi.titheUnpaid} Non Tither`}
           icon={<Coins className="w-5 h-5" />}
           gradient="from-amber-500 to-orange-500"
         />
@@ -270,7 +270,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <TrendingUp className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-slate-400 uppercase">Tithe 0 (Cheyaledu)</p>
+              <p className="text-xs font-bold text-slate-400 uppercase">Non Tither</p>
               <p className="text-2xl font-extrabold text-amber-600">{kpi.titheUnpaid}</p>
             </div>
           </div>
@@ -359,7 +359,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <th className="py-2.5 px-2 text-center font-extrabold text-violet-600">4 W</th>
                   <th className="py-2.5 px-2 text-center font-extrabold text-rose-500">0 W</th>
                   <th className="py-2.5 px-2 text-center font-extrabold text-amber-600">
-                    Tithe Paid
+                    Tither
                   </th>
                   <th className="py-2.5 px-2 text-center font-extrabold text-sky-600">
                     Preaching Days

@@ -10,7 +10,19 @@ import {
 } from '../utils/calendar';
 import { getMemberPathLabel } from '../utils/scope';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
-import { ArrowUpDown, Check, Filter, Megaphone, Moon, Search, Sun, Sunset } from 'lucide-react';
+import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import {
+  ArrowUpDown,
+  Check,
+  Filter,
+  Megaphone,
+  Moon,
+  Pin,
+  PinOff,
+  Search,
+  Sun,
+  Sunset,
+} from 'lucide-react';
 
 interface PreachingViewProps {
   scope: ScopeSelection;
@@ -21,11 +33,24 @@ type SortBy = 'name_asc' | 'name_desc' | 'days_desc' | 'sessions_desc';
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
+// Subtle light tints cycling per column so users never lose track of dates
+const COL_TINTS = [
+  'bg-sky-50/40',
+  'bg-white',
+  'bg-violet-50/35',
+  'bg-white',
+  'bg-pink-50/35',
+  'bg-amber-50/45',
+  'bg-emerald-50/40',
+];
+
 export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
   const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<PreachingFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('name_asc');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const [pinSession, setPinSession] = useState<boolean>(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
@@ -36,7 +61,12 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     return Array.from({ length: daysInMonth }, (_, i) => {
       const day = i + 1;
       const dow = new Date(year, monthIndex, day).getDay();
-      return { day, letter: DAY_LETTERS[dow], isWeekend: dow === 0 || dow === 6 };
+      return {
+        day,
+        letter: DAY_LETTERS[dow],
+        isWeekend: dow === 0 || dow === 6,
+        tint: COL_TINTS[dow],
+      };
     });
   }, [daysInMonth, year, monthIndex]);
 
@@ -83,16 +113,32 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     let a = 0;
     let e = 0;
     let days = 0;
+    let p0 = 0;
+    let p1_4 = 0;
+    let p5_8 = 0;
+    let p9_12 = 0;
+    let p12 = 0;
     rows.forEach(({ stats }) => {
       m += stats.preachingMorning;
       a += stats.preachingAfternoon;
       e += stats.preachingEvening;
       days += stats.preachingTotalDays;
+      const d = stats.preachingTotalDays;
+      if (d === 0) p0 += 1;
+      else if (d <= 4) p1_4 += 1;
+      else if (d <= 8) p5_8 += 1;
+      else if (d <= 12) p9_12 += 1;
+      else p12 += 1;
     });
-    return { m, a, e, days };
+    return { m, a, e, days, p0, p1_4, p5_8, p9_12, p12 };
   }, [rows]);
 
-  const handleToggle = async (member: Member, day: number, slot: 'M' | 'A' | 'E', current: boolean) => {
+  const handleToggle = async (
+    member: Member,
+    day: number,
+    slot: 'M' | 'A' | 'E',
+    current: boolean
+  ) => {
     if (!careUser) return;
     const key = `${member.id}_${day}_${slot}`;
     setBusyKey(key);
@@ -131,10 +177,10 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
         </div>
       </div>
 
-      {/* Controls */}
-      <div className="care-card rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 flex-1">
-          <div className="relative flex-1 max-w-xs">
+      {/* Controls & View Switcher */}
+      <div className="care-card rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[160px] max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -153,197 +199,339 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
             >
               <option value="all">All Preaching</option>
               <option value="0">Preaching 0</option>
-              <option value="1-4">Preaching 1~4 days</option>
-              <option value="5-8">Preaching 5~8 days</option>
-              <option value="9-12">Preaching 9~12 days</option>
-              <option value="12+">Preaching 12+ days</option>
+              <option value="1-4">Preaching 1~4</option>
+              <option value="5-8">Preaching 5~8</option>
+              <option value="9-12">Preaching 9~12</option>
+              <option value="12+">Preaching 12+</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+              className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
+            >
+              <option value="name_asc">Name A → Z</option>
+              <option value="name_desc">Name Z → A</option>
+              <option value="days_desc">Most Days</option>
+              <option value="sessions_desc">Most Sessions</option>
             </select>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortBy)}
-            className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-          >
-            <option value="name_asc">Name A → Z</option>
-            <option value="name_desc">Name Z → A</option>
-            <option value="days_desc">Most Days</option>
-            <option value="sessions_desc">Most Sessions</option>
-          </select>
+        <div className="flex items-center justify-between lg:justify-end gap-2">
+          {viewMode === 'table' && (
+            <button
+              type="button"
+              onClick={() => setPinSession((p) => !p)}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border flex items-center gap-1 transition-all cursor-pointer ${
+                pinSession
+                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                  : 'bg-white border-slate-200 text-slate-500 hover:border-indigo-200'
+              }`}
+              title="Pin or unpin M/A/E column while scrolling dates"
+            >
+              {pinSession ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
+              {pinSession ? 'M/A/E Pinned' : 'Pin M/A/E'}
+            </button>
+          )}
+          <ViewModeBar value={viewMode} onChange={setViewMode} />
         </div>
       </div>
 
-      {/* Preaching 3-Row-Per-Member Table */}
-      <div className="care-card rounded-3xl overflow-hidden">
-        <div className="overflow-x-auto care-scroll">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 text-white">
-                <th className="sticky left-0 z-20 bg-sky-600 px-3 py-3 text-left font-extrabold min-w-[140px] sticky-col-shadow">
-                  <div className="flex items-center gap-1.5">
-                    <Megaphone className="w-4 h-4" />
-                    Member
-                  </div>
-                </th>
-                <th className="sticky left-[140px] z-20 bg-indigo-600 px-2.5 py-3 text-left font-extrabold min-w-[82px]">
-                  Session
-                </th>
-                {dayColumns.map((col) => (
-                  <th
-                    key={col.day}
-                    className={`px-1 py-2 text-center font-extrabold min-w-[30px] ${
-                      col.isWeekend ? 'bg-white/15' : ''
-                    }`}
-                  >
-                    <div>{col.day}</div>
-                    <div className="text-[9px] font-semibold opacity-80">{col.letter}</div>
+      {/* VIEW 1: TABLE VIEW */}
+      {viewMode === 'table' && (
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto care-scroll">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 text-white">
+                  <th className="sticky left-0 z-30 bg-sky-600 px-3 py-3 text-left font-extrabold w-[124px] min-w-[124px] max-w-[124px] border-r border-white/25 sticky-col-shadow">
+                    <div className="flex items-center gap-1.5">
+                      <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                      Member
+                    </div>
                   </th>
-                ))}
-                <th className="px-2.5 py-2 text-center font-extrabold bg-violet-700/80 min-w-[68px]">
-                  Row Total
-                </th>
-                <th className="px-2.5 py-2 text-center font-extrabold bg-pink-600/90 min-w-[76px]">
-                  Total Days
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={daysInMonth + 4}
-                    className="py-10 text-center text-slate-400 font-semibold"
+                  <th
+                    className={`${
+                      pinSession ? 'sticky left-[124px] z-30 sticky-col-shadow' : ''
+                    } bg-indigo-600 px-1.5 py-2 text-center font-extrabold w-[42px] min-w-[42px] border-r border-white/30`}
                   >
-                    No members match the current filter.
-                  </td>
-                </tr>
-              ) : (
-                rows.map(({ member, record, stats }) => {
-                  const sessionRows: {
-                    slot: 'M' | 'A' | 'E';
-                    label: string;
-                    total: number;
-                    activeColor: string;
-                    rowBg: string;
-                    badgeColor: string;
-                  }[] = [
-                    {
-                      slot: 'M',
-                      label: 'Morning',
-                      total: stats.preachingMorning,
-                      activeColor: 'bg-amber-500 border-amber-500',
-                      rowBg: 'bg-amber-50/25',
-                      badgeColor: 'text-amber-700 bg-amber-100/80',
-                    },
-                    {
-                      slot: 'A',
-                      label: 'Afternoon',
-                      total: stats.preachingAfternoon,
-                      activeColor: 'bg-sky-500 border-sky-500',
-                      rowBg: 'bg-sky-50/25',
-                      badgeColor: 'text-sky-700 bg-sky-100/80',
-                    },
-                    {
-                      slot: 'E',
-                      label: 'Evening',
-                      total: stats.preachingEvening,
-                      activeColor: 'bg-violet-500 border-violet-500',
-                      rowBg: 'bg-violet-50/25',
-                      badgeColor: 'text-violet-700 bg-violet-100/80',
-                    },
-                  ];
-
-                  return sessionRows.map((sr, sIdx) => (
-                    <tr
-                      key={`${member.id}-${sr.slot}`}
-                      className={`${sr.rowBg} ${
-                        sIdx === 2 ? 'border-b-2 border-purple-200' : 'border-b border-purple-50'
+                    <button
+                      type="button"
+                      onClick={() => setPinSession((p) => !p)}
+                      className="inline-flex flex-col items-center justify-center gap-0.5 text-white/95 hover:text-white cursor-pointer"
+                      title={pinSession ? 'Unpin M/A/E column' : 'Pin M/A/E column'}
+                    >
+                      {pinSession ? (
+                        <Pin className="w-3 h-3 text-amber-300" />
+                      ) : (
+                        <PinOff className="w-3 h-3 opacity-70" />
+                      )}
+                      <span className="text-[9px] leading-none">M/A/E</span>
+                    </button>
+                  </th>
+                  {dayColumns.map((col) => (
+                    <th
+                      key={col.day}
+                      className={`px-1 py-2 text-center font-extrabold min-w-[30px] border-r border-white/25 ${
+                        col.isWeekend ? 'bg-white/20' : ''
                       }`}
                     >
-                      {sIdx === 0 && (
-                        <td
-                          rowSpan={3}
-                          className="sticky left-0 z-10 bg-white/95 backdrop-blur px-3 py-2 border-r border-purple-100 align-middle sticky-col-shadow"
-                        >
-                          <p className="font-extrabold text-slate-800 truncate max-w-[125px]">
-                            {member.name}
-                          </p>
-                          <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[125px]">
-                            {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
-                          </p>
-                          <div className="mt-1 flex flex-wrap gap-1 text-[9px] font-bold">
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">
-                              M:{stats.preachingMorning}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">
-                              A:{stats.preachingAfternoon}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">
-                              E:{stats.preachingEvening}
-                            </span>
-                          </div>
-                        </td>
-                      )}
+                      <div>{col.day}</div>
+                      <div className="text-[9px] font-semibold opacity-85">{col.letter}</div>
+                    </th>
+                  ))}
+                  <th className="px-2.5 py-2 text-center font-extrabold bg-violet-700/85 min-w-[58px] border-l border-white/25">
+                    Total
+                  </th>
+                  <th className="px-2.5 py-2 text-center font-extrabold bg-pink-600/90 min-w-[70px] border-l border-white/25">
+                    Total Days
+                  </th>
+                </tr>
+              </thead>
 
-                      <td className="sticky left-[140px] z-10 bg-white/95 backdrop-blur px-2.5 py-1.5 border-r border-purple-100 font-bold text-[11px] text-slate-600">
-                        {sr.label}
-                      </td>
+              <tbody>
+                {rows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={daysInMonth + 4}
+                      className="py-10 text-center text-slate-400 font-semibold"
+                    >
+                      No members match the current filter.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map(({ member, record, stats }) => {
+                    const sessionRows: {
+                      slot: 'M' | 'A' | 'E';
+                      shortLabel: string;
+                      total: number;
+                      activeColor: string;
+                      badgeColor: string;
+                      pillColor: string;
+                    }[] = [
+                      {
+                        slot: 'M',
+                        shortLabel: 'M',
+                        total: stats.preachingMorning,
+                        activeColor: 'bg-amber-500 border-amber-500',
+                        badgeColor: 'text-amber-700 bg-amber-100/90',
+                        pillColor: 'bg-amber-100 text-amber-700',
+                      },
+                      {
+                        slot: 'A',
+                        shortLabel: 'A',
+                        total: stats.preachingAfternoon,
+                        activeColor: 'bg-sky-500 border-sky-500',
+                        badgeColor: 'text-sky-700 bg-sky-100/90',
+                        pillColor: 'bg-sky-100 text-sky-700',
+                      },
+                      {
+                        slot: 'E',
+                        shortLabel: 'E',
+                        total: stats.preachingEvening,
+                        activeColor: 'bg-violet-500 border-violet-500',
+                        badgeColor: 'text-violet-700 bg-violet-100/90',
+                        pillColor: 'bg-violet-100 text-violet-700',
+                      },
+                    ];
 
-                      {dayColumns.map((col) => {
-                        const checked = Boolean(record?.preaching?.[String(col.day)]?.[sr.slot]);
-                        const busy = busyKey === `${member.id}_${col.day}_${sr.slot}`;
-                        return (
+                    return sessionRows.map((sr, sIdx) => (
+                      <tr
+                        key={`${member.id}-${sr.slot}`}
+                        className={
+                          sIdx === 2
+                            ? 'border-b-2 border-purple-200'
+                            : 'border-b border-purple-100/80'
+                        }
+                      >
+                        {sIdx === 0 && (
                           <td
-                            key={col.day}
-                            className={`px-0.5 py-1 text-center ${
-                              col.isWeekend ? 'bg-purple-50/40' : ''
-                            }`}
+                            rowSpan={3}
+                            className="sticky left-0 z-20 bg-white px-2.5 py-2 border-r border-purple-100 align-middle w-[124px] min-w-[124px] max-w-[124px] sticky-col-shadow"
                           >
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleToggle(member, col.day, sr.slot, checked)}
-                              className={`w-5 h-5 rounded-md border flex items-center justify-center mx-auto transition-all cursor-pointer ${
-                                checked
-                                  ? `${sr.activeColor} text-white shadow-xs`
-                                  : 'bg-white border-slate-200 hover:border-sky-300'
-                              } ${busy ? 'opacity-50' : ''}`}
-                            >
-                              {checked && <Check className="w-3 h-3 stroke-[3]" />}
-                            </button>
+                            <p className="font-extrabold text-slate-800 truncate">
+                              {member.name}
+                            </p>
+                            <p className="text-[10px] font-semibold text-slate-400 truncate">
+                              {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-0.5 text-[9px] font-bold">
+                              <span className="px-1 py-0.5 rounded bg-amber-50 text-amber-700">
+                                M:{stats.preachingMorning}
+                              </span>
+                              <span className="px-1 py-0.5 rounded bg-sky-50 text-sky-700">
+                                A:{stats.preachingAfternoon}
+                              </span>
+                              <span className="px-1 py-0.5 rounded bg-violet-50 text-violet-700">
+                                E:{stats.preachingEvening}
+                              </span>
+                            </div>
                           </td>
-                        );
-                      })}
+                        )}
 
-                      <td className="px-2 py-1 text-center font-extrabold border-l border-purple-100">
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] ${sr.badgeColor}`}>
-                          {sr.total}
-                        </span>
-                      </td>
-
-                      {sIdx === 0 && (
                         <td
-                          rowSpan={3}
-                          className="px-2 py-2 text-center align-middle bg-pink-50/40 border-l border-pink-100"
+                          className={`${
+                            pinSession ? 'sticky left-[124px] z-20 sticky-col-shadow' : ''
+                          } bg-white px-1.5 py-1 text-center border-r border-purple-200 w-[42px] min-w-[42px]`}
                         >
-                          <div className="text-lg font-extrabold text-pink-600">
-                            {stats.preachingTotalDays}
-                          </div>
-                          <div className="text-[10px] font-bold text-slate-400">days</div>
+                          <span
+                            className={`inline-flex items-center justify-center w-6 h-5 rounded-md text-[10px] font-extrabold ${sr.pillColor}`}
+                          >
+                            {sr.shortLabel}
+                          </span>
                         </td>
-                      )}
-                    </tr>
-                  ));
-                })
-              )}
-            </tbody>
-          </table>
+
+                        {dayColumns.map((col) => {
+                          const checked = Boolean(record?.preaching?.[String(col.day)]?.[sr.slot]);
+                          const busy = busyKey === `${member.id}_${col.day}_${sr.slot}`;
+                          return (
+                            <td
+                              key={col.day}
+                              className={`px-0.5 py-1 text-center border-r border-purple-100/90 ${col.tint}`}
+                            >
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleToggle(member, col.day, sr.slot, checked)}
+                                className={`w-5 h-5 rounded-md border flex items-center justify-center mx-auto transition-all cursor-pointer ${
+                                  checked
+                                    ? `${sr.activeColor} text-white shadow-xs`
+                                    : 'bg-white border-slate-200 hover:border-sky-300'
+                                } ${busy ? 'opacity-50' : ''}`}
+                              >
+                                {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                              </button>
+                            </td>
+                          );
+                        })}
+
+                        <td className="px-2 py-1 text-center font-extrabold border-l border-purple-100 bg-white">
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] ${sr.badgeColor}`}>
+                            {sr.total}
+                          </span>
+                        </td>
+
+                        {sIdx === 0 && (
+                          <td
+                            rowSpan={3}
+                            className="px-2 py-2 text-center align-middle bg-pink-50/40 border-l border-pink-100"
+                          >
+                            <div className="text-lg font-extrabold text-pink-600">
+                              {stats.preachingTotalDays}
+                            </div>
+                            <div className="text-[10px] font-bold text-slate-400">days</div>
+                          </td>
+                        )}
+                      </tr>
+                    ));
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* VIEW 2: GRID VIEW */}
+      {viewMode === 'grid' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {rows.map(({ member, stats }) => (
+            <div key={member.id} className="care-card rounded-2xl p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                  <p className="text-[11px] font-semibold text-violet-500 truncate">
+                    {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="text-lg font-extrabold text-pink-600">
+                    {stats.preachingTotalDays}
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400 ml-1">days</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-amber-50 py-2">
+                  <div className="text-sm font-extrabold text-amber-700">
+                    {stats.preachingMorning}
+                  </div>
+                  <div className="text-[10px] font-bold text-amber-600">M</div>
+                </div>
+                <div className="rounded-xl bg-sky-50 py-2">
+                  <div className="text-sm font-extrabold text-sky-700">
+                    {stats.preachingAfternoon}
+                  </div>
+                  <div className="text-[10px] font-bold text-sky-600">A</div>
+                </div>
+                <div className="rounded-xl bg-violet-50 py-2">
+                  <div className="text-sm font-extrabold text-violet-700">
+                    {stats.preachingEvening}
+                  </div>
+                  <div className="text-[10px] font-bold text-violet-600">E</div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* VIEW 3: LIST VIEW */}
+      {viewMode === 'list' && (
+        <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
+          {rows.map(({ member, stats }) => (
+            <div
+              key={member.id}
+              className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-sky-50/40 transition-colors"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                <p className="text-[11px] font-semibold text-slate-400 truncate">
+                  {getMemberPathLabel(member, fullHierarchy)}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-extrabold">
+                <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700">
+                  M:{stats.preachingMorning}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700">
+                  A:{stats.preachingAfternoon}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-violet-50 text-violet-700">
+                  E:{stats.preachingEvening}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-lg bg-pink-100 text-pink-700">
+                  {stats.preachingTotalDays}d
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* VIEW 4: SUMMARY VIEW */}
+      {viewMode === 'summary' && (
+        <div className="care-card rounded-3xl p-5 space-y-4">
+          <h3 className="text-sm font-extrabold text-slate-800">Preaching Range Distribution</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
+            {[
+              { label: 'Preaching 0', val: totals.p0, cls: 'bg-slate-100 text-slate-700' },
+              { label: '1 ~ 4 Days', val: totals.p1_4, cls: 'bg-sky-100 text-sky-700' },
+              { label: '5 ~ 8 Days', val: totals.p5_8, cls: 'bg-indigo-100 text-indigo-700' },
+              { label: '9 ~ 12 Days', val: totals.p9_12, cls: 'bg-violet-100 text-violet-700' },
+              { label: '12+ Days', val: totals.p12, cls: 'bg-emerald-100 text-emerald-700' },
+            ].map((item) => (
+              <div key={item.label} className={`rounded-2xl p-4 ${item.cls}`}>
+                <div className="text-2xl font-extrabold">{item.val}</div>
+                <div className="text-[11px] font-bold mt-1">{item.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -3,7 +3,8 @@ import { useCare } from '../context/CareContext';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberPathLabel } from '../utils/scope';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
-import { ArrowUpDown, Compass, Phone, Search, Sparkles } from 'lucide-react';
+import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import { ArrowUpDown, Check, Compass, Phone, Search, Sparkles, X } from 'lucide-react';
 
 interface MissionViewProps {
   scope: ScopeSelection;
@@ -107,6 +108,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
   const [selectedBucketId, setSelectedBucketId] = useState<string>(initialBucket || '0w');
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
   const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
@@ -147,10 +149,12 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
     );
   }, [memberStats, activeBucket, search, sortOrder, fullHierarchy]);
 
+  const totalMembers = Math.max(1, memberStats.length);
+
   return (
     <div className="space-y-4">
       {/* Mission Banner */}
-      <div className="care-card rounded-3xl p-5 flex items-center justify-between gap-3">
+      <div className="care-card rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-500 via-pink-500 to-violet-500 text-white flex items-center justify-center shadow-md shadow-pink-200">
             <Compass className="w-5 h-5" />
@@ -165,6 +169,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
             </p>
           </div>
         </div>
+        <ViewModeBar value={viewMode} onChange={setViewMode} />
       </div>
 
       {/* 10 Mission Category Cards */}
@@ -205,91 +210,232 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
         })}
       </div>
 
-      {/* Active List Panel */}
-      <div className="care-card rounded-3xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <span
-              className={`px-3 py-1 rounded-xl bg-gradient-to-r ${activeBucket.pillClass} text-white text-xs font-extrabold`}
-            >
-              {activeBucket.label}
-            </span>
-            <span className="text-xs font-bold text-slate-500">
-              {activeList.length} member{activeList.length === 1 ? '' : 's'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:flex-initial">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search in list..."
-                className="w-full sm:w-48 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'))}
-              className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-600 flex items-center gap-1 cursor-pointer"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-              {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
-            </button>
-          </div>
-        </div>
-
-        {activeList.length === 0 ? (
-          <div className="py-10 text-center text-slate-400 text-xs font-bold">
-            No members in "{activeBucket.label}" for the current scope.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {activeList.map(({ member, stats }) => (
-              <div
-                key={member.id}
-                className="rounded-2xl bg-white border border-purple-100 p-3.5 flex items-start justify-between gap-2 hover:border-pink-200 transition-all"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
-                  <p className="text-[11px] font-semibold text-violet-500 truncate mt-0.5">
-                    {getMemberPathLabel(member, fullHierarchy)}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
-                      Worship: {stats.attendanceTotal}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
-                        stats.tithePaidAny
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-rose-50 text-rose-600'
-                      }`}
-                    >
-                      Tithe: {stats.tithePaidAny ? 'Chesaru' : '0'}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
-                      Preach: {stats.preachingTotalDays}d
+      {/* SUMMARY VIEW (All 10 Buckets Bar Chart) */}
+      {viewMode === 'summary' ? (
+        <div className="care-card rounded-3xl p-5 space-y-3">
+          <h3 className="text-sm font-extrabold text-slate-800">All Mission Lists Overview</h3>
+          <div className="space-y-2.5">
+            {MISSION_BUCKETS.map((b) => {
+              const cnt = bucketCounts[b.id] ?? 0;
+              const pct = Math.round((cnt / totalMembers) * 100);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedBucketId(b.id);
+                    setViewMode('list');
+                  }}
+                  className="w-full text-left space-y-1 group cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-xs font-extrabold">
+                    <span className="text-slate-700 group-hover:text-pink-600">{b.label}</span>
+                    <span className="text-slate-500">
+                      {cnt} <span className="text-[10px] text-slate-400">({pct}%)</span>
                     </span>
                   </div>
-                </div>
-
-                {member.phone && (
-                  <a
-                    href={`tel:${member.phone}`}
-                    className="p-2 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 shrink-0"
-                    title={`Call ${member.phone}`}
-                  >
-                    <Phone className="w-4 h-4" />
-                  </a>
-                )}
-              </div>
-            ))}
+                  <div className="h-2.5 w-full rounded-full bg-purple-50 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r ${b.pillClass} transition-all duration-500`}
+                      style={{ width: `${Math.max(pct, cnt > 0 ? 4 : 0)}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        /* Active List Panel (Grid / List / Table) */
+        <div className="care-card rounded-3xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <span
+                className={`px-3 py-1 rounded-xl bg-gradient-to-r ${activeBucket.pillClass} text-white text-xs font-extrabold`}
+              >
+                {activeBucket.label}
+              </span>
+              <span className="text-xs font-bold text-slate-500">
+                {activeList.length} member{activeList.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 sm:flex-initial">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search in list..."
+                  className="w-full sm:w-48 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'))}
+                className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-600 flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
+                {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
+              </button>
+            </div>
+          </div>
+
+          {activeList.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs font-bold">
+              No members in "{activeBucket.label}" for the current scope.
+            </div>
+          ) : viewMode === 'grid' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {activeList.map(({ member, stats }) => (
+                <div
+                  key={member.id}
+                  className="rounded-2xl bg-white border border-purple-100 p-3.5 flex items-start justify-between gap-2 hover:border-pink-200 transition-all"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                    <p className="text-[11px] font-semibold text-violet-500 truncate mt-0.5">
+                      {getMemberPathLabel(member, fullHierarchy)}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
+                        Worship: {stats.attendanceTotal}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
+                          stats.tithePaidAny
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-rose-50 text-rose-600'
+                        }`}
+                      >
+                        Tithe:{' '}
+                        {stats.tithePaidAny ? (
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        ) : (
+                          <X className="w-3 h-3 stroke-[3]" />
+                        )}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
+                        Preach: {stats.preachingTotalDays}d
+                      </span>
+                    </div>
+                  </div>
+
+                  {member.phone && (
+                    <a
+                      href={`tel:${member.phone}`}
+                      className="p-2 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 shrink-0"
+                      title={`Call ${member.phone}`}
+                    >
+                      <Phone className="w-4 h-4" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : viewMode === 'list' ? (
+            <div className="divide-y divide-purple-50 rounded-2xl bg-white border border-purple-100 overflow-hidden">
+              {activeList.map(({ member, stats }) => (
+                <div
+                  key={member.id}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-pink-50/40"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                    <p className="text-[11px] font-semibold text-slate-400 truncate">
+                      {getMemberPathLabel(member, fullHierarchy)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
+                      W:{stats.attendanceTotal}
+                    </span>
+                    <span
+                      className={`p-1 rounded-full ${
+                        stats.tithePaidAny
+                          ? 'bg-emerald-100 text-emerald-600'
+                          : 'bg-rose-100 text-rose-600'
+                      }`}
+                    >
+                      {stats.tithePaidAny ? (
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      ) : (
+                        <X className="w-3 h-3 stroke-[3]" />
+                      )}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
+                      P:{stats.preachingTotalDays}d
+                    </span>
+                    {member.phone && (
+                      <a
+                        href={`tel:${member.phone}`}
+                        className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-x-auto care-scroll rounded-2xl border border-purple-100 bg-white">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-purple-50 text-slate-600 font-extrabold border-b border-purple-100">
+                    <th className="sticky left-0 z-10 bg-purple-50 px-3 py-2.5 text-left">
+                      Member
+                    </th>
+                    <th className="px-3 py-2.5 text-left">Path</th>
+                    <th className="px-2 py-2.5 text-center">Worship</th>
+                    <th className="px-2 py-2.5 text-center">Tithe</th>
+                    <th className="px-2 py-2.5 text-center">Preaching</th>
+                    <th className="px-2 py-2.5 text-center">Phone</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeList.map(({ member, stats }) => (
+                    <tr key={member.id} className="border-b border-purple-50 hover:bg-pink-50/30">
+                      <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-extrabold text-slate-800 whitespace-nowrap">
+                        {member.name}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+                        {getMemberPathLabel(member, fullHierarchy)}
+                      </td>
+                      <td className="px-2 py-2.5 text-center font-extrabold text-pink-600">
+                        {stats.attendanceTotal}
+                      </td>
+                      <td className="px-2 py-2.5 text-center">
+                        {stats.tithePaidAny ? (
+                          <Check className="w-4 h-4 text-emerald-600 stroke-[3] mx-auto" />
+                        ) : (
+                          <X className="w-4 h-4 text-rose-600 stroke-[3] mx-auto" />
+                        )}
+                      </td>
+                      <td className="px-2 py-2.5 text-center font-extrabold text-sky-600">
+                        {stats.preachingTotalDays}d
+                      </td>
+                      <td className="px-2 py-2.5 text-center">
+                        {member.phone ? (
+                          <a
+                            href={`tel:${member.phone}`}
+                            className="text-emerald-600 font-bold hover:underline"
+                          >
+                            {member.phone}
+                          </a>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

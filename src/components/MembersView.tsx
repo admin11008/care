@@ -4,6 +4,7 @@ import { createMember, deleteMember, updateMember } from '../services/careServic
 import type { Member } from '../types/care';
 import { getMemberPathLabel } from '../utils/scope';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
   ArrowUpDown,
   Edit3,
@@ -26,6 +27,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const { careUser, scopedHierarchy, fullHierarchy } = useCare();
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [showAdd, setShowAdd] = useState(false);
 
   // Add form state
@@ -69,6 +71,20 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       sortOrder === 'asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
     );
   }, [scopedHierarchy.members, scope, search, sortOrder, fullHierarchy]);
+
+  const unitCounts = useMemo(() => {
+    return availableUnits.map((u) => ({
+      unit: u,
+      count: members.filter((m) => m.unitId === u.id).length,
+      path: [
+        fullHierarchy.areas.find((a) => a.id === u.areaId)?.name,
+        fullHierarchy.groups.find((g) => g.id === u.groupId)?.name,
+        u.name,
+      ]
+        .filter(Boolean)
+        .join(' › '),
+    }));
+  }, [availableUnits, members, fullHierarchy]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,7 +137,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   return (
     <div className="space-y-4">
       {/* Header & Controls */}
-      <div className="care-card rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="care-card rounded-3xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-pink-500 to-violet-500 text-white flex items-center justify-center shadow-md shadow-pink-200">
             <Users className="w-5 h-5" />
@@ -129,8 +145,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           <div>
             <h2 className="text-lg font-extrabold text-slate-800">Members Directory</h2>
             <p className="text-xs text-slate-500 font-medium">
-              Showing <span className="font-bold text-pink-600">{members.length}</span> members in
-              current scope
+              <span className="font-bold text-pink-600">{members.length}</span> members in current
+              scope
             </p>
           </div>
         </div>
@@ -143,7 +159,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               placeholder="Search name, phone..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full sm:w-52 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
+              className="w-full sm:w-48 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
             />
           </div>
           <button
@@ -154,6 +170,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
             {sortOrder === 'asc' ? 'A → Z' : 'Z → A'}
           </button>
+          <ViewModeBar value={viewMode} onChange={setViewMode} />
           {canAdd ? (
             <button
               type="button"
@@ -257,7 +274,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         </form>
       )}
 
-      {/* Members Grid */}
+      {/* Views */}
       {members.length === 0 ? (
         <div className="care-card rounded-3xl p-10 text-center">
           <p className="text-sm font-bold text-slate-500">No members found in this scope.</p>
@@ -267,7 +284,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               : 'Select another tab or ask Admin to add members.'}
           </p>
         </div>
-      ) : (
+      ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {members.map((m, idx) => {
             const avatarColors = [
@@ -369,6 +386,99 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               </div>
             );
           })}
+        </div>
+      ) : viewMode === 'list' ? (
+        <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
+          {members.map((m) => (
+            <div
+              key={m.id}
+              className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-pink-50/40"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold text-slate-800 truncate">{m.name}</p>
+                <p className="text-[11px] font-semibold text-violet-500 truncate">
+                  {getMemberPathLabel(m, fullHierarchy)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {m.phone && (
+                  <a
+                    href={`tel:${m.phone}`}
+                    className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center gap-1"
+                  >
+                    <Phone className="w-3 h-3" />
+                    {m.phone}
+                  </a>
+                )}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(m)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto care-scroll">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-gradient-to-r from-pink-500 to-violet-500 text-white">
+                  <th className="sticky left-0 z-20 bg-pink-500 px-4 py-3 text-left font-extrabold sticky-col-shadow">
+                    Member
+                  </th>
+                  <th className="px-3 py-3 text-left font-extrabold">Unit / Path</th>
+                  <th className="px-3 py-3 text-left font-extrabold">Phone</th>
+                  {isAdmin && <th className="px-3 py-3 text-center font-extrabold">Action</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((m) => (
+                  <tr key={m.id} className="border-b border-purple-50 hover:bg-pink-50/40">
+                    <td className="sticky left-0 z-10 bg-white px-4 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
+                      {m.name}
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+                      {getMemberPathLabel(m, fullHierarchy)}
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                      {m.phone || '—'}
+                    </td>
+                    {isAdmin && (
+                      <td className="px-3 py-2.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(m)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {unitCounts.map(({ unit, count, path }) => (
+            <div key={unit.id} className="care-card rounded-2xl p-4 flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-slate-800 truncate">{unit.name}</p>
+                <p className="text-[11px] font-semibold text-slate-400 truncate">{path}</p>
+              </div>
+              <span className="px-3 py-1 rounded-xl bg-pink-50 text-pink-600 text-sm font-extrabold">
+                {count}
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </div>

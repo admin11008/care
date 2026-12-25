@@ -4,6 +4,7 @@ import { toggleAttendanceSlot } from '../services/careService';
 import type { AttendanceSlot, Member } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberPathLabel } from '../utils/scope';
+import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
@@ -551,9 +552,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
-                  <p className="text-[11px] font-semibold text-slate-400 truncate">
-                    {getMemberPathLabel(member, fullHierarchy)}
-                  </p>
+                  <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {weeks.map((w, i) => (

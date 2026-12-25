@@ -32,6 +32,9 @@ rules_version = '2';
 // Fields:
 //   - name: string (required, 1..120)
 //   - color: string (optional, 0..40)
+//   - deleted: bool (optional)
+//   - deletedAt: int (optional, >= 0)
+//   - deletedBy: string (optional, 1..128)
 //   - createdAt: int (optional, > 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
 //
@@ -40,6 +43,9 @@ rules_version = '2';
 // Fields:
 //   - projectId: string (required, 1..128, immutable)
 //   - name: string (required, 1..120)
+//   - deleted: bool (optional)
+//   - deletedAt: int (optional, >= 0)
+//   - deletedBy: string (optional, 1..128)
 //   - createdAt: int (optional, > 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
 //
@@ -49,6 +55,9 @@ rules_version = '2';
 //   - projectId: string (required, 1..128, immutable)
 //   - areaId: string (required, 1..128, immutable)
 //   - name: string (required, 1..120)
+//   - deleted: bool (optional)
+//   - deletedAt: int (optional, >= 0)
+//   - deletedBy: string (optional, 1..128)
 //   - createdAt: int (optional, > 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
 //
@@ -59,6 +68,9 @@ rules_version = '2';
 //   - areaId: string (required, 1..128, immutable)
 //   - ageId: string (required, 1..128, immutable)
 //   - name: string (required, 1..120)
+//   - deleted: bool (optional)
+//   - deletedAt: int (optional, >= 0)
+//   - deletedBy: string (optional, 1..128)
 //   - createdAt: int (optional, > 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
 //
@@ -70,6 +82,9 @@ rules_version = '2';
 //   - ageId: string (required, 1..128, immutable)
 //   - groupId: string (required, 1..128, immutable)
 //   - name: string (required, 1..120)
+//   - deleted: bool (optional)
+//   - deletedAt: int (optional, >= 0)
+//   - deletedBy: string (optional, 1..128)
 //   - createdAt: int (optional, > 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
 //
@@ -85,6 +100,9 @@ rules_version = '2';
 //   - phone: string (optional, 0..40)
 //   - notes: string (optional, 0..1000)
 //   - active: bool (optional)
+//   - deleted: bool (optional)
+//   - deletedAt: int (optional, >= 0)
+//   - deletedBy: string (optional, 1..128)
 //   - createdAt: int (optional, > 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
 //
@@ -200,6 +218,16 @@ service cloud.firestore {
         (data[field] is int && data[field] >= minVal);
     }
 
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidSoftDeleteFields(data) {
+      return isValidOptionalBool(data, 'deleted') &&
+        isValidOptionalInt(data, 'deletedAt', 0) &&
+        isValidOptionalString(data, 'deletedBy', 1, 128);
+    }
+
     function isValidUrl(url) {
       return url is string &&
         url.size() <= 2048 &&
@@ -233,6 +261,16 @@ service cloud.firestore {
 
     function createdByMatchesAuthOnCreate(data) {
       return !('createdBy' in data) || data.createdBy == request.auth.uid;
+    }
+
+    function deletedByMatchesAuthOnCreate(data) {
+      return !('deletedBy' in data) || data.deletedBy == request.auth.uid;
+    }
+
+    function deletedByMatchesAuthOnUpdate() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deletedBy']) ||
+        !('deletedBy' in request.resource.data) ||
+        request.resource.data.deletedBy == request.auth.uid;
     }
 
     // ===============================================================
@@ -297,52 +335,103 @@ service cloud.firestore {
     }
 
     function isValidProject(data) {
-      return hasOnlyAllowedFields(data, ['name', 'color', 'createdAt', 'createdBy']) &&
+      return hasOnlyAllowedFields(data, [
+               'name',
+               'color',
+               'deleted',
+               'deletedAt',
+               'deletedBy',
+               'createdAt',
+               'createdBy'
+             ]) &&
              hasRequiredFields(data, ['name']) &&
              isNonEmptyString(data.name, 120) &&
              isValidOptionalString(data, 'color', 0, 40) &&
+             isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
     }
 
     function isValidArea(data) {
-      return hasOnlyAllowedFields(data, ['projectId', 'name', 'createdAt', 'createdBy']) &&
+      return hasOnlyAllowedFields(data, [
+               'projectId',
+               'name',
+               'deleted',
+               'deletedAt',
+               'deletedBy',
+               'createdAt',
+               'createdBy'
+             ]) &&
              hasRequiredFields(data, ['projectId', 'name']) &&
              isNonEmptyString(data.projectId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
     }
 
     function isValidAge(data) {
-      return hasOnlyAllowedFields(data, ['projectId', 'areaId', 'name', 'createdAt', 'createdBy']) &&
+      return hasOnlyAllowedFields(data, [
+               'projectId',
+               'areaId',
+               'name',
+               'deleted',
+               'deletedAt',
+               'deletedBy',
+               'createdAt',
+               'createdBy'
+             ]) &&
              hasRequiredFields(data, ['projectId', 'areaId', 'name']) &&
              isNonEmptyString(data.projectId, 128) &&
              isNonEmptyString(data.areaId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
     }
 
     function isValidGroup(data) {
-      return hasOnlyAllowedFields(data, ['projectId', 'areaId', 'ageId', 'name', 'createdAt', 'createdBy']) &&
+      return hasOnlyAllowedFields(data, [
+               'projectId',
+               'areaId',
+               'ageId',
+               'name',
+               'deleted',
+               'deletedAt',
+               'deletedBy',
+               'createdAt',
+               'createdBy'
+             ]) &&
              hasRequiredFields(data, ['projectId', 'areaId', 'ageId', 'name']) &&
              isNonEmptyString(data.projectId, 128) &&
              isNonEmptyString(data.areaId, 128) &&
              isNonEmptyString(data.ageId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
     }
 
     function isValidUnit(data) {
-      return hasOnlyAllowedFields(data, ['projectId', 'areaId', 'ageId', 'groupId', 'name', 'createdAt', 'createdBy']) &&
+      return hasOnlyAllowedFields(data, [
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'name',
+               'deleted',
+               'deletedAt',
+               'deletedBy',
+               'createdAt',
+               'createdBy'
+             ]) &&
              hasRequiredFields(data, ['projectId', 'areaId', 'ageId', 'groupId', 'name']) &&
              isNonEmptyString(data.projectId, 128) &&
              isNonEmptyString(data.areaId, 128) &&
              isNonEmptyString(data.ageId, 128) &&
              isNonEmptyString(data.groupId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
     }
@@ -358,6 +447,9 @@ service cloud.firestore {
                'phone',
                'notes',
                'active',
+               'deleted',
+               'deletedAt',
+               'deletedBy',
                'createdAt',
                'createdBy'
              ]) &&
@@ -377,7 +469,8 @@ service cloud.firestore {
              isNonEmptyString(data.name, 120) &&
              isValidOptionalString(data, 'phone', 0, 40) &&
              isValidOptionalString(data, 'notes', 0, 1000) &&
-             (!('active' in data) || data.active is bool) &&
+             isValidOptionalBool(data, 'active') &&
+             isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
     }
@@ -493,10 +586,12 @@ service cloud.firestore {
       allow read: if isActiveStaff();
       allow create: if isActiveAdmin() &&
         isValidProject(request.resource.data) &&
-        createdByMatchesAuthOnCreate(request.resource.data);
+        createdByMatchesAuthOnCreate(request.resource.data) &&
+        deletedByMatchesAuthOnCreate(request.resource.data);
       allow update: if isActiveAdmin() &&
         isValidProject(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+        areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+        deletedByMatchesAuthOnUpdate();
       allow delete: if isActiveAdmin();
     }
 
@@ -504,10 +599,12 @@ service cloud.firestore {
       allow read: if isActiveStaff();
       allow create: if isActiveAdmin() &&
         isValidArea(request.resource.data) &&
-        createdByMatchesAuthOnCreate(request.resource.data);
+        createdByMatchesAuthOnCreate(request.resource.data) &&
+        deletedByMatchesAuthOnCreate(request.resource.data);
       allow update: if isActiveAdmin() &&
         isValidArea(request.resource.data) &&
-        areImmutableFieldsUnchanged(['projectId', 'createdAt', 'createdBy']);
+        areImmutableFieldsUnchanged(['projectId', 'createdAt', 'createdBy']) &&
+        deletedByMatchesAuthOnUpdate();
       allow delete: if isActiveAdmin();
     }
 
@@ -515,10 +612,12 @@ service cloud.firestore {
       allow read: if isActiveStaff();
       allow create: if isActiveAdmin() &&
         isValidAge(request.resource.data) &&
-        createdByMatchesAuthOnCreate(request.resource.data);
+        createdByMatchesAuthOnCreate(request.resource.data) &&
+        deletedByMatchesAuthOnCreate(request.resource.data);
       allow update: if isActiveAdmin() &&
         isValidAge(request.resource.data) &&
-        areImmutableFieldsUnchanged(['projectId', 'areaId', 'createdAt', 'createdBy']);
+        areImmutableFieldsUnchanged(['projectId', 'areaId', 'createdAt', 'createdBy']) &&
+        deletedByMatchesAuthOnUpdate();
       allow delete: if isActiveAdmin();
     }
 
@@ -526,10 +625,12 @@ service cloud.firestore {
       allow read: if isActiveStaff();
       allow create: if isActiveAdmin() &&
         isValidGroup(request.resource.data) &&
-        createdByMatchesAuthOnCreate(request.resource.data);
+        createdByMatchesAuthOnCreate(request.resource.data) &&
+        deletedByMatchesAuthOnCreate(request.resource.data);
       allow update: if isActiveAdmin() &&
         isValidGroup(request.resource.data) &&
-        areImmutableFieldsUnchanged(['projectId', 'areaId', 'ageId', 'createdAt', 'createdBy']);
+        areImmutableFieldsUnchanged(['projectId', 'areaId', 'ageId', 'createdAt', 'createdBy']) &&
+        deletedByMatchesAuthOnUpdate();
       allow delete: if isActiveAdmin();
     }
 
@@ -537,10 +638,12 @@ service cloud.firestore {
       allow read: if isActiveStaff();
       allow create: if isActiveAdmin() &&
         isValidUnit(request.resource.data) &&
-        createdByMatchesAuthOnCreate(request.resource.data);
+        createdByMatchesAuthOnCreate(request.resource.data) &&
+        deletedByMatchesAuthOnCreate(request.resource.data);
       allow update: if isActiveAdmin() &&
         isValidUnit(request.resource.data) &&
-        areImmutableFieldsUnchanged(['projectId', 'areaId', 'ageId', 'groupId', 'createdAt', 'createdBy']);
+        areImmutableFieldsUnchanged(['projectId', 'areaId', 'ageId', 'groupId', 'createdAt', 'createdBy']) &&
+        deletedByMatchesAuthOnUpdate();
       allow delete: if isActiveAdmin();
     }
 
@@ -549,10 +652,12 @@ service cloud.firestore {
       allow read: if isActiveStaff();
       allow create: if canManageMembers() &&
         isValidMember(request.resource.data) &&
-        createdByMatchesAuthOnCreate(request.resource.data);
+        createdByMatchesAuthOnCreate(request.resource.data) &&
+        deletedByMatchesAuthOnCreate(request.resource.data);
       allow update: if canManageMembers() &&
         isValidMember(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+        areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+        deletedByMatchesAuthOnUpdate();
       allow delete: if isActiveAdmin();
     }
 

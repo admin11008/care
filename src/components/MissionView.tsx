@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
-import { getMemberPathLabel } from '../utils/scope';
+import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { ArrowUpDown, Check, Compass, Phone, Search, Sparkles, X } from 'lucide-react';
@@ -295,9 +296,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
-                    <p className="text-[11px] font-semibold text-violet-500 truncate mt-0.5">
-                      {getMemberPathLabel(member, fullHierarchy)}
-                    </p>
+                    <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                     <div className="flex flex-wrap gap-1.5 mt-2">
                       <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
                         Worship: {stats.attendanceTotal}
@@ -343,9 +342,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
-                    <p className="text-[11px] font-semibold text-slate-400 truncate">
-                      {getMemberPathLabel(member, fullHierarchy)}
-                    </p>
+                    <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
@@ -387,7 +384,11 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                     <th className="sticky left-0 z-10 bg-purple-50 px-3 py-2.5 text-left">
                       Member
                     </th>
-                    <th className="px-3 py-2.5 text-left">Path</th>
+                    <th className="px-2.5 py-2.5 text-left">Project</th>
+                    <th className="px-2.5 py-2.5 text-left">Area</th>
+                    <th className="px-2.5 py-2.5 text-left">Age</th>
+                    <th className="px-2.5 py-2.5 text-left">Group</th>
+                    <th className="px-2.5 py-2.5 text-left">Unit</th>
                     <th className="px-2 py-2.5 text-center">Worship</th>
                     <th className="px-2 py-2.5 text-center">Tithe</th>
                     <th className="px-2 py-2.5 text-center">Preaching</th>
@@ -395,41 +396,66 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                   </tr>
                 </thead>
                 <tbody>
-                  {activeList.map(({ member, stats }) => (
-                    <tr key={member.id} className="border-b border-purple-50 hover:bg-pink-50/30">
-                      <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-extrabold text-slate-800 whitespace-nowrap">
-                        {member.name}
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
-                        {getMemberPathLabel(member, fullHierarchy)}
-                      </td>
-                      <td className="px-2 py-2.5 text-center font-extrabold text-pink-600">
-                        {stats.attendanceTotal}
-                      </td>
-                      <td className="px-2 py-2.5 text-center">
-                        {stats.tithePaidAny ? (
-                          <Check className="w-4 h-4 text-emerald-600 stroke-[3] mx-auto" />
-                        ) : (
-                          <X className="w-4 h-4 text-rose-600 stroke-[3] mx-auto" />
-                        )}
-                      </td>
-                      <td className="px-2 py-2.5 text-center font-extrabold text-sky-600">
-                        {stats.preachingTotalDays}d
-                      </td>
-                      <td className="px-2 py-2.5 text-center">
-                        {member.phone ? (
-                          <a
-                            href={`tel:${member.phone}`}
-                            className="text-emerald-600 font-bold hover:underline"
-                          >
-                            {member.phone}
-                          </a>
-                        ) : (
-                          <span className="text-slate-300">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {activeList.map(({ member, stats }) => {
+                    const f = getMemberHierarchyFields(member, fullHierarchy);
+                    return (
+                      <tr key={member.id} className="border-b border-purple-50 hover:bg-pink-50/30">
+                        <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
+                          {member.name}
+                        </td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 font-bold text-[11px]">
+                            {f.project}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 font-bold text-[11px]">
+                            {f.area}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-bold text-[11px]">
+                            {f.age}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[11px]">
+                            {f.group}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[11px]">
+                            {f.unit}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2.5 text-center font-extrabold text-pink-600">
+                          {stats.attendanceTotal}
+                        </td>
+                        <td className="px-2 py-2.5 text-center">
+                          {stats.tithePaidAny ? (
+                            <Check className="w-4 h-4 text-emerald-600 stroke-[3] mx-auto" />
+                          ) : (
+                            <X className="w-4 h-4 text-rose-600 stroke-[3] mx-auto" />
+                          )}
+                        </td>
+                        <td className="px-2 py-2.5 text-center font-extrabold text-sky-600">
+                          {stats.preachingTotalDays}d
+                        </td>
+                        <td className="px-2 py-2.5 text-center">
+                          {member.phone ? (
+                            <a
+                              href={`tel:${member.phone}`}
+                              className="text-emerald-600 font-bold hover:underline"
+                            >
+                              {member.phone}
+                            </a>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

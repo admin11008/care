@@ -1,22 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
-import { createMember, deleteMember, updateMember } from '../services/careService';
+import { createMember, softDeleteMembers, updateMember } from '../services/careService';
 import type { Member } from '../types/care';
-import { getMemberPathLabel } from '../utils/scope';
+import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { ConfirmDialog } from './ConfirmDialog';
+import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
   ArrowUpDown,
+  Check,
   Edit3,
   Phone,
   Plus,
   Search,
+  ShieldAlert,
   Trash2,
   UserPlus,
   Users,
   X,
-  Check,
-  ShieldAlert,
 } from 'lucide-react';
 
 interface MembersViewProps {
@@ -27,8 +29,18 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const { careUser, scopedHierarchy, fullHierarchy } = useCare();
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [showAdd, setShowAdd] = useState(false);
+
+  // Selection for bulk delete
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  // Confirm Dialog
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    message: string;
+    onConfirm: () => Promise<void>;
+  }>({ open: false, message: '', onConfirm: async () => {} });
 
   // Add form state
   const [name, setName] = useState('');
@@ -42,8 +54,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
 
-  const canAdd = Boolean(careUser && (careUser.role === 'admin' || careUser.canAddMembers));
-  const isAdmin = careUser?.role === 'admin';
+  const canManage = Boolean(careUser && (careUser.role === 'admin' || careUser.canAddMembers));
 
   const availableUnits = useMemo(() => {
     return scopedHierarchy.units.filter((u) => {
@@ -76,15 +87,45 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     return availableUnits.map((u) => ({
       unit: u,
       count: members.filter((m) => m.unitId === u.id).length,
-      path: [
-        fullHierarchy.areas.find((a) => a.id === u.areaId)?.name,
-        fullHierarchy.groups.find((g) => g.id === u.groupId)?.name,
-        u.name,
-      ]
-        .filter(Boolean)
-        .join(' › '),
+      area: fullHierarchy.areas.find((a) => a.id === u.areaId)?.name || '—',
+      group: fullHierarchy.groups.find((g) => g.id === u.groupId)?.name || '—',
     }));
   }, [availableUnits, members, fullHierarchy]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allSelected = members.length > 0 && members.every((m) => selectedIds.has(m.id));
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(members.map((m) => m.id)));
+    }
+  };
+
+  const askMoveToTrash = (ids: string[], label: string) => {
+    if (!careUser || ids.length === 0) return;
+    setConfirmState({
+      open: true,
+      message: `Move ${label} to Trash? You can restore anytime from Admin → Trash.`,
+      onConfirm: async () => {
+        setConfirmState((p) => ({ ...p, open: false }));
+        await softDeleteMembers(ids, careUser.uid);
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          ids.forEach((id) => next.delete(id));
+          return next;
+        });
+      },
+    });
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,11 +170,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     setEditingId(null);
   };
 
-  const handleDelete = async (m: Member) => {
-    if (!window.confirm(`Remove member "${m.name}"?`)) return;
-    await deleteMember(m.id);
-  };
-
   return (
     <div className="space-y-4">
       {/* Header & Controls */}
@@ -145,8 +181,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           <div>
             <h2 className="text-lg font-extrabold text-slate-800">Members Directory</h2>
             <p className="text-xs text-slate-500 font-medium">
-              <span className="font-bold text-pink-600">{members.length}</span> members in current
-              scope
+              <span className="font-bold text-pink-600">{members.length}</span> members
             </p>
           </div>
         </div>
@@ -159,7 +194,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               placeholder="Search name, phone..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full sm:w-48 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
+              className="w-full sm:w-44 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
             />
           </div>
           <button
@@ -171,7 +206,24 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             {sortOrder === 'asc' ? 'A → Z' : 'Z → A'}
           </button>
           <ViewModeBar value={viewMode} onChange={setViewMode} />
-          {canAdd ? (
+
+          {canManage && selectedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                askMoveToTrash(
+                  Array.from(selectedIds),
+                  `${selectedIds.size} selected member(s)`
+                )
+              }
+              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete ({selectedIds.size})
+            </button>
+          )}
+
+          {canManage ? (
             <button
               type="button"
               onClick={() => {
@@ -193,7 +245,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       </div>
 
       {/* Add Member Form */}
-      {showAdd && canAdd && (
+      {showAdd && canManage && (
         <form
           onSubmit={handleCreate}
           className="care-card rounded-3xl p-5 border-2 border-pink-200 animate-pop space-y-4"
@@ -214,8 +266,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
           {availableUnits.length === 0 ? (
             <p className="text-xs text-rose-600 font-semibold">
-              No Units exist in this scope yet. Ask Admin to create a Project → Area → Age → Group →
-              Unit first.
+              No Units exist in this scope yet. Ask Admin to create a Unit first.
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -231,7 +282,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                     const area = fullHierarchy.areas.find((a) => a.id === u.areaId)?.name;
                     return (
                       <option key={u.id} value={u.id}>
-                        {[area, grp, u.name].filter(Boolean).join(' › ')}
+                        {[u.name, grp, area].filter(Boolean).join(' · ')}
                       </option>
                     );
                   })}
@@ -274,15 +325,191 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         </form>
       )}
 
+      {/* Selection Helper Bar for Grid/List */}
+      {canManage && members.length > 0 && (viewMode === 'grid' || viewMode === 'list') && (
+        <div className="flex items-center justify-between px-2 text-xs font-bold text-slate-500">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={toggleSelectAll}
+              className="w-4 h-4 accent-pink-500 cursor-pointer"
+            />
+            Select All ({members.length})
+          </label>
+          {selectedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="text-pink-600 hover:underline cursor-pointer"
+            >
+              Clear selection
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Views */}
       {members.length === 0 ? (
         <div className="care-card rounded-3xl p-10 text-center">
           <p className="text-sm font-bold text-slate-500">No members found in this scope.</p>
-          <p className="text-xs text-slate-400 mt-1">
-            {canAdd
-              ? 'Click "Add Member" above to add members.'
-              : 'Select another tab or ask Admin to add members.'}
-          </p>
+        </div>
+      ) : viewMode === 'table' ? (
+        /* TABLE VIEW: Separate individual columns for Project, Area, Age, Group, Unit! */
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto care-scroll">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 text-white">
+                  {canManage && (
+                    <th className="sticky left-0 z-30 bg-pink-500 px-3 py-3 text-center w-[40px]">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={toggleSelectAll}
+                        className="w-4 h-4 accent-white cursor-pointer"
+                      />
+                    </th>
+                  )}
+                  <th
+                    className={`sticky ${
+                      canManage ? 'left-[40px]' : 'left-0'
+                    } z-30 bg-pink-500 px-3.5 py-3 text-left font-extrabold min-w-[140px] sticky-col-shadow`}
+                  >
+                    Member
+                  </th>
+                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Project</th>
+                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Area</th>
+                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Age</th>
+                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Group</th>
+                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Unit</th>
+                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Phone</th>
+                  {canManage && (
+                    <th className="px-3 py-3 text-center font-extrabold whitespace-nowrap">Action</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((m) => {
+                  const f = getMemberHierarchyFields(m, fullHierarchy);
+                  const isEditing = editingId === m.id;
+                  const checked = selectedIds.has(m.id);
+                  return (
+                    <tr
+                      key={m.id}
+                      className={`border-b border-purple-50 hover:bg-pink-50/40 ${
+                        checked ? 'bg-pink-50/60' : ''
+                      }`}
+                    >
+                      {canManage && (
+                        <td className="sticky left-0 z-20 bg-white px-3 py-2.5 text-center">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSelect(m.id)}
+                            className="w-4 h-4 accent-pink-500 cursor-pointer"
+                          />
+                        </td>
+                      )}
+                      <td
+                        className={`sticky ${
+                          canManage ? 'left-[40px]' : 'left-0'
+                        } z-20 bg-white px-3.5 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow`}
+                      >
+                        {isEditing ? (
+                          <input
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className="px-2 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none w-32"
+                          />
+                        ) : (
+                          m.name
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md bg-pink-50 text-pink-700 font-bold text-[11px]">
+                          {f.project}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 font-bold text-[11px]">
+                          {f.area}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 font-bold text-[11px]">
+                          {f.age}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-bold text-[11px]">
+                          {f.group}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[11px]">
+                          {f.unit}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                        {isEditing ? (
+                          <input
+                            value={editPhone}
+                            onChange={(e) => setEditPhone(e.target.value)}
+                            placeholder="Phone"
+                            className="px-2 py-1 rounded-lg border border-purple-200 text-xs outline-none w-28"
+                          />
+                        ) : (
+                          m.phone || '—'
+                        )}
+                      </td>
+                      {canManage && (
+                        <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                          {isEditing ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => saveEdit(m.id)}
+                                className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingId(null)}
+                                className="p-1.5 rounded-lg bg-slate-100 text-slate-500 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => startEdit(m)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
+                                title="Edit"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Move to Trash"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -296,13 +523,24 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             ];
             const color = avatarColors[idx % avatarColors.length];
             const isEditing = editingId === m.id;
+            const checked = selectedIds.has(m.id);
 
             return (
               <div
                 key={m.id}
-                className="care-card rounded-2xl p-4 flex items-start justify-between gap-3 hover:border-pink-200 transition-all"
+                className={`care-card rounded-2xl p-4 flex items-start justify-between gap-2.5 transition-all ${
+                  checked ? 'border-pink-400 bg-pink-50/40' : 'hover:border-pink-200'
+                }`}
               >
-                <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  {canManage && (
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSelect(m.id)}
+                      className="w-4 h-4 mt-2 accent-pink-500 cursor-pointer shrink-0"
+                    />
+                  )}
                   <div
                     className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${color} text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm`}
                   >
@@ -326,11 +564,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                     ) : (
                       <>
                         <p className="text-sm font-extrabold text-slate-800 truncate">{m.name}</p>
-                        <p className="text-[11px] font-semibold text-violet-500 truncate mt-0.5">
-                          {getMemberPathLabel(m, fullHierarchy)}
-                        </p>
+                        <MemberHierarchyBadges member={m} hierarchy={fullHierarchy} compact />
                         {m.phone && (
-                          <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1">
+                          <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1.5">
                             <Phone className="w-3 h-3 text-emerald-500" />
                             {m.phone}
                           </p>
@@ -340,21 +576,21 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                   </div>
                 </div>
 
-                {(canAdd || isAdmin) && (
+                {canManage && (
                   <div className="flex items-center gap-1 shrink-0">
                     {isEditing ? (
                       <>
                         <button
                           type="button"
                           onClick={() => saveEdit(m.id)}
-                          className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 hover:bg-emerald-200 cursor-pointer"
+                          className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="p-1.5 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer"
+                          className="p-1.5 rounded-lg bg-slate-100 text-slate-500 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -369,16 +605,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(m)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="Move to Trash"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </>
                     )}
                   </div>
@@ -389,90 +623,67 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         </div>
       ) : viewMode === 'list' ? (
         <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
-          {members.map((m) => (
-            <div
-              key={m.id}
-              className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-pink-50/40"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-extrabold text-slate-800 truncate">{m.name}</p>
-                <p className="text-[11px] font-semibold text-violet-500 truncate">
-                  {getMemberPathLabel(m, fullHierarchy)}
-                </p>
+          {members.map((m) => {
+            const checked = selectedIds.has(m.id);
+            return (
+              <div
+                key={m.id}
+                className={`px-4 py-3 flex items-center justify-between gap-3 hover:bg-pink-50/40 ${
+                  checked ? 'bg-pink-50/60' : ''
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  {canManage && (
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSelect(m.id)}
+                      className="w-4 h-4 accent-pink-500 cursor-pointer shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-extrabold text-slate-800 truncate">{m.name}</p>
+                    <MemberHierarchyBadges member={m} hierarchy={fullHierarchy} compact />
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {m.phone && (
+                    <a
+                      href={`tel:${m.phone}`}
+                      className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center gap-1"
+                    >
+                      <Phone className="w-3 h-3" />
+                      {m.phone}
+                    </a>
+                  )}
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {m.phone && (
-                  <a
-                    href={`tel:${m.phone}`}
-                    className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center gap-1"
-                  >
-                    <Phone className="w-3 h-3" />
-                    {m.phone}
-                  </a>
-                )}
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(m)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : viewMode === 'table' ? (
-        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto care-scroll">
-            <table className="w-full text-xs border-collapse">
-              <thead>
-                <tr className="bg-gradient-to-r from-pink-500 to-violet-500 text-white">
-                  <th className="sticky left-0 z-20 bg-pink-500 px-4 py-3 text-left font-extrabold sticky-col-shadow">
-                    Member
-                  </th>
-                  <th className="px-3 py-3 text-left font-extrabold">Unit / Path</th>
-                  <th className="px-3 py-3 text-left font-extrabold">Phone</th>
-                  {isAdmin && <th className="px-3 py-3 text-center font-extrabold">Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((m) => (
-                  <tr key={m.id} className="border-b border-purple-50 hover:bg-pink-50/40">
-                    <td className="sticky left-0 z-10 bg-white px-4 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
-                      {m.name}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
-                      {getMemberPathLabel(m, fullHierarchy)}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
-                      {m.phone || '—'}
-                    </td>
-                    {isAdmin && (
-                      <td className="px-3 py-2.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(m)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+            );
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {unitCounts.map(({ unit, count, path }) => (
+          {unitCounts.map(({ unit, count, area, group }) => (
             <div key={unit.id} className="care-card rounded-2xl p-4 flex items-center justify-between">
               <div className="min-w-0">
                 <p className="text-sm font-extrabold text-slate-800 truncate">{unit.name}</p>
-                <p className="text-[11px] font-semibold text-slate-400 truncate">{path}</p>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">
+                    {area}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-bold">
+                    {group}
+                  </span>
+                </div>
               </div>
               <span className="px-3 py-1 rounded-xl bg-pink-50 text-pink-600 text-sm font-extrabold">
                 {count}
@@ -481,6 +692,15 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmState.open}
+        title="Confirm?"
+        message={confirmState.message}
+        confirmLabel="Move to Trash"
+        onConfirm={confirmState.onConfirm}
+        onCancel={() => setConfirmState((p) => ({ ...p, open: false }))}
+      />
     </div>
   );
 };

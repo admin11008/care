@@ -53,35 +53,33 @@ export function unitMatchesAssignment(
 }
 
 /**
- * Strips any orphaned nodes/members whose parent no longer exists.
+ * Filters out soft-deleted hierarchy nodes & members.
+ * IMPORTANT: Members are NEVER removed/hidden just because a parent Unit/Group/Area/Project was deleted —
+ * only members explicitly moved to Trash (`m.deleted === true`) are excluded from active views.
  */
 export function sanitizeHierarchy(state: HierarchyState): HierarchyState {
-  const projectIds = new Set(state.projects.map((p) => p.id));
-  const areas = state.areas.filter((a) => projectIds.has(a.projectId));
+  const projects = state.projects.filter((p) => !p.deleted);
+  const projectIds = new Set(projects.map((p) => p.id));
+  const areas = state.areas.filter((a) => !a.deleted && projectIds.has(a.projectId));
   const areaIds = new Set(areas.map((a) => a.id));
-  const ages = state.ages.filter((ag) => projectIds.has(ag.projectId) && areaIds.has(ag.areaId));
+  const ages = state.ages.filter(
+    (ag) => !ag.deleted && projectIds.has(ag.projectId) && areaIds.has(ag.areaId)
+  );
   const ageIds = new Set(ages.map((ag) => ag.id));
   const groups = state.groups.filter(
-    (g) => projectIds.has(g.projectId) && areaIds.has(g.areaId) && ageIds.has(g.ageId)
+    (g) => !g.deleted && projectIds.has(g.projectId) && areaIds.has(g.areaId) && ageIds.has(g.ageId)
   );
   const groupIds = new Set(groups.map((g) => g.id));
   const units = state.units.filter(
     (u) =>
+      !u.deleted &&
       projectIds.has(u.projectId) &&
       areaIds.has(u.areaId) &&
       ageIds.has(u.ageId) &&
       groupIds.has(u.groupId)
   );
-  const unitIds = new Set(units.map((u) => u.id));
-  const members = state.members.filter(
-    (m) =>
-      projectIds.has(m.projectId) &&
-      areaIds.has(m.areaId) &&
-      ageIds.has(m.ageId) &&
-      groupIds.has(m.groupId) &&
-      unitIds.has(m.unitId)
-  );
-  return { projects: state.projects, areas, ages, groups, units, members };
+  const members = state.members.filter((m) => !m.deleted);
+  return { projects, areas, ages, groups, units, members };
 }
 
 /**
@@ -197,11 +195,28 @@ export function getPrimaryTabLevel(user: CareUser | null): HierarchyLevel {
   return 'unit';
 }
 
+export interface MemberHierarchyFields {
+  project: string;
+  area: string;
+  age: string;
+  group: string;
+  unit: string;
+}
+
+export function getMemberHierarchyFields(
+  member: Member,
+  state: HierarchyState
+): MemberHierarchyFields {
+  return {
+    project: state.projects.find((p) => p.id === member.projectId)?.name || '—',
+    area: state.areas.find((a) => a.id === member.areaId)?.name || '—',
+    age: state.ages.find((a) => a.id === member.ageId)?.name || '—',
+    group: state.groups.find((g) => g.id === member.groupId)?.name || '—',
+    unit: state.units.find((u) => u.id === member.unitId)?.name || '—',
+  };
+}
+
 export function getMemberPathLabel(member: Member, state: HierarchyState): string {
-  const unit = state.units.find((u) => u.id === member.unitId)?.name;
-  const group = state.groups.find((g) => g.id === member.groupId)?.name;
-  const age = state.ages.find((a) => a.id === member.ageId)?.name;
-  const area = state.areas.find((a) => a.id === member.areaId)?.name;
-  const project = state.projects.find((p) => p.id === member.projectId)?.name;
-  return [project, area, age, group, unit].filter(Boolean).join(' › ');
+  const f = getMemberHierarchyFields(member, state);
+  return [f.project, f.area, f.age, f.group, f.unit].filter((v) => v !== '—').join(' ');
 }

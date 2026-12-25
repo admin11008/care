@@ -20,6 +20,9 @@ export interface ProjectNode {
   id: string;
   name: string;
   color?: string;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedBy?: string;
   createdAt?: number;
   createdBy?: string;
 }
@@ -28,6 +31,9 @@ export interface AreaNode {
   id: string;
   projectId: string;
   name: string;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedBy?: string;
   createdAt?: number;
   createdBy?: string;
 }
@@ -37,6 +43,9 @@ export interface AgeNode {
   projectId: string;
   areaId: string;
   name: string;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedBy?: string;
   createdAt?: number;
   createdBy?: string;
 }
@@ -47,6 +56,9 @@ export interface GroupNode {
   areaId: string;
   ageId: string;
   name: string;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedBy?: string;
   createdAt?: number;
   createdBy?: string;
 }
@@ -58,6 +70,9 @@ export interface UnitNode {
   ageId: string;
   groupId: string;
   name: string;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedBy?: string;
   createdAt?: number;
   createdBy?: string;
 }
@@ -73,6 +88,9 @@ export interface Member {
   phone?: string;
   notes?: string;
   active?: boolean;
+  deleted?: boolean;
+  deletedAt?: number;
+  deletedBy?: string;
   createdAt?: number;
   createdBy?: string;
 }

@@ -1,26 +1,33 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import {
-  cleanupOrphanedHierarchy,
   createHierarchyNode,
   createMember,
-  deleteHierarchyNode,
+  permanentDeleteFromTrash,
+  renameHierarchyNode,
+  restoreFromTrash,
+  softDeleteHierarchyNode,
+  softDeleteMembers,
+  updateMember,
   updateUserAccess,
 } from '../services/careService';
-import { sanitizeHierarchy } from '../utils/scope';
 import {
   LEVEL_LABELS,
   type CareUser,
   type HierarchyLevel,
   type LeaderAssignment,
 } from '../types/care';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   Building2,
+  Check,
   CheckCircle2,
   Clock,
   Crown,
+  Edit3,
   FolderTree,
   Plus,
+  RotateCcw,
   Shield,
   Sparkles,
   Trash2,
@@ -44,7 +51,120 @@ function timeAgo(ts?: number): string {
 
 export const AdminPanel: React.FC = () => {
   const { careUser, fullHierarchy, allUsers } = useCare();
-  const [subTab, setSubTab] = useState<'leaders' | 'structure'>('structure');
+  const [subTab, setSubTab] = useState<'structure' | 'leaders' | 'trash'>('structure');
+
+  // Active (non-deleted) hierarchy
+  const activeProjects = useMemo(
+    () => fullHierarchy.projects.filter((p) => !p.deleted),
+    [fullHierarchy.projects]
+  );
+  const activeAreas = useMemo(
+    () => fullHierarchy.areas.filter((a) => !a.deleted),
+    [fullHierarchy.areas]
+  );
+  const activeAges = useMemo(
+    () => fullHierarchy.ages.filter((a) => !a.deleted),
+    [fullHierarchy.ages]
+  );
+  const activeGroups = useMemo(
+    () => fullHierarchy.groups.filter((g) => !g.deleted),
+    [fullHierarchy.groups]
+  );
+  const activeUnits = useMemo(
+    () => fullHierarchy.units.filter((u) => !u.deleted),
+    [fullHierarchy.units]
+  );
+  const activeMembers = useMemo(
+    () => fullHierarchy.members.filter((m) => !m.deleted),
+    [fullHierarchy.members]
+  );
+
+  // Trash items across all collections
+  const trashedItems = useMemo(() => {
+    const list: {
+      level: HierarchyLevel | 'member';
+      typeLabel: string;
+      id: string;
+      name: string;
+      deletedAt?: number;
+      badgeCls: string;
+    }[] = [];
+
+    fullHierarchy.projects
+      .filter((x) => x.deleted)
+      .forEach((x) =>
+        list.push({
+          level: 'project',
+          typeLabel: 'Project',
+          id: x.id,
+          name: x.name,
+          deletedAt: x.deletedAt,
+          badgeCls: 'bg-pink-100 text-pink-700',
+        })
+      );
+    fullHierarchy.areas
+      .filter((x) => x.deleted)
+      .forEach((x) =>
+        list.push({
+          level: 'area',
+          typeLabel: 'Area',
+          id: x.id,
+          name: x.name,
+          deletedAt: x.deletedAt,
+          badgeCls: 'bg-violet-100 text-violet-700',
+        })
+      );
+    fullHierarchy.ages
+      .filter((x) => x.deleted)
+      .forEach((x) =>
+        list.push({
+          level: 'age',
+          typeLabel: 'Age',
+          id: x.id,
+          name: x.name,
+          deletedAt: x.deletedAt,
+          badgeCls: 'bg-sky-100 text-sky-700',
+        })
+      );
+    fullHierarchy.groups
+      .filter((x) => x.deleted)
+      .forEach((x) =>
+        list.push({
+          level: 'group',
+          typeLabel: 'Group',
+          id: x.id,
+          name: x.name,
+          deletedAt: x.deletedAt,
+          badgeCls: 'bg-amber-100 text-amber-700',
+        })
+      );
+    fullHierarchy.units
+      .filter((x) => x.deleted)
+      .forEach((x) =>
+        list.push({
+          level: 'unit',
+          typeLabel: 'Unit',
+          id: x.id,
+          name: x.name,
+          deletedAt: x.deletedAt,
+          badgeCls: 'bg-emerald-100 text-emerald-700',
+        })
+      );
+    fullHierarchy.members
+      .filter((x) => x.deleted)
+      .forEach((x) =>
+        list.push({
+          level: 'member',
+          typeLabel: 'Member',
+          id: x.id,
+          name: x.name,
+          deletedAt: x.deletedAt,
+          badgeCls: 'bg-rose-100 text-rose-700',
+        })
+      );
+
+    return list.sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
+  }, [fullHierarchy]);
 
   // Structure builder selections
   const [selProject, setSelProject] = useState<string>('');
@@ -60,106 +180,135 @@ export const AdminPanel: React.FC = () => {
   const [newUnitName, setNewUnitName] = useState('');
   const [newMemberName, setNewMemberName] = useState('');
   const [seeding, setSeeding] = useState(false);
-  const [cleaning, setCleaning] = useState(false);
 
-  // Auto-select first project so Admin immediately sees its Areas instead of empty columns
+  // Member inline edit + multi-select in Admin column 6
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editingMemberName, setEditingMemberName] = useState('');
+  const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
+
+  // Confirm Dialog state
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  }>({
+    open: false,
+    title: 'Confirm?',
+    message: '',
+    confirmLabel: 'Confirm',
+    onConfirm: async () => {},
+  });
+
+  // Auto-select first active project
   useEffect(() => {
-    if (!selProject && fullHierarchy.projects.length > 0) {
-      setSelProject(fullHierarchy.projects[0].id);
-    } else if (selProject && !fullHierarchy.projects.some((p) => p.id === selProject)) {
-      setSelProject(fullHierarchy.projects[0]?.id || '');
+    if (!selProject && activeProjects.length > 0) {
+      setSelProject(activeProjects[0].id);
+    } else if (selProject && !activeProjects.some((p) => p.id === selProject)) {
+      setSelProject(activeProjects[0]?.id || '');
       setSelArea('');
       setSelAge('');
       setSelGroup('');
       setSelUnit('');
     }
-  }, [fullHierarchy.projects, selProject]);
+  }, [activeProjects, selProject]);
 
-  const orphanCount = useMemo(() => {
-    const clean = sanitizeHierarchy(fullHierarchy);
-    return (
-      fullHierarchy.areas.length -
-      clean.areas.length +
-      (fullHierarchy.ages.length - clean.ages.length) +
-      (fullHierarchy.groups.length - clean.groups.length) +
-      (fullHierarchy.units.length - clean.units.length) +
-      (fullHierarchy.members.length - clean.members.length)
-    );
-  }, [fullHierarchy]);
-
-  // Leader assignment modal/inline state
+  // Leader assignment inline state
   const [appointingUid, setAppointingUid] = useState<string | null>(null);
   const [assignLevel, setAssignLevel] = useState<HierarchyLevel>('unit');
   const [assignNodeId, setAssignNodeId] = useState<string>('');
 
   const filteredAreas = useMemo(
-    () => fullHierarchy.areas.filter((a) => a.projectId === selProject),
-    [fullHierarchy.areas, selProject]
+    () => activeAreas.filter((a) => a.projectId === selProject),
+    [activeAreas, selProject]
   );
   const filteredAges = useMemo(
-    () => fullHierarchy.ages.filter((a) => a.areaId === selArea),
-    [fullHierarchy.ages, selArea]
+    () => activeAges.filter((a) => a.areaId === selArea),
+    [activeAges, selArea]
   );
   const filteredGroups = useMemo(
-    () => fullHierarchy.groups.filter((g) => g.ageId === selAge),
-    [fullHierarchy.groups, selAge]
+    () => activeGroups.filter((g) => g.ageId === selAge),
+    [activeGroups, selAge]
   );
   const filteredUnits = useMemo(
-    () => fullHierarchy.units.filter((u) => u.groupId === selGroup),
-    [fullHierarchy.units, selGroup]
+    () => activeUnits.filter((u) => u.groupId === selGroup),
+    [activeUnits, selGroup]
   );
   const filteredMembers = useMemo(
-    () => fullHierarchy.members.filter((m) => m.unitId === selUnit),
-    [fullHierarchy.members, selUnit]
+    () => activeMembers.filter((m) => m.unitId === selUnit),
+    [activeMembers, selUnit]
   );
 
   const assignableNodes = useMemo(() => {
     if (assignLevel === 'project') {
-      return fullHierarchy.projects.map((p) => ({
+      return activeProjects.map((p) => ({
         id: p.id,
         label: p.name,
         meta: {},
       }));
     }
     if (assignLevel === 'area') {
-      return fullHierarchy.areas.map((a) => {
-        const p = fullHierarchy.projects.find((x) => x.id === a.projectId)?.name;
-        return { id: a.id, label: `${p ? `${p} › ` : ''}${a.name}`, meta: { projectId: a.projectId } };
+      return activeAreas.map((a) => {
+        const p = activeProjects.find((x) => x.id === a.projectId)?.name;
+        return {
+          id: a.id,
+          label: p ? `${a.name} (${p})` : a.name,
+          meta: { projectId: a.projectId },
+        };
       });
     }
     if (assignLevel === 'age') {
-      return fullHierarchy.ages.map((ag) => {
-        const a = fullHierarchy.areas.find((x) => x.id === ag.areaId)?.name;
+      return activeAges.map((ag) => {
+        const a = activeAreas.find((x) => x.id === ag.areaId)?.name;
         return {
           id: ag.id,
-          label: `${a ? `${a} › ` : ''}${ag.name}`,
+          label: a ? `${ag.name} (${a})` : ag.name,
           meta: { projectId: ag.projectId, areaId: ag.areaId },
         };
       });
     }
     if (assignLevel === 'group') {
-      return fullHierarchy.groups.map((g) => {
-        const ag = fullHierarchy.ages.find((x) => x.id === g.ageId)?.name;
-        const a = fullHierarchy.areas.find((x) => x.id === g.areaId)?.name;
+      return activeGroups.map((g) => {
+        const ag = activeAges.find((x) => x.id === g.ageId)?.name;
+        const a = activeAreas.find((x) => x.id === g.areaId)?.name;
         return {
           id: g.id,
-          label: `${[a, ag, g.name].filter(Boolean).join(' › ')}`,
+          label: [g.name, ag, a].filter(Boolean).join(' · '),
           meta: { projectId: g.projectId, areaId: g.areaId, ageId: g.ageId },
         };
       });
     }
-    return fullHierarchy.units.map((u) => {
-      const g = fullHierarchy.groups.find((x) => x.id === u.groupId)?.name;
-      const a = fullHierarchy.areas.find((x) => x.id === u.areaId)?.name;
+    return activeUnits.map((u) => {
+      const g = activeGroups.find((x) => x.id === u.groupId)?.name;
+      const a = activeAreas.find((x) => x.id === u.areaId)?.name;
       return {
         id: u.id,
-        label: `${[a, g, u.name].filter(Boolean).join(' › ')}`,
+        label: [u.name, g, a].filter(Boolean).join(' · '),
         meta: { projectId: u.projectId, areaId: u.areaId, ageId: u.ageId, groupId: u.groupId },
       };
     });
-  }, [assignLevel, fullHierarchy]);
+  }, [assignLevel, activeProjects, activeAreas, activeAges, activeGroups, activeUnits]);
 
   if (!careUser || careUser.role !== 'admin') return null;
+
+  const askConfirm = (
+    title: string,
+    message: string,
+    confirmLabel: string,
+    action: () => Promise<void>
+  ) => {
+    setConfirmState({
+      open: true,
+      title,
+      message,
+      confirmLabel,
+      onConfirm: async () => {
+        setConfirmState((prev) => ({ ...prev, open: false }));
+        await action();
+      },
+    });
+  };
 
   const handleSeedDemo = async () => {
     setSeeding(true);
@@ -170,43 +319,8 @@ export const AdminPanel: React.FC = () => {
         { name: 'Muthukur', projectId: projId },
         careUser.uid
       );
-      const ageId = await createHierarchyNode(
-        'age',
-        { name: 'Adult Male', projectId: projId, areaId },
-        careUser.uid
-      );
-      const grpId = await createHierarchyNode(
-        'group',
-        { name: 'Group 1', projectId: projId, areaId, ageId },
-        careUser.uid
-      );
-      const u1 = await createHierarchyNode(
-        'unit',
-        { name: 'Unit 1', projectId: projId, areaId, ageId, groupId: grpId },
-        careUser.uid
-      );
-      const u2 = await createHierarchyNode(
-        'unit',
-        { name: 'Unit 2', projectId: projId, areaId, ageId, groupId: grpId },
-        careUser.uid
-      );
-      await createMember(
-        { name: 'Ravi Kumar', projectId: projId, areaId, ageId, groupId: grpId, unitId: u1 },
-        careUser.uid
-      );
-      await createMember(
-        { name: 'Suresh Babu', projectId: projId, areaId, ageId, groupId: grpId, unitId: u1 },
-        careUser.uid
-      );
-      await createMember(
-        { name: 'Prasad Rao', projectId: projId, areaId, ageId, groupId: grpId, unitId: u2 },
-        careUser.uid
-      );
       setSelProject(projId);
       setSelArea(areaId);
-      setSelAge(ageId);
-      setSelGroup(grpId);
-      setSelUnit(u1);
     } finally {
       setSeeding(false);
     }
@@ -245,10 +359,19 @@ export const AdminPanel: React.FC = () => {
     });
   };
 
+  const toggleMemberSelect = (id: string) => {
+    setSelectedMemberIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   return (
     <div className="space-y-4">
       {/* Top Admin Banner */}
-      <div className="care-card rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-2 border-violet-200/80">
+      <div className="care-card rounded-3xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-2 border-violet-200/80">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-600 to-pink-500 text-white flex items-center justify-center shadow-lg shadow-violet-200">
             <Crown className="w-6 h-6" />
@@ -261,36 +384,47 @@ export const AdminPanel: React.FC = () => {
               </span>
             </h2>
             <p className="text-xs text-slate-500 font-medium">
-              Build unlimited Projects → Areas → Ages → Groups → Units → Members &amp; appoint
-              Leaders
+              Add, Edit, Appoint Leaders &amp; manage Trash (Members are always safe!)
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-purple-50/90 p-1.5 rounded-2xl">
+        <div className="flex flex-wrap items-center gap-1.5 bg-purple-50/90 p-1.5 rounded-2xl">
           <button
             type="button"
             onClick={() => setSubTab('structure')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
               subTab === 'structure'
                 ? 'bg-white text-pink-600 shadow-sm'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             <FolderTree className="w-4 h-4" />
-            Structure ({fullHierarchy.projects.length})
+            Structure ({activeProjects.length})
           </button>
           <button
             type="button"
             onClick={() => setSubTab('leaders')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
               subTab === 'leaders'
                 ? 'bg-white text-violet-600 shadow-sm'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             <Shield className="w-4 h-4" />
-            Leaders &amp; Users ({allUsers.length})
+            Leaders ({allUsers.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('trash')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'trash'
+                ? 'bg-white text-rose-600 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <Trash2 className="w-4 h-4" />
+            Trash ({trashedItems.length})
           </button>
         </div>
       </div>
@@ -298,39 +432,15 @@ export const AdminPanel: React.FC = () => {
       {/* SUB-TAB 1: UNLIMITED STRUCTURE BUILDER */}
       {subTab === 'structure' && (
         <div className="space-y-4">
-          {orphanCount > 0 && (
-            <div className="care-card rounded-3xl p-4 bg-rose-50/90 border border-rose-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <p className="text-xs font-bold text-rose-700">
-                Found {orphanCount} orphaned item(s) from previously deleted parents (already hidden
-                from Dashboard).
-              </p>
-              <button
-                type="button"
-                disabled={cleaning}
-                onClick={async () => {
-                  setCleaning(true);
-                  try {
-                    await cleanupOrphanedHierarchy(fullHierarchy);
-                  } finally {
-                    setCleaning(false);
-                  }
-                }}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
-              >
-                {cleaning ? 'Cleaning...' : 'Delete Orphaned Items'}
-              </button>
-            </div>
-          )}
-          {fullHierarchy.projects.length === 0 && (
+          {activeProjects.length === 0 && (
             <div className="care-card rounded-3xl p-6 bg-gradient-to-r from-pink-50 via-purple-50 to-sky-50 border-2 border-dashed border-pink-300 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-pink-500" />
-                  Quick Start: Create Sample Nellore Structure
+                  Quick Start: Create Sample Nellore Project
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Automatically creates Nellore → Muthukur → Adult Male → Group 1 → Unit 1 &amp; 2
-                  with sample members so you can test right away!
+                  Creates Nellore → Muthukur with all 10 default Age categories automatically!
                 </p>
               </div>
               <button
@@ -350,7 +460,7 @@ export const AdminPanel: React.FC = () => {
               title="1. Projects"
               subtitle="e.g. Nellore"
               accent="from-pink-500 to-rose-500"
-              items={fullHierarchy.projects}
+              items={activeProjects}
               selectedId={selProject}
               onSelect={(id) => {
                 setSelProject(id);
@@ -373,13 +483,21 @@ export const AdminPanel: React.FC = () => {
                 setNewProjectName('');
                 setSelProject(id);
               }}
-              onDelete={(id) => deleteHierarchyNode('project', id)}
+              onRename={(id, nextName) => renameHierarchyNode('project', id, nextName)}
+              onDelete={(item) =>
+                askConfirm(
+                  'Confirm?',
+                  `Move Project "${item.name}" to Trash? (Members will NOT be deleted.)`,
+                  'Move to Trash',
+                  () => softDeleteHierarchyNode('project', item.id, careUser.uid)
+                )
+              }
             />
 
             {/* 2. Areas */}
             <HierarchyColumn
               title="2. Areas / Locations"
-              subtitle="e.g. Muthukur"
+              subtitle="Auto-adds 10 default Ages!"
               accent="from-violet-500 to-purple-500"
               items={filteredAreas}
               selectedId={selArea}
@@ -403,13 +521,21 @@ export const AdminPanel: React.FC = () => {
                 setNewAreaName('');
                 setSelArea(id);
               }}
-              onDelete={(id) => deleteHierarchyNode('area', id)}
+              onRename={(id, nextName) => renameHierarchyNode('area', id, nextName)}
+              onDelete={(item) =>
+                askConfirm(
+                  'Confirm?',
+                  `Move Area "${item.name}" to Trash? (Members will NOT be deleted.)`,
+                  'Move to Trash',
+                  () => softDeleteHierarchyNode('area', item.id, careUser.uid)
+                )
+              }
             />
 
             {/* 3. Age Groups */}
             <HierarchyColumn
               title="3. Age / Categories"
-              subtitle="e.g. Adult Male"
+              subtitle="10 defaults + unlimited custom"
               accent="from-blue-500 to-indigo-500"
               items={filteredAges}
               selectedId={selAge}
@@ -420,7 +546,7 @@ export const AdminPanel: React.FC = () => {
               }}
               inputValue={newAgeName}
               onInputChange={setNewAgeName}
-              placeholder={selArea ? 'New Age (e.g. Adult Male)' : 'Select an Area first'}
+              placeholder={selArea ? 'Add extra Age category' : 'Select an Area first'}
               canAdd={Boolean(selArea)}
               onAdd={async () => {
                 if (!selProject || !selArea || !newAgeName.trim()) return;
@@ -432,7 +558,15 @@ export const AdminPanel: React.FC = () => {
                 setNewAgeName('');
                 setSelAge(id);
               }}
-              onDelete={(id) => deleteHierarchyNode('age', id)}
+              onRename={(id, nextName) => renameHierarchyNode('age', id, nextName)}
+              onDelete={(item) =>
+                askConfirm(
+                  'Confirm?',
+                  `Move Age "${item.name}" to Trash? (Members will NOT be deleted.)`,
+                  'Move to Trash',
+                  () => softDeleteHierarchyNode('age', item.id, careUser.uid)
+                )
+              }
             />
 
             {/* 4. Groups */}
@@ -465,7 +599,15 @@ export const AdminPanel: React.FC = () => {
                 setNewGroupName('');
                 setSelGroup(id);
               }}
-              onDelete={(id) => deleteHierarchyNode('group', id)}
+              onRename={(id, nextName) => renameHierarchyNode('group', id, nextName)}
+              onDelete={(item) =>
+                askConfirm(
+                  'Confirm?',
+                  `Move Group "${item.name}" to Trash? (Members will NOT be deleted.)`,
+                  'Move to Trash',
+                  () => softDeleteHierarchyNode('group', item.id, careUser.uid)
+                )
+              }
             />
 
             {/* 5. Units */}
@@ -475,7 +617,10 @@ export const AdminPanel: React.FC = () => {
               accent="from-emerald-500 to-teal-500"
               items={filteredUnits}
               selectedId={selUnit}
-              onSelect={(id) => setSelUnit(id)}
+              onSelect={(id) => {
+                setSelUnit(id);
+                setSelectedMemberIds(new Set());
+              }}
               inputValue={newUnitName}
               onInputChange={setNewUnitName}
               placeholder={selGroup ? 'New Unit name' : 'Select a Group first'}
@@ -496,10 +641,18 @@ export const AdminPanel: React.FC = () => {
                 setNewUnitName('');
                 setSelUnit(id);
               }}
-              onDelete={(id) => deleteHierarchyNode('unit', id)}
+              onRename={(id, nextName) => renameHierarchyNode('unit', id, nextName)}
+              onDelete={(item) =>
+                askConfirm(
+                  'Confirm?',
+                  `Move Unit "${item.name}" to Trash? (Members will NOT be deleted.)`,
+                  'Move to Trash',
+                  () => softDeleteHierarchyNode('unit', item.id, careUser.uid)
+                )
+              }
             />
 
-            {/* 6. Members */}
+            {/* 6. Members (with Edit + Multi-Select Delete + Confirm) */}
             <div className="care-card rounded-3xl p-4 flex flex-col">
               <div className="flex items-center justify-between mb-3">
                 <div>
@@ -507,11 +660,34 @@ export const AdminPanel: React.FC = () => {
                     <Users className="w-4 h-4 text-pink-500" />
                     6. Members
                   </h3>
-                  <p className="text-[11px] text-slate-400">Inside selected Unit</p>
+                  <p className="text-[11px] text-slate-400">Select names to edit or move to Trash</p>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-pink-50 text-pink-600 text-[11px] font-extrabold">
-                  {filteredMembers.length}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {selectedMemberIds.size > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ids = Array.from(selectedMemberIds);
+                        askConfirm(
+                          'Confirm?',
+                          `Move ${ids.length} selected member(s) to Trash?`,
+                          'Move to Trash',
+                          async () => {
+                            await softDeleteMembers(ids, careUser.uid);
+                            setSelectedMemberIds(new Set());
+                          }
+                        );
+                      }}
+                      className="px-2 py-1 rounded-lg bg-rose-500 text-white text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Delete ({selectedMemberIds.size})
+                    </button>
+                  )}
+                  <span className="px-2 py-0.5 rounded-full bg-pink-50 text-pink-600 text-[11px] font-extrabold">
+                    {filteredMembers.length}
+                  </span>
+                </div>
               </div>
 
               <form
@@ -551,14 +727,87 @@ export const AdminPanel: React.FC = () => {
               </form>
 
               <div className="space-y-1.5 max-h-56 overflow-y-auto care-scroll pr-1">
-                {filteredMembers.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-purple-50 text-xs font-bold text-slate-700"
-                  >
-                    <span className="truncate">{m.name}</span>
-                  </div>
-                ))}
+                {filteredMembers.map((m) => {
+                  const isEditing = editingMemberId === m.id;
+                  const checked = selectedMemberIds.has(m.id);
+                  return (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white border border-purple-50 text-xs font-bold text-slate-700"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleMemberSelect(m.id)}
+                        className="w-3.5 h-3.5 accent-pink-500 cursor-pointer shrink-0"
+                      />
+                      {isEditing ? (
+                        <input
+                          value={editingMemberName}
+                          onChange={(e) => setEditingMemberName(e.target.value)}
+                          autoFocus
+                          className="flex-1 min-w-0 px-2 py-0.5 rounded border border-pink-300 text-xs outline-none"
+                        />
+                      ) : (
+                        <span className="truncate flex-1">{m.name}</span>
+                      )}
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {isEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (editingMemberName.trim()) {
+                                  await updateMember(m.id, { name: editingMemberName.trim() });
+                                }
+                                setEditingMemberId(null);
+                              }}
+                              className="p-1 rounded-lg bg-emerald-100 text-emerald-700 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingMemberId(null)}
+                              className="p-1 rounded-lg bg-slate-100 text-slate-500 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingMemberId(m.id);
+                                setEditingMemberName(m.name);
+                              }}
+                              className="p-1 rounded-lg text-slate-400 hover:text-violet-600 cursor-pointer"
+                              title="Edit"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                askConfirm(
+                                  'Confirm?',
+                                  `Move member "${m.name}" to Trash?`,
+                                  'Move to Trash',
+                                  () => softDeleteMembers([m.id], careUser.uid)
+                                )
+                              }
+                              className="p-1 rounded-lg text-slate-400 hover:text-rose-500 cursor-pointer"
+                              title="Move to Trash"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
                 {selUnit && filteredMembers.length === 0 && (
                   <p className="text-xs text-slate-400 text-center py-4">No members yet</p>
                 )}
@@ -621,9 +870,7 @@ export const AdminPanel: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Action Controls */}
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Can Add Members Toggle */}
                     <button
                       type="button"
                       disabled={u.role === 'admin'}
@@ -641,7 +888,6 @@ export const AdminPanel: React.FC = () => {
                         : '+ Allow Add Members'}
                     </button>
 
-                    {/* Appoint Scope */}
                     <button
                       type="button"
                       onClick={() => {
@@ -689,7 +935,6 @@ export const AdminPanel: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Assigned Scopes Badges */}
                 {u.assignments?.length > 0 && (
                   <div className="flex flex-wrap gap-2 pt-2 border-t border-purple-50">
                     {u.assignments.map((a, i) => (
@@ -715,7 +960,6 @@ export const AdminPanel: React.FC = () => {
                   </div>
                 )}
 
-                {/* Inline Appoint Form */}
                 {isAppointing && (
                   <div className="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 animate-pop">
                     <select
@@ -765,6 +1009,109 @@ export const AdminPanel: React.FC = () => {
           })}
         </div>
       )}
+
+      {/* SUB-TAB 3: TRASH (Restore or Permanent Delete) */}
+      {subTab === 'trash' && (
+        <div className="care-card rounded-3xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-rose-500" />
+                Trash Bin
+              </h3>
+              <p className="text-xs text-slate-500">
+                Restore deleted items back anytime or permanently delete them.
+              </p>
+            </div>
+            {trashedItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  askConfirm(
+                    'Empty Trash?',
+                    `Permanently delete all ${trashedItems.length} item(s) in Trash? This cannot be undone.`,
+                    'Permanent Delete All',
+                    async () => {
+                      for (const item of trashedItems) {
+                        await permanentDeleteFromTrash(item.level, item.id);
+                      }
+                    }
+                  )
+                }
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Empty Trash
+              </button>
+            )}
+          </div>
+
+          {trashedItems.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs font-bold">
+              Trash is empty! 🎉
+            </div>
+          ) : (
+            <div className="divide-y divide-purple-50 rounded-2xl bg-white border border-purple-100 overflow-hidden">
+              {trashedItems.map((item) => (
+                <div
+                  key={`${item.level}-${item.id}`}
+                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-rose-50/30"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase shrink-0 ${item.badgeCls}`}
+                    >
+                      {item.typeLabel}
+                    </span>
+                    <span className="text-sm font-extrabold text-slate-800 truncate">
+                      {item.name}
+                    </span>
+                    {item.deletedAt && (
+                      <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                        {timeAgo(item.deletedAt)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => restoreFromTrash(item.level, item.id)}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        askConfirm(
+                          'Permanent Delete?',
+                          `Permanently delete ${item.typeLabel} "${item.name}"? This cannot be undone.`,
+                          'Delete Forever',
+                          () => permanentDeleteFromTrash(item.level, item.id)
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete Forever
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Reusable Confirm? Dialog */}
+      <ConfirmDialog
+        open={confirmState.open}
+        title={confirmState.title}
+        message={confirmState.message}
+        confirmLabel={confirmState.confirmLabel}
+        onConfirm={confirmState.onConfirm}
+        onCancel={() => setConfirmState((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 };
@@ -781,7 +1128,8 @@ interface HierarchyColumnProps {
   placeholder: string;
   canAdd: boolean;
   onAdd: () => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onRename: (id: string, nextName: string) => Promise<void>;
+  onDelete: (item: { id: string; name: string }) => void;
 }
 
 const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
@@ -796,8 +1144,12 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
   placeholder,
   canAdd,
   onAdd,
+  onRename,
   onDelete,
 }) => {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editVal, setEditVal] = useState('');
+
   return (
     <div className="care-card rounded-3xl p-4 flex flex-col">
       <div className="flex items-center justify-between mb-3">
@@ -837,31 +1189,90 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
       <div className="space-y-1.5 max-h-56 overflow-y-auto care-scroll pr-1">
         {items.map((item) => {
           const active = item.id === selectedId;
+          const isEditing = editingId === item.id;
           return (
             <div
               key={item.id}
-              onClick={() => onSelect(item.id)}
-              className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+              onClick={() => !isEditing && onSelect(item.id)}
+              className={`flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
                 active
                   ? `bg-gradient-to-r ${accent} text-white shadow-sm`
                   : 'bg-white border border-purple-50 text-slate-700 hover:border-pink-200'
               }`}
             >
-              <span className="truncate">{item.name}</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (window.confirm(`Delete "${item.name}"?`)) {
-                    onDelete(item.id);
-                  }
-                }}
-                className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                  active ? 'hover:bg-white/20 text-white' : 'text-slate-300 hover:text-rose-500'
-                }`}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {isEditing ? (
+                <input
+                  value={editVal}
+                  onChange={(e) => setEditVal(e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  autoFocus
+                  className="flex-1 min-w-0 px-2 py-0.5 rounded bg-white text-slate-800 border border-pink-300 text-xs outline-none"
+                />
+              ) : (
+                <span className="truncate flex-1">{item.name}</span>
+              )}
+
+              <div className="flex items-center gap-0.5 shrink-0">
+                {isEditing ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        if (editVal.trim()) await onRename(item.id, editVal.trim());
+                        setEditingId(null);
+                      }}
+                      className="p-1 rounded-lg bg-emerald-500 text-white cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingId(null);
+                      }}
+                      className="p-1 rounded-lg bg-slate-200 text-slate-700 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingId(item.id);
+                        setEditVal(item.name);
+                      }}
+                      className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                        active
+                          ? 'hover:bg-white/20 text-white'
+                          : 'text-slate-300 hover:text-violet-600'
+                      }`}
+                      title="Edit"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete(item);
+                      }}
+                      className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                        active
+                          ? 'hover:bg-white/20 text-white'
+                          : 'text-slate-300 hover:text-rose-500'
+                      }`}
+                      title="Move to Trash"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           );
         })}

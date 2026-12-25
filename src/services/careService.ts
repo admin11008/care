@@ -3,11 +3,8 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  getDocs,
-  query,
   setDoc,
   updateDoc,
-  where,
   writeBatch,
   addDoc,
 } from 'firebase/firestore';
@@ -72,27 +69,59 @@ export async function ensureUserProfile(firebaseUser: {
   return newUser;
 }
 
+export const DEFAULT_AGE_CATEGORIES = [
+  'Adult Male',
+  'Adult Female',
+  'Youth Male',
+  'Youth Female',
+  'Student Male',
+  'Student Female',
+  'Elementary Male',
+  'Elementary Female',
+  'Pre-School Male',
+  'Pre-School Female',
+];
+
+function collectionForLevel(level: HierarchyLevel | 'member'): string {
+  if (level === 'project') return 'projects';
+  if (level === 'area') return 'areas';
+  if (level === 'age') return 'ages';
+  if (level === 'group') return 'groups';
+  if (level === 'unit') return 'units';
+  return 'members';
+}
+
 export async function createHierarchyNode(
   level: HierarchyLevel,
   payload: Record<string, unknown>,
   uid: string
 ): Promise<string> {
-  const colName =
-    level === 'project'
-      ? 'projects'
-      : level === 'area'
-      ? 'areas'
-      : level === 'age'
-      ? 'ages'
-      : level === 'group'
-      ? 'groups'
-      : 'units';
-
+  const colName = collectionForLevel(level);
+  const now = Date.now();
   const docRef = await addDoc(collection(db, colName), {
     ...payload,
-    createdAt: Date.now(),
+    deleted: false,
+    createdAt: now,
     createdBy: uid,
   });
+
+  // Whenever an Area is created, automatically create the 10 default Age / Categories
+  if (level === 'area' && typeof payload.projectId === 'string') {
+    const batch = writeBatch(db);
+    DEFAULT_AGE_CATEGORIES.forEach((ageName) => {
+      const ageRef = doc(collection(db, 'ages'));
+      batch.set(ageRef, {
+        name: ageName,
+        projectId: payload.projectId,
+        areaId: docRef.id,
+        deleted: false,
+        createdAt: now,
+        createdBy: uid,
+      });
+    });
+    await batch.commit();
+  }
+
   return docRef.id;
 }
 
@@ -101,118 +130,55 @@ export async function renameHierarchyNode(
   id: string,
   name: string
 ): Promise<void> {
-  const colName =
-    level === 'project'
-      ? 'projects'
-      : level === 'area'
-      ? 'areas'
-      : level === 'age'
-      ? 'ages'
-      : level === 'group'
-      ? 'groups'
-      : 'units';
-  await updateDoc(doc(db, colName, id), { name: name.trim() });
+  await updateDoc(doc(db, collectionForLevel(level), id), { name: name.trim() });
 }
 
-export async function deleteHierarchyNode(level: HierarchyLevel, id: string): Promise<void> {
-  const colName =
-    level === 'project'
-      ? 'projects'
-      : level === 'area'
-      ? 'areas'
-      : level === 'age'
-      ? 'ages'
-      : level === 'group'
-      ? 'groups'
-      : 'units';
-
-  const fieldName =
-    level === 'project'
-      ? 'projectId'
-      : level === 'area'
-      ? 'areaId'
-      : level === 'age'
-      ? 'ageId'
-      : level === 'group'
-      ? 'groupId'
-      : 'unitId';
-
-  const childCollections: string[] =
-    level === 'project'
-      ? ['areas', 'ages', 'groups', 'units', 'members']
-      : level === 'area'
-      ? ['ages', 'groups', 'units', 'members']
-      : level === 'age'
-      ? ['groups', 'units', 'members']
-      : level === 'group'
-      ? ['units', 'members']
-      : ['members'];
-
-  // Cascade delete all child documents + the node itself
-  const refsToDelete = [doc(db, colName, id)];
-
-  for (const childCol of childCollections) {
-    const snap = await getDocs(query(collection(db, childCol), where(fieldName, '==', id)));
-    snap.docs.forEach((d) => refsToDelete.push(d.ref));
-  }
-
-  // Commit in chunks of 450 (Firestore batch limit is 500)
-  for (let i = 0; i < refsToDelete.length; i += 450) {
-    const batch = writeBatch(db);
-    refsToDelete.slice(i, i + 450).forEach((ref) => batch.delete(ref));
-    await batch.commit();
-  }
+/**
+ * Soft-deletes a hierarchy node into Trash.
+ * IMPORTANT: NEVER deletes Members — members are always preserved!
+ */
+export async function softDeleteHierarchyNode(
+  level: HierarchyLevel,
+  id: string,
+  uid: string
+): Promise<void> {
+  const colName = collectionForLevel(level);
+  await updateDoc(doc(db, colName, id), {
+    deleted: true,
+    deletedAt: Date.now(),
+    deletedBy: uid,
+  });
 }
 
-export async function cleanupOrphanedHierarchy(state: {
-  projects: { id: string }[];
-  areas: { id: string; projectId: string }[];
-  ages: { id: string; projectId: string; areaId: string }[];
-  groups: { id: string; projectId: string; areaId: string; ageId: string }[];
-  units: { id: string; projectId: string; areaId: string; ageId: string; groupId: string }[];
-  members: { id: string; projectId: string; areaId: string; ageId: string; groupId: string; unitId: string }[];
-}): Promise<number> {
-  const projectIds = new Set(state.projects.map((p) => p.id));
-  const validAreas = state.areas.filter((a) => projectIds.has(a.projectId));
-  const areaIds = new Set(validAreas.map((a) => a.id));
-  const validAges = state.ages.filter((ag) => projectIds.has(ag.projectId) && areaIds.has(ag.areaId));
-  const ageIds = new Set(validAges.map((ag) => ag.id));
-  const validGroups = state.groups.filter(
-    (g) => projectIds.has(g.projectId) && areaIds.has(g.areaId) && ageIds.has(g.ageId)
-  );
-  const groupIds = new Set(validGroups.map((g) => g.id));
-  const validUnits = state.units.filter(
-    (u) =>
-      projectIds.has(u.projectId) &&
-      areaIds.has(u.areaId) &&
-      ageIds.has(u.ageId) &&
-      groupIds.has(u.groupId)
-  );
-  const unitIds = new Set(validUnits.map((u) => u.id));
+export async function restoreFromTrash(
+  level: HierarchyLevel | 'member',
+  id: string
+): Promise<void> {
+  await updateDoc(doc(db, collectionForLevel(level), id), {
+    deleted: false,
+  });
+}
 
-  const refs = [
-    ...state.areas.filter((a) => !areaIds.has(a.id)).map((a) => doc(db, 'areas', a.id)),
-    ...state.ages.filter((ag) => !ageIds.has(ag.id)).map((ag) => doc(db, 'ages', ag.id)),
-    ...state.groups.filter((g) => !groupIds.has(g.id)).map((g) => doc(db, 'groups', g.id)),
-    ...state.units.filter((u) => !unitIds.has(u.id)).map((u) => doc(db, 'units', u.id)),
-    ...state.members
-      .filter(
-        (m) =>
-          !projectIds.has(m.projectId) ||
-          !areaIds.has(m.areaId) ||
-          !ageIds.has(m.ageId) ||
-          !groupIds.has(m.groupId) ||
-          !unitIds.has(m.unitId)
-      )
-      .map((m) => doc(db, 'members', m.id)),
-  ];
+export async function permanentDeleteFromTrash(
+  level: HierarchyLevel | 'member',
+  id: string
+): Promise<void> {
+  await deleteDoc(doc(db, collectionForLevel(level), id));
+}
 
-  for (let i = 0; i < refs.length; i += 450) {
+export async function softDeleteMembers(ids: string[], uid: string): Promise<void> {
+  const now = Date.now();
+  for (let i = 0; i < ids.length; i += 450) {
     const batch = writeBatch(db);
-    refs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+    ids.slice(i, i + 450).forEach((id) => {
+      batch.update(doc(db, 'members', id), {
+        deleted: true,
+        deletedAt: now,
+        deletedBy: uid,
+      });
+    });
     await batch.commit();
   }
-  return refs.length;
 }
 
 export async function createMember(
@@ -222,6 +188,7 @@ export async function createMember(
   const docRef = await addDoc(collection(db, 'members'), {
     ...data,
     active: true,
+    deleted: false,
     createdAt: Date.now(),
     createdBy: uid,
   });
@@ -232,8 +199,12 @@ export async function updateMember(id: string, data: Partial<Member>): Promise<v
   await updateDoc(doc(db, 'members', id), data);
 }
 
-export async function deleteMember(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'members', id));
+export async function deleteMember(id: string, uid?: string): Promise<void> {
+  if (uid) {
+    await softDeleteMembers([id], uid);
+  } else {
+    await deleteDoc(doc(db, 'members', id));
+  }
 }
 
 export async function updateUserAccess(

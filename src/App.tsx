@@ -9,6 +9,7 @@ import { MissionView } from './components/MissionView';
 import { PreachingView } from './components/PreachingView';
 import { INITIAL_SCOPE, ScopeTabsBar, type ScopeSelection } from './components/ScopeTabsBar';
 import { TitheView } from './components/TitheView';
+import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
 import type { MainTab } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
@@ -19,6 +20,7 @@ import {
   Coins,
   Compass,
   Crown,
+  Download,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -30,6 +32,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
   const [scope, setScope] = useState<ScopeSelection>(INITIAL_SCOPE);
   const [missionBucket, setMissionBucket] = useState<string>('0w');
+  const pwa = usePwaInstall();
 
   if (authLoading) {
     return (
@@ -43,7 +46,19 @@ export function App() {
   }
 
   if (!careUser) {
-    return <AuthScreen />;
+    return (
+      <>
+        <AuthScreen onInstallClick={pwa.canInstall ? pwa.triggerInstall : undefined} />
+        <InstallPopup
+          open={pwa.showPopup}
+          ios={pwa.ios}
+          hasNativePrompt={pwa.hasNativePrompt}
+          showManualGuide={pwa.showManualGuide}
+          onInstall={pwa.triggerInstall}
+          onDismiss={pwa.dismissPopup}
+        />
+      </>
+    );
   }
 
   // Pending or Inactive user view
@@ -182,8 +197,19 @@ export function App() {
             </button>
           </div>
 
-          {/* User Profile & Logout */}
-          <div className="flex items-center gap-2">
+          {/* User Profile, Install & Logout */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {pwa.canInstall && (
+              <button
+                type="button"
+                onClick={pwa.triggerInstall}
+                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-pink-500 to-violet-500 text-white text-[11px] font-extrabold flex items-center gap-1 shadow-sm hover:brightness-105 transition-all cursor-pointer"
+                title="Install Care App"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden xs:inline sm:inline">Install</span>
+              </button>
+            )}
             <div className="hidden sm:block text-right">
               <p className="text-xs font-extrabold text-slate-800 leading-tight">
                 {careUser.displayName}
@@ -245,6 +271,16 @@ export function App() {
         {activeTab === 'members' && <MembersView scope={scope} />}
         {activeTab === 'admin' && isAdmin && <AdminPanel />}
       </main>
+
+      {/* Install App Popup */}
+      <InstallPopup
+        open={pwa.showPopup}
+        ios={pwa.ios}
+        hasNativePrompt={pwa.hasNativePrompt}
+        showManualGuide={pwa.showManualGuide}
+        onInstall={pwa.triggerInstall}
+        onDismiss={pwa.dismissPopup}
+      />
 
       {/* Mobile Bottom Tab Navigation */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/92 backdrop-blur-xl border-t border-purple-100 px-1.5 py-1.5 shadow-[0_-8px_24px_-6px_rgba(124,58,237,0.12)]">

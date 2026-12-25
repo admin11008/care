@@ -6,9 +6,9 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { Heart, Lock, Mail, Sparkles, User as UserIcon, ArrowRight } from 'lucide-react';
+import { Download, Heart, Lock, Mail, Sparkles, User as UserIcon, ArrowRight } from 'lucide-react';
 
-export const AuthScreen: React.FC = () => {
+export const AuthScreen: React.FC<{ onInstallClick?: () => void }> = ({ onInstallClick }) => {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -197,7 +197,18 @@ export const AuthScreen: React.FC = () => {
           </button>
         </form>
 
-        <p className="text-center text-xs text-slate-400 mt-6 flex items-center justify-center gap-1">
+        {onInstallClick && (
+          <button
+            type="button"
+            onClick={onInstallClick}
+            className="mt-4 w-full py-2.5 px-4 rounded-2xl bg-purple-50 hover:bg-pink-50 border border-purple-100 text-violet-700 font-extrabold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-pink-500" />
+            Install Care App on Phone
+          </button>
+        )}
+
+        <p className="text-center text-xs text-slate-400 mt-5 flex items-center justify-center gap-1">
           Made with <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" /> for care.sni.org.in
         </p>
       </div>

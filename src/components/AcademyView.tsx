@@ -16,6 +16,7 @@ import {
   Clock,
   GraduationCap,
   LayoutGrid,
+  Lock,
   Search,
   Table2,
   User,
@@ -62,17 +63,15 @@ const ELOHIM_SECTIONS: AcademySection[] = [
   },
 ];
 
-const PREACHING_ACADEMY_SECTIONS: AcademySection[] = [
-  {
-    id: 'BOOKS',
-    label: 'Books 1 – 12',
-    shortLabel: 'Books 1–12',
-    items: Array.from({ length: 12 }, (_, bIdx) => ({
-      key: `B${bIdx + 1}`,
-      label: `Book ${bIdx + 1}`,
-    })),
-  },
-];
+const PREACHING_ACADEMY_SECTIONS: AcademySection[] = Array.from({ length: 12 }, (_, bIdx) => ({
+  id: `B${bIdx + 1}`,
+  label: `Book ${bIdx + 1}`,
+  shortLabel: `B${bIdx + 1}`,
+  items: Array.from({ length: 10 }, (_, sIdx) => ({
+    key: `B${bIdx + 1}_S${sIdx + 1}`,
+    label: `Subject ${sIdx + 1}`,
+  })),
+}));
 
 function formatStamp(ts?: number | null): string {
   if (!ts) return '';
@@ -243,10 +242,12 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
   }, [memberRows]);
 
   const isElohim = mode === 'elohim';
+  const isAdmin = careUser?.role === 'admin';
+  const canEditSJ = Boolean(isAdmin || careUser?.canSignSJ);
   const title = isElohim ? 'Elohim Academy' : 'Preaching Academy';
   const subtitle = isElohim
     ? 'Level 1–5 (10 Subjects each) + Staff of Moses (20 Subjects)'
-    : 'Book 1 to Book 12 Verification Tracker';
+    : 'Book 1 – Book 12 (10 Subjects each)';
   const gradClass = isElohim
     ? 'from-indigo-500 via-purple-500 to-pink-500'
     : 'from-teal-500 via-emerald-500 to-sky-500';
@@ -317,7 +318,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
           </div>
           <div className="rounded-2xl bg-white border border-purple-100 p-3">
             <p className="text-[10px] font-bold text-slate-400 uppercase">
-              Completed {isElohim ? 'Subjects' : 'Books'} (5/5)
+              Completed Subjects (5/5)
             </p>
             <p className="text-xl font-extrabold text-emerald-600">{overallStats.totalCompleted}</p>
           </div>
@@ -489,7 +490,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                   </div>
                   <div className="text-xs font-extrabold text-slate-600">
                     <span className="text-emerald-600">{selectedRow.prog.completedItems}</span> /{' '}
-                    {selectedRow.prog.totalItems} {isElohim ? 'Subjects' : 'Books'} Done ·{' '}
+                    {selectedRow.prog.totalItems} Subjects Done ·{' '}
                     <span className="text-pink-600">{selectedRow.prog.totalChecks}</span> /{' '}
                     {selectedRow.prog.totalSlots} Stamps
                   </div>
@@ -559,9 +560,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                                 : 'bg-purple-100 text-violet-800'
                             }`}
                           >
-                            {activeSection.id === 'BOOKS'
-                              ? item.label
-                              : `${activeSection.shortLabel} · ${item.label}`}
+                            {`${activeSection.label} · ${item.label}`}
                           </span>
                           <span className="text-[11px] font-extrabold text-slate-500">
                             {doneCount} / {SLOTS.length} ({itemPct}%)
@@ -581,26 +580,36 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
 
                       {/* 5 Verification Slot Boxes */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
-                        {SLOTS.map((slot) => (
-                          <AcademySlotBox
-                            key={`${selectedRow.member.id}-${item.key}-${slot.key}`}
-                            label={slot.label}
-                            accentClass={slot.accent}
-                            checkBg={slot.checkBg}
-                            data={itemSlots[slot.key]}
-                            onSave={async (nextData) => {
-                              if (!careUser) return;
-                              await saveAcademySlot(
-                                mode,
-                                selectedRow.member,
-                                item.key,
-                                slot.key,
-                                nextData,
-                                careUser
-                              );
-                            }}
-                          />
-                        ))}
+                        {SLOTS.map((slot) => {
+                          const lockedReason =
+                            slot.key === 'ov' && !isAdmin
+                              ? 'Admin Only'
+                              : slot.key === 'sj' && !canEditSJ
+                              ? 'Appointed S/J Only'
+                              : null;
+
+                          return (
+                            <AcademySlotBox
+                              key={`${selectedRow.member.id}-${item.key}-${slot.key}`}
+                              label={slot.label}
+                              accentClass={slot.accent}
+                              checkBg={slot.checkBg}
+                              data={itemSlots[slot.key]}
+                              lockedReason={lockedReason}
+                              onSave={async (nextData) => {
+                                if (!careUser || lockedReason) return;
+                                await saveAcademySlot(
+                                  mode,
+                                  selectedRow.member,
+                                  item.key,
+                                  slot.key,
+                                  nextData,
+                                  careUser
+                                );
+                              }}
+                            />
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -619,6 +628,7 @@ interface AcademySlotBoxProps {
   accentClass: string;
   checkBg: string;
   data?: AcademySlotData;
+  lockedReason?: string | null;
   onSave: (next: AcademySlotData) => Promise<void>;
 }
 
@@ -627,6 +637,7 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
   accentClass,
   checkBg,
   data,
+  lockedReason,
   onSave,
 }) => {
   const [localName, setLocalName] = useState(data?.name || '');
@@ -639,11 +650,12 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
 
   const checked = Boolean(data?.checked);
   const checkedAt = data?.checkedAt ?? null;
+  const isLocked = Boolean(lockedReason);
 
   const handleToggle = async () => {
+    if (isLocked) return;
     const trimmed = localName.trim();
     if (!checked && !trimmed) {
-      // Name is REQUIRED before checkbox can be checked!
       setHint(true);
       return;
     }
@@ -662,6 +674,7 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
   };
 
   const handleBlur = async () => {
+    if (isLocked) return;
     const trimmed = localName.trim();
     if (trimmed === (data?.name || '')) return;
     setBusy(true);
@@ -680,40 +693,56 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
     <div
       className={`rounded-xl border p-2 space-y-1.5 transition-all ${accentClass} ${
         hint ? 'ring-2 ring-rose-400 border-rose-400' : ''
-      }`}
+      } ${isLocked ? 'opacity-80' : ''}`}
     >
-      <div className="text-[10px] font-extrabold text-slate-600 truncate" title={label}>
-        {label}
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[10px] font-extrabold text-slate-600 truncate" title={label}>
+          {label}
+        </span>
+        {isLocked && (
+          <span
+            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-600 text-[8px] font-extrabold shrink-0"
+            title={lockedReason || 'Locked'}
+          >
+            <Lock className="w-2.5 h-2.5" />
+            {lockedReason}
+          </span>
+        )}
       </div>
 
       {/* Name Input + Checkbox */}
       <div className="flex items-center gap-1.5">
         <input
           type="text"
+          disabled={isLocked}
           value={localName}
           onChange={(e) => {
             setLocalName(e.target.value);
             if (hint && e.target.value.trim()) setHint(false);
           }}
           onBlur={handleBlur}
-          placeholder="Name..."
-          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white border border-purple-100 text-[11px] font-bold text-slate-700 outline-none focus:border-pink-400"
+          placeholder={isLocked ? 'Locked' : 'Name...'}
+          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white border border-purple-100 text-[11px] font-bold text-slate-700 outline-none focus:border-pink-400 disabled:bg-slate-50 disabled:text-slate-500"
         />
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || isLocked}
           onClick={handleToggle}
           title={
-            checked
+            isLocked
+              ? lockedReason || 'Locked'
+              : checked
               ? 'Checked — click to uncheck'
               : localName.trim()
               ? 'Check & stamp date/time'
               : 'Enter name first to check'
           }
-          className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+          className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${
+            isLocked ? 'cursor-not-allowed' : 'cursor-pointer'
+          } ${
             checked
               ? `${checkBg} text-white shadow-xs`
-              : localName.trim()
+              : localName.trim() && !isLocked
               ? 'bg-white border-slate-300 hover:border-pink-400'
               : 'bg-slate-100 border-slate-200 opacity-60'
           }`}

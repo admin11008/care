@@ -322,6 +322,7 @@ export async function updateUserAccess(
   updates: {
     role?: CareUser['role'];
     canAddMembers?: boolean;
+    canSignSJ?: boolean;
     assignments?: LeaderAssignment[];
     status?: CareUser['status'];
   }

@@ -22,6 +22,7 @@ rules_version = '2';
 //   - photoURL: string (optional, 0..2048, empty string or http(s) URL)
 //   - role: string (required, enum: 'admin' | 'leader' | 'pending')
 //   - canAddMembers: bool (required)
+//   - canSignSJ: bool (optional)
 //   - assignments: list (required, max 50 items)
 //   - status: string (required, enum: 'active' | 'inactive')
 //   - lastActiveAt: int (optional, >= 0)
@@ -134,7 +135,7 @@ rules_version = '2';
 //   - groupId: string (required, 1..128)
 //   - unitId: string (required, 1..128)
 //   - elohim: map (optional, max 100 entries)
-//   - preachingAcademy: map (optional, max 30 entries)
+//   - preachingAcademy: map (optional, max 150 entries)
 //   - updatedAt: int (optional, >= 0)
 //   - updatedBy: string (optional, 1..128, == auth.uid)
 //   - updatedByName: string (optional, 0..120)
@@ -319,6 +320,7 @@ service cloud.firestore {
                'photoURL',
                'role',
                'canAddMembers',
+               'canSignSJ',
                'assignments',
                'status',
                'lastActiveAt',
@@ -343,6 +345,7 @@ service cloud.firestore {
                 (data.photoURL == '' || isValidUrl(data.photoURL)))) &&
              data.role in ['admin', 'leader', 'pending'] &&
              data.canAddMembers is bool &&
+             isValidOptionalBool(data, 'canSignSJ') &&
              isValidList(data.assignments, 50) &&
              data.status in ['active', 'inactive'] &&
              isValidOptionalInt(data, 'lastActiveAt', 0) &&
@@ -566,7 +569,7 @@ service cloud.firestore {
              isNonEmptyString(data.groupId, 128) &&
              isNonEmptyString(data.unitId, 128) &&
              isValidOptionalMap(data, 'elohim', 100) &&
-             isValidOptionalMap(data, 'preachingAcademy', 30) &&
+             isValidOptionalMap(data, 'preachingAcademy', 150) &&
              isValidOptionalInt(data, 'updatedAt', 0) &&
              (!('updatedBy' in data) ||
                (isNonEmptyString(data.updatedBy, 128) && data.updatedBy == request.auth.uid)) &&
@@ -607,7 +610,8 @@ service cloud.firestore {
         request.resource.data.assignments.size() == 0 &&
         (
           (request.resource.data.role == 'pending' &&
-           request.resource.data.canAddMembers == false) ||
+           request.resource.data.canAddMembers == false &&
+           (!('canSignSJ' in request.resource.data) || request.resource.data.canSignSJ == false)) ||
           (!appConfigExists() &&
            request.resource.data.role == 'admin' &&
            request.resource.data.canAddMembers == true)

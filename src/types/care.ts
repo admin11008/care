@@ -114,6 +114,7 @@ export interface CareUser {
   photoURL?: string;
   role: UserRole;
   canAddMembers: boolean;
+  canSignSJ?: boolean;
   assignments: LeaderAssignment[];
   status: 'active' | 'inactive';
   lastActiveAt?: number;

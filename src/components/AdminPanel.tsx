@@ -932,6 +932,24 @@ export const AdminPanel: React.FC = () => {
 
                     <button
                       type="button"
+                      disabled={u.role === 'admin'}
+                      onClick={() =>
+                        updateUserAccess(u.uid, { canSignSJ: !u.canSignSJ })
+                      }
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-60 ${
+                        u.canSignSJ || u.role === 'admin'
+                          ? 'bg-amber-50 border-amber-200 text-amber-700'
+                          : 'bg-white border-slate-200 text-slate-500 hover:border-amber-200'
+                      }`}
+                      title="Allow this user to sign Saengdonim / Jibsanim boxes in Academies"
+                    >
+                      {u.canSignSJ || u.role === 'admin'
+                        ? '✓ Saengdonim / Jibsanim'
+                        : '+ Appoint S/J'}
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => {
                         setAppointingUid(isAppointing ? null : u.uid);
                         setAssignLevel('unit');

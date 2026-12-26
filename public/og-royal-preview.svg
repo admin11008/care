@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F0B2E"/>
+      <stop offset="48%" stop-color="#2E1065"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <radialGradient id="goldHalo" cx="320" cy="315" r="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#D4AF37" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldStroke" x1="30" y1="30" x2="1170" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="35%" stop-color="#D4AF37"/>
+      <stop offset="70%" stop-color="#FDE68A"/>
+      <stop offset="100%" stop-color="#926C15"/>
+    </linearGradient>
+    <linearGradient id="titleGold" x1="520" y1="180" x2="980" y2="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="45%" stop-color="#FDE68A"/>
+      <stop offset="100%" stop-color="#D4AF37"/>
+    </linearGradient>
+    <linearGradient id="heartFill" x1="180" y1="180" x2="430" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7E22CE"/>
+      <stop offset="55%" stop-color="#4C1D95"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="starFill" x1="270" y1="250" x2="360" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="50%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#D4AF37"/>
+    </linearGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="18" flood-color="#D4AF37" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Deep Royal Background -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="315" cy="315" r="290" fill="url(#goldHalo)"/>
+
+  <!-- Double-Etched Royal Gold Border Frame -->
+  <rect x="28" y="28" width="1144" height="574" rx="34" stroke="url(#goldStroke)" stroke-width="5" fill="none"/>
+  <rect x="44" y="44" width="1112" height="542" rx="26" stroke="#FDE68A" stroke-width="1.5" fill="none" opacity="0.42"/>
+
+  <!-- Subtle Corner Royal Sparkles -->
+  <path d="M96 90 L101 103 L114 108 L101 113 L96 126 L91 113 L78 108 L91 103 Z" fill="#FDE68A" opacity="0.85"/>
+  <path d="M1104 90 L1109 103 L1122 108 L1109 113 L1104 126 L1099 113 L1086 108 L1099 103 Z" fill="#FDE68A" opacity="0.85"/>
+  <path d="M1104 504 L1109 517 L1122 522 L1109 527 L1104 540 L1099 527 L1086 522 L1099 517 Z" fill="#D4AF37" opacity="0.75"/>
+  <path d="M96 504 L101 517 L114 522 L101 527 L96 540 L91 527 L78 522 L91 517 Z" fill="#D4AF37" opacity="0.75"/>
+
+  <!-- Left Crest: Royal Care Emblem -->
+  <g transform="translate(115, 115) scale(0.78)">
+    <rect x="20" y="20" width="472" height="472" rx="116" fill="#17123B" stroke="url(#goldStroke)" stroke-width="10"/>
+    <rect x="42" y="42" width="428" height="428" rx="96" stroke="#FDE68A" stroke-width="2" fill="none" opacity="0.35"/>
+    <g filter="url(#glow)">
+      <path d="M256 414 C250 414 244 411 239 407 C160 344 104 290 104 214 C104 156 149 112 204 112 C228 112 246 122 256 135 C266 122 284 112 308 112 C363 112 408 156 408 214 C408 290 352 344 273 407 C268 411 262 414 256 414 Z" fill="url(#heartFill)" stroke="url(#goldStroke)" stroke-width="14"/>
+    </g>
+    <path d="M256 178 C263 224 276 237 322 244 C276 251 263 264 256 310 C249 264 236 251 190 244 C236 237 249 224 256 178 Z" fill="url(#starFill)"/>
+    <circle cx="256" cy="244" r="14" fill="#FFFBEB"/>
+  </g>
+
+  <!-- Right Side Royal Typography -->
+  <text x="550" y="198" fill="#FDE68A" font-family="Georgia, serif" font-size="22" font-weight="700" letter-spacing="8" opacity="0.9">ROYAL FELLOWSHIP PORTAL</text>
+  <text x="546" y="302" fill="url(#titleGold)" font-family="Georgia, serif" font-size="112" font-weight="700" letter-spacing="14">CARE</text>
+
+  <!-- Gold Divider Line -->
+  <line x1="550" y1="336" x2="1060" y2="336" stroke="url(#goldStroke)" stroke-width="2.5" opacity="0.8"/>
+
+  <!-- Feature Summary -->
+  <text x="550" y="388" fill="#F5F3FF" font-family="Segoe UI, Arial, sans-serif" font-size="27" font-weight="600">Worship · Tithe · Preaching · Visit</text>
+  <text x="550" y="428" fill="#DDD6FE" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="500">Elohim Academy · Preaching Academy · Mission</text>
+
+  <!-- Domain Pill -->
+  <rect x="550" y="466" width="295" height="52" rx="26" fill="#1E1B4B" stroke="url(#goldStroke)" stroke-width="2.5"/>
+  <text x="697" y="500" text-anchor="middle" fill="#FDE68A" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" letter-spacing="1.5">care.sni.org.in</text>
+</svg>

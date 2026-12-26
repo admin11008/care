@@ -166,25 +166,25 @@ export function App() {
       id: 'dashboard',
       label: 'Dashboard',
       icon: <LayoutDashboard className="w-4 h-4" />,
-      activeColor: 'from-pink-500 to-rose-500',
+      activeColor: 'from-indigo-950 via-purple-900 to-indigo-900 border border-amber-400/70',
     },
     {
       id: 'input',
       label: 'Input',
       icon: <ClipboardCheck className="w-4 h-4" />,
-      activeColor: 'from-violet-500 to-purple-500',
+      activeColor: 'from-purple-950 via-indigo-900 to-purple-900 border border-amber-400/70',
     },
     {
       id: 'mission',
       label: 'Mission',
       icon: <Compass className="w-4 h-4" />,
-      activeColor: 'from-rose-500 to-pink-600',
+      activeColor: 'from-rose-950 via-purple-900 to-amber-800 border border-amber-400/70',
     },
     {
       id: 'members',
       label: 'Members',
       icon: <Users className="w-4 h-4" />,
-      activeColor: 'from-emerald-500 to-teal-500',
+      activeColor: 'from-emerald-950 via-teal-900 to-indigo-950 border border-amber-400/70',
     },
   ];
 
@@ -192,8 +192,8 @@ export function App() {
     navItems.push({
       id: 'admin',
       label: 'Admin',
-      icon: <Crown className="w-4 h-4" />,
-      activeColor: 'from-violet-600 to-pink-600',
+      icon: <Crown className="w-4 h-4 text-amber-300" />,
+      activeColor: 'from-amber-700 via-purple-950 to-indigo-950 border border-amber-300/80',
     });
   }
 
@@ -204,41 +204,43 @@ export function App() {
 
   return (
     <div className="min-h-screen pb-24 lg:pb-8">
-      {/* Top Sticky Header */}
-      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-purple-100/80">
+      {/* Top Sticky Royal Header */}
+      <header className="sticky top-0 z-30 bg-[#FFFDF9]/90 backdrop-blur-xl border-b-2 border-amber-400/40 shadow-sm">
         <div className="w-full px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           {/* Brand */}
           <div className="flex items-center gap-2.5">
             <img
               src="/care-icon.svg"
               alt="Care"
-              className="w-10 h-10 rounded-2xl shadow-sm border border-white"
+              className="w-10 h-10 rounded-2xl shadow-md border-2 border-amber-400/70"
             />
             <div>
-              <h1 className="text-xl font-black care-gradient-text leading-none">Care</h1>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">
-                {isAdmin ? 'Admin' : 'Leader'} Portal
+              <h1 className="text-xl font-black care-gradient-text leading-none tracking-wider">
+                CARE
+              </h1>
+              <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest mt-0.5">
+                {isAdmin ? 'Royal Admin' : 'Leader'} Portal
               </p>
             </div>
           </div>
 
           {/* Month Switcher */}
-          <div className="flex items-center gap-1 bg-purple-50/90 border border-purple-100 rounded-2xl p-1">
+          <div className="flex items-center gap-1 bg-amber-50/70 border border-amber-400/45 rounded-2xl p-1 shadow-xs">
             <button
               type="button"
               onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}
-              className="p-1.5 rounded-xl hover:bg-white text-violet-600 transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl hover:bg-white text-indigo-900 transition-colors cursor-pointer"
               title="Previous Month"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-2 sm:px-3 text-xs sm:text-sm font-extrabold text-slate-800 whitespace-nowrap">
+            <span className="px-2 sm:px-3 text-xs sm:text-sm font-extrabold text-indigo-950 whitespace-nowrap">
               {formatMonthTitle(monthKey)}
             </span>
             <button
               type="button"
               onClick={() => setMonthKey(shiftMonthKey(monthKey, 1))}
-              className="p-1.5 rounded-xl hover:bg-white text-violet-600 transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl hover:bg-white text-indigo-900 transition-colors cursor-pointer"
               title="Next Month"
             >
               <ChevronRight className="w-4 h-4" />
@@ -251,23 +253,25 @@ export function App() {
               <button
                 type="button"
                 onClick={pwa.triggerInstall}
-                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-pink-500 to-violet-500 text-white text-[11px] font-extrabold flex items-center gap-1 shadow-sm hover:brightness-105 transition-all cursor-pointer"
+                className="care-btn-primary px-3 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
                 title="Install Care App"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 text-amber-300" />
                 <span className="hidden xs:inline sm:inline">Install</span>
               </button>
             )}
             <div className="hidden sm:block text-right">
-              <p className="text-xs font-extrabold text-slate-800 leading-tight">
+              <p className="text-xs font-extrabold text-indigo-950 leading-tight">
                 {careUser.displayName}
               </p>
-              <p className="text-[10px] font-bold text-pink-500 uppercase">{careUser.role}</p>
+              <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">
+                {careUser.role}
+              </p>
             </div>
             <button
               type="button"
               onClick={logout}
-              className="p-2 rounded-xl bg-rose-50 text-rose-500 hover:bg-rose-100 transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-amber-50 border border-amber-300/60 text-indigo-950 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 transition-colors cursor-pointer"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4" />
@@ -276,7 +280,7 @@ export function App() {
         </div>
 
         {/* Desktop Horizontal Nav Tabs */}
-        <div className="hidden lg:block border-t border-purple-50 bg-white/60">
+        <div className="hidden lg:block border-t border-amber-300/30 bg-[#FAF6EE]/80">
           <div className="w-full px-6 lg:px-8 py-2 flex items-center gap-2">
             {navItems.map((item) => {
               const active = activeTab === item.id;
@@ -287,8 +291,8 @@ export function App() {
                   onClick={() => setActiveTab(item.id)}
                   className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
                     active
-                      ? `bg-gradient-to-r ${item.activeColor} text-white shadow-md`
-                      : 'text-slate-600 hover:bg-purple-50'
+                      ? `bg-gradient-to-r ${item.activeColor} text-amber-50 shadow-md`
+                      : 'text-indigo-950/75 hover:bg-amber-50/90 border border-transparent hover:border-amber-300/50'
                   }`}
                 >
                   {item.icon}
@@ -425,7 +429,7 @@ export function App() {
       />
 
       {/* Mobile Bottom Tab Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/92 backdrop-blur-xl border-t border-purple-100 px-1.5 py-1.5 shadow-[0_-8px_24px_-6px_rgba(124,58,237,0.12)]">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-xl border-t-2 border-amber-400/45 px-1.5 py-1.5 shadow-[0_-8px_24px_-6px_rgba(30,27,75,0.16)]">
         <div className="flex items-center justify-around gap-0.5 overflow-x-auto no-scrollbar">
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -434,10 +438,10 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center min-w-[54px] py-1.5 px-2 rounded-2xl transition-all cursor-pointer ${
+                className={`flex flex-col items-center justify-center min-w-[56px] py-1.5 px-2 rounded-2xl transition-all cursor-pointer ${
                   active
-                    ? `bg-gradient-to-br ${item.activeColor} text-white shadow-sm`
-                    : 'text-slate-500 hover:text-pink-600'
+                    ? `bg-gradient-to-br ${item.activeColor} text-amber-50 shadow-sm`
+                    : 'text-indigo-950/65 hover:text-indigo-950'
                 }`}
               >
                 {item.icon}

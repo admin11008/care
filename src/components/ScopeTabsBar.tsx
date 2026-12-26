@@ -217,11 +217,11 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
             onClick={() => row.onSelect('all')}
             className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               row.selected === 'all'
-                ? row.activeClass
-                : 'bg-white text-slate-600 border border-purple-100 hover:border-pink-200'
+                ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-900 text-amber-50 border border-amber-400/75 shadow-sm'
+                : 'bg-white text-indigo-950/75 border border-amber-300/50 hover:border-amber-500/70'
             }`}
           >
-            <Sparkles className="w-3 h-3" />
+            <Sparkles className="w-3 h-3 text-amber-400" />
             All
           </button>
           {row.items.map((item) => (
@@ -231,16 +231,16 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
               onClick={() => row.onSelect(item.id)}
               className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 row.selected === item.id
-                  ? row.activeClass
-                  : 'bg-white text-slate-600 border border-purple-100 hover:border-pink-200'
+                  ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-900 text-amber-50 border border-amber-400/75 shadow-sm'
+                  : 'bg-white text-indigo-950/75 border border-amber-300/50 hover:border-amber-500/70'
               }`}
             >
               <span>{item.name}</span>
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
                   row.selected === item.id
-                    ? 'bg-white/25 text-white'
-                    : 'bg-purple-50 text-purple-600'
+                    ? 'bg-amber-400/25 text-amber-200'
+                    : 'bg-amber-50 text-amber-800'
                 }`}
               >
                 {item.count}

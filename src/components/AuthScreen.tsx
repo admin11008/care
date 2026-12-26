@@ -55,18 +55,18 @@ export const AuthScreen: React.FC<{ onInstallClick?: () => void }> = ({ onInstal
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Cute colorful floating blobs */}
-      <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-pink-300/30 blur-3xl" />
-      <div className="pointer-events-none absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-violet-300/30 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-sky-300/30 blur-3xl" />
+      {/* Royal ambient glow blobs */}
+      <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-amber-300/25 blur-3xl" />
+      <div className="pointer-events-none absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-indigo-400/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-purple-400/20 blur-3xl" />
 
       <div className="w-full max-w-md care-card rounded-3xl p-7 sm:p-9 relative z-10 animate-pop">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center mb-7">
-          <div className="w-20 h-20 rounded-3xl shadow-lg shadow-pink-200/60 overflow-hidden mb-4 border-2 border-white">
+          <div className="w-20 h-20 rounded-3xl shadow-xl shadow-indigo-950/25 overflow-hidden mb-4 border-2 border-amber-400/80">
             <img src="/care-icon.svg" alt="Care Icon" className="w-full h-full object-cover" />
           </div>
-          <h1 className="text-3xl font-extrabold care-gradient-text tracking-tight">Care</h1>
+          <h1 className="text-3xl font-extrabold care-gradient-text tracking-widest">CARE</h1>
           <p className="text-sm text-slate-500 mt-1 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-500" />
             Worship, Tithe, Preaching &amp; Mission Tracker

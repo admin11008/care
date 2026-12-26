@@ -16,22 +16,22 @@ const MODE_META: Record<
   table: {
     label: 'Table',
     icon: <Table2 className="w-3.5 h-3.5" />,
-    activeClass: 'bg-gradient-to-r from-violet-500 to-purple-500 text-white shadow-sm',
+    activeClass: 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border border-amber-400/70 shadow-sm',
   },
   grid: {
     label: 'Grid',
     icon: <LayoutGrid className="w-3.5 h-3.5" />,
-    activeClass: 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-sm',
+    activeClass: 'bg-gradient-to-r from-purple-950 to-indigo-900 text-amber-50 border border-amber-400/70 shadow-sm',
   },
   list: {
     label: 'List',
     icon: <List className="w-3.5 h-3.5" />,
-    activeClass: 'bg-gradient-to-r from-sky-500 to-blue-500 text-white shadow-sm',
+    activeClass: 'bg-gradient-to-r from-slate-900 to-indigo-950 text-amber-50 border border-amber-400/70 shadow-sm',
   },
   summary: {
     label: 'Summary',
     icon: <BarChart2 className="w-3.5 h-3.5" />,
-    activeClass: 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm',
+    activeClass: 'bg-gradient-to-r from-amber-700 to-indigo-950 text-amber-50 border border-amber-300/70 shadow-sm',
   },
 };
 
@@ -41,7 +41,7 @@ export const ViewModeBar: React.FC<ViewModeBarProps> = ({
   modes = ['table', 'grid', 'list', 'summary'],
 }) => {
   return (
-    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-purple-50/90 border border-purple-100">
+    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-amber-50/70 border border-amber-300/50">
       {modes.map((m) => {
         const meta = MODE_META[m];
         const active = value === m;

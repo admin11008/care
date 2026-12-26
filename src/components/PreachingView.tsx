@@ -247,17 +247,17 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
           <div className="overflow-x-auto care-scroll">
             <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 text-white">
-                  <th className="sticky left-0 z-30 bg-sky-600 px-3 py-3 text-left font-extrabold w-[124px] min-w-[124px] max-w-[124px] border-r border-white/25 sticky-col-shadow">
+                <tr className="bg-gradient-to-r from-indigo-950 via-blue-950 to-purple-950 text-amber-50 border-b-2 border-amber-400/70">
+                  <th className="sticky left-0 z-30 bg-indigo-950 px-3 py-3 text-left font-extrabold w-[124px] min-w-[124px] max-w-[124px] border-r border-amber-300/30 sticky-col-shadow">
                     <div className="flex items-center gap-1.5">
-                      <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                      <Megaphone className="w-3.5 h-3.5 shrink-0 text-amber-300" />
                       Member
                     </div>
                   </th>
                   <th
                     className={`${
                       pinSession ? 'sticky left-[124px] z-30 sticky-col-shadow' : ''
-                    } bg-indigo-600 px-1.5 py-2 text-center font-extrabold w-[42px] min-w-[42px] border-r border-white/30`}
+                    } bg-purple-950 px-1.5 py-2 text-center font-extrabold w-[42px] min-w-[42px] border-r border-amber-300/30`}
                   >
                     <button
                       type="button"

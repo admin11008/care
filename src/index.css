@@ -24,17 +24,74 @@
   h1, .font-royal {
     font-family: var(--font-display);
   }
+
+  h2, h3 {
+    color: #1e1b4b;
+    letter-spacing: -0.01em;
+  }
 }
 
-/* Royal Porcelain & Champagne-Gold Card */
+/* Royal Porcelain & Double-Etched Champagne-Gold Card */
 .care-card {
-  background: linear-gradient(180deg, rgba(255, 254, 251, 0.96) 0%, rgba(252, 249, 255, 0.92) 100%);
+  background: linear-gradient(180deg, rgba(255, 254, 250, 0.97) 0%, rgba(251, 247, 255, 0.94) 100%);
   backdrop-filter: blur(12px);
-  border: 1.5px solid rgba(212, 175, 55, 0.36);
+  border: 1.5px solid rgba(212, 175, 55, 0.42);
   box-shadow:
-    0 10px 30px -12px rgba(30, 27, 75, 0.14),
-    0 2px 8px -2px rgba(212, 175, 55, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 12px 32px -14px rgba(30, 27, 75, 0.16),
+    0 2px 8px -2px rgba(212, 175, 55, 0.16),
+    inset 0 0 0 1px rgba(253, 230, 138, 0.35);
+}
+
+/* Royal Inside Borders, Table Gridlines & Dividers */
+table {
+  border-color: rgba(212, 175, 55, 0.28);
+}
+
+table thead th {
+  border-color: rgba(253, 230, 138, 0.28) !important;
+  letter-spacing: 0.02em;
+}
+
+table tbody tr {
+  border-bottom: 1px solid rgba(212, 175, 55, 0.24) !important;
+}
+
+table tbody td {
+  border-color: rgba(212, 175, 55, 0.20);
+}
+
+table tbody tr:hover {
+  background-color: rgba(254, 243, 199, 0.28) !important;
+}
+
+table tfoot tr {
+  border-top: 2px solid rgba(212, 175, 55, 0.55) !important;
+}
+
+table tfoot td {
+  border-color: rgba(212, 175, 55, 0.32) !important;
+}
+
+/* Soft Champagne-Gold Inner Dividers & Sub-Card Borders */
+.divide-purple-50 > :not(:last-child) {
+  border-color: rgba(212, 175, 55, 0.24) !important;
+}
+
+.border-purple-50,
+.border-purple-100 {
+  border-color: rgba(212, 175, 55, 0.32) !important;
+}
+
+.border-purple-200 {
+  border-color: rgba(180, 134, 11, 0.40) !important;
+}
+
+.text-slate-800 {
+  color: #1e1b4b;
+}
+
+.text-slate-500 {
+  color: #5b5575;
 }
 
 .care-gradient-text {

@@ -137,11 +137,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   ];
 
   const weekHeaderPalette = [
-    'bg-gradient-to-r from-pink-500 to-rose-500 text-white',
-    'bg-gradient-to-r from-violet-500 to-purple-500 text-white',
-    'bg-gradient-to-r from-sky-500 to-blue-500 text-white',
-    'bg-gradient-to-r from-emerald-500 to-teal-500 text-white',
-    'bg-gradient-to-r from-amber-500 to-orange-500 text-white',
+    'bg-gradient-to-r from-rose-900 to-rose-800 text-amber-50',
+    'bg-gradient-to-r from-purple-950 to-indigo-900 text-amber-50',
+    'bg-gradient-to-r from-indigo-950 to-blue-900 text-amber-50',
+    'bg-gradient-to-r from-emerald-950 to-teal-900 text-amber-50',
+    'bg-gradient-to-r from-amber-800 to-amber-700 text-amber-50',
   ];
 
   return (

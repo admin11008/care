@@ -249,8 +249,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
     ? 'Level 1–5 (10 Subjects each) + Staff of Moses (20 Subjects)'
     : 'Book 1 – Book 12 (10 Subjects each)';
   const gradClass = isElohim
-    ? 'from-indigo-500 via-purple-500 to-pink-500'
-    : 'from-teal-500 via-emerald-500 to-sky-500';
+    ? 'from-indigo-950 via-purple-900 to-amber-800'
+    : 'from-emerald-950 via-teal-900 to-indigo-950';
 
   return (
     <div className="space-y-4">

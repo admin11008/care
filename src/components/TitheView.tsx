@@ -146,8 +146,8 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
           <div className="overflow-x-auto care-scroll">
             <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 text-white">
-                  <th className="sticky left-0 z-30 bg-amber-500 px-3.5 py-3 text-left font-extrabold min-w-[140px] sm:min-w-[165px] sticky-col-shadow">
+                <tr className="bg-gradient-to-r from-indigo-950 via-amber-800 to-purple-950 text-amber-50 border-b-2 border-amber-400/70">
+                  <th className="sticky left-0 z-30 bg-indigo-950 px-3.5 py-3 text-left font-extrabold min-w-[140px] sm:min-w-[165px] sticky-col-shadow">
                     <div className="flex items-center gap-1.5">
                       <Coins className="w-4 h-4 shrink-0" />
                       Member

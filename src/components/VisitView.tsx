@@ -178,8 +178,8 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
           <div className="overflow-x-auto care-scroll">
             <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="bg-gradient-to-r from-rose-500 via-pink-500 to-violet-500 text-white">
-                  <th className="sticky left-0 z-30 bg-rose-500 px-3.5 py-3 text-left font-extrabold min-w-[140px] sm:min-w-[160px] sticky-col-shadow">
+                <tr className="bg-gradient-to-r from-rose-950 via-purple-950 to-indigo-950 text-amber-50 border-b-2 border-amber-400/70">
+                  <th className="sticky left-0 z-30 bg-rose-950 px-3.5 py-3 text-left font-extrabold min-w-[140px] sm:min-w-[160px] sticky-col-shadow">
                     <div className="flex items-center gap-1.5">
                       <Home className="w-4 h-4 shrink-0" />
                       Member

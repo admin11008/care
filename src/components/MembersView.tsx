@@ -511,21 +511,21 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           <div className="overflow-x-auto care-scroll">
             <table className="w-full text-xs border-collapse">
               <thead>
-                <tr className="bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 text-white">
+                <tr className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-800 text-amber-50 border-b-2 border-amber-400/70">
                   {canManage && (
-                    <th className="sticky left-0 z-30 bg-pink-500 px-3 py-3 text-center w-[40px]">
+                    <th className="sticky left-0 z-30 bg-indigo-950 px-3 py-3 text-center w-[40px]">
                       <input
                         type="checkbox"
                         checked={allSelected}
                         onChange={toggleSelectAll}
-                        className="w-4 h-4 accent-white cursor-pointer"
+                        className="w-4 h-4 accent-amber-400 cursor-pointer"
                       />
                     </th>
                   )}
                   <th
                     className={`sticky ${
                       canManage ? 'left-[40px]' : 'left-0'
-                    } z-30 bg-pink-500 px-3.5 py-3 text-left font-extrabold min-w-[140px] sticky-col-shadow`}
+                    } z-30 bg-indigo-950 px-3.5 py-3 text-left font-extrabold min-w-[140px] sticky-col-shadow`}
                   >
                     Member
                   </th>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useCare } from './context/CareContext';
 import { AuthScreen } from './components/AuthScreen';
 import { AdminPanel } from './components/AdminPanel';
@@ -30,6 +30,8 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  Moon,
+  Sun,
   Users,
 } from 'lucide-react';
 
@@ -38,6 +40,7 @@ const STORAGE_KEYS = {
   inputSubTab: 'care_input_subtab',
   scope: 'care_scope_selection',
   missionBucket: 'care_mission_bucket',
+  theme: 'care_theme',
 };
 
 function readStored<T>(key: string, fallback: T): T {
@@ -64,7 +67,26 @@ export function App() {
   const [missionBucket, setMissionBucketState] = useState<string>(() =>
     readStored<string>(STORAGE_KEYS.missionBucket, '0w')
   );
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.theme) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   const pwa = usePwaInstall();
+
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem(STORAGE_KEYS.theme, theme);
+    } catch {}
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#0F0B26' : '#2E1065');
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
 
   const setActiveTab = (next: MainTab) => {
     setActiveTabState(next);
@@ -108,7 +130,11 @@ export function App() {
   if (!careUser) {
     return (
       <>
-        <AuthScreen onInstallClick={pwa.canInstall ? pwa.triggerInstall : undefined} />
+        <AuthScreen
+          onInstallClick={pwa.canInstall ? pwa.triggerInstall : undefined}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
         <InstallPopup
           open={pwa.showPopup}
           ios={pwa.ios}
@@ -205,7 +231,7 @@ export function App() {
   return (
     <div className="min-h-screen pb-24 lg:pb-8">
       {/* Top Sticky Royal Header */}
-      <header className="sticky top-0 z-30 bg-[#FFFDF9]/90 backdrop-blur-xl border-b-2 border-amber-400/40 shadow-sm">
+      <header className="sticky top-0 z-30 care-header backdrop-blur-xl">
         <div className="w-full px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           {/* Brand */}
           <div className="flex items-center gap-2.5">
@@ -247,8 +273,21 @@ export function App() {
             </button>
           </div>
 
-          {/* User Profile, Install & Logout */}
+          {/* User Profile, Theme Toggle, Install & Logout */}
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="w-9 h-9 rounded-xl care-icon-btn flex items-center justify-center cursor-pointer shrink-0"
+              aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-300" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
             {pwa.canInstall && (
               <button
                 type="button"
@@ -271,7 +310,7 @@ export function App() {
             <button
               type="button"
               onClick={logout}
-              className="p-2 rounded-xl bg-amber-50 border border-amber-300/60 text-indigo-950 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 transition-colors cursor-pointer"
+              className="p-2 rounded-xl care-icon-btn hover:bg-rose-50 hover:text-rose-700 hover:border-rose-400 transition-colors cursor-pointer"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4" />
@@ -280,7 +319,7 @@ export function App() {
         </div>
 
         {/* Desktop Horizontal Nav Tabs */}
-        <div className="hidden lg:block border-t border-amber-300/30 bg-[#FAF6EE]/80">
+        <div className="hidden lg:block care-header-nav">
           <div className="w-full px-6 lg:px-8 py-2 flex items-center gap-2">
             {navItems.map((item) => {
               const active = activeTab === item.id;
@@ -292,7 +331,7 @@ export function App() {
                   className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
                     active
                       ? `bg-gradient-to-r ${item.activeColor} text-amber-50 shadow-md`
-                      : 'text-indigo-950/75 hover:bg-amber-50/90 border border-transparent hover:border-amber-300/50'
+                      : 'text-indigo-950 border border-amber-400/50 bg-white/80 hover:border-amber-600'
                   }`}
                 >
                   {item.icon}
@@ -324,10 +363,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setInputSubTab('attendance')}
-                className={`flex-1 min-w-[105px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 min-w-[105px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   inputSubTab === 'attendance'
-                    ? 'bg-gradient-to-r from-violet-500 to-purple-500 text-white shadow-md shadow-violet-200'
-                    : 'text-slate-600 hover:bg-purple-50'
+                    ? 'bg-gradient-to-r from-violet-700 to-purple-800 border-amber-300 text-white shadow-md'
+                    : 'bg-white border-purple-200 text-slate-700 hover:bg-purple-50'
                 }`}
               >
                 <CalendarCheck2 className="w-4 h-4 shrink-0" />
@@ -336,10 +375,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setInputSubTab('tithe')}
-                className={`flex-1 min-w-[85px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 min-w-[85px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   inputSubTab === 'tithe'
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-200'
-                    : 'text-slate-600 hover:bg-amber-50'
+                    ? 'bg-gradient-to-r from-amber-600 to-orange-600 border-amber-200 text-white shadow-md'
+                    : 'bg-white border-amber-200 text-slate-700 hover:bg-amber-50'
                 }`}
               >
                 <Coins className="w-4 h-4 shrink-0" />
@@ -348,10 +387,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setInputSubTab('preaching')}
-                className={`flex-1 min-w-[100px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 min-w-[100px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   inputSubTab === 'preaching'
-                    ? 'bg-gradient-to-r from-sky-500 to-blue-500 text-white shadow-md shadow-sky-200'
-                    : 'text-slate-600 hover:bg-sky-50'
+                    ? 'bg-gradient-to-r from-sky-600 to-blue-700 border-sky-200 text-white shadow-md'
+                    : 'bg-white border-sky-200 text-slate-700 hover:bg-sky-50'
                 }`}
               >
                 <Megaphone className="w-4 h-4 shrink-0" />
@@ -360,10 +399,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setInputSubTab('elohim')}
-                className={`flex-1 min-w-[135px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 min-w-[135px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   inputSubTab === 'elohim'
-                    ? 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white shadow-md shadow-pink-200'
-                    : 'text-slate-600 hover:bg-pink-50'
+                    ? 'bg-gradient-to-r from-indigo-900 via-purple-800 to-pink-700 border-amber-300 text-white shadow-md'
+                    : 'bg-white border-indigo-200 text-slate-700 hover:bg-pink-50'
                 }`}
               >
                 <GraduationCap className="w-4 h-4 shrink-0" />
@@ -372,10 +411,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setInputSubTab('preaching_academy')}
-                className={`flex-1 min-w-[148px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 min-w-[148px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   inputSubTab === 'preaching_academy'
-                    ? 'bg-gradient-to-r from-teal-500 via-emerald-500 to-sky-500 text-white shadow-md shadow-emerald-200'
-                    : 'text-slate-600 hover:bg-emerald-50'
+                    ? 'bg-gradient-to-r from-teal-700 via-emerald-700 to-sky-700 border-emerald-200 text-white shadow-md'
+                    : 'bg-white border-emerald-200 text-slate-700 hover:bg-emerald-50'
                 }`}
               >
                 <BookOpen className="w-4 h-4 shrink-0" />
@@ -384,10 +423,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setInputSubTab('visit')}
-                className={`flex-1 min-w-[92px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 min-w-[92px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   inputSubTab === 'visit'
-                    ? 'bg-gradient-to-r from-rose-500 via-pink-500 to-violet-500 text-white shadow-md shadow-rose-200'
-                    : 'text-slate-600 hover:bg-rose-50'
+                    ? 'bg-gradient-to-r from-rose-700 via-pink-700 to-purple-800 border-amber-300 text-white shadow-md'
+                    : 'bg-white border-rose-200 text-slate-700 hover:bg-rose-50'
                 }`}
               >
                 <Home className="w-4 h-4 shrink-0" />
@@ -429,7 +468,7 @@ export function App() {
       />
 
       {/* Mobile Bottom Tab Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-xl border-t-2 border-amber-400/45 px-1.5 py-1.5 shadow-[0_-8px_24px_-6px_rgba(30,27,75,0.16)]">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 care-bottom-nav backdrop-blur-xl px-1.5 py-1.5">
         <div className="flex items-center justify-around gap-0.5 overflow-x-auto no-scrollbar">
           {navItems.map((item) => {
             const active = activeTab === item.id;

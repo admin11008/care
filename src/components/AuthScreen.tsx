@@ -6,9 +6,13 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { Download, Heart, Lock, Mail, Sparkles, User as UserIcon, ArrowRight } from 'lucide-react';
+import { Download, Heart, Lock, Mail, Moon, Sparkles, Sun, User as UserIcon, ArrowRight } from 'lucide-react';
 
-export const AuthScreen: React.FC<{ onInstallClick?: () => void }> = ({ onInstallClick }) => {
+export const AuthScreen: React.FC<{
+  onInstallClick?: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
+}> = ({ onInstallClick, theme = 'light', onToggleTheme }) => {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -61,6 +65,21 @@ export const AuthScreen: React.FC<{ onInstallClick?: () => void }> = ({ onInstal
       <div className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-purple-400/20 blur-3xl" />
 
       <div className="w-full max-w-md care-card rounded-3xl p-7 sm:p-9 relative z-10 animate-pop">
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="absolute top-5 right-5 w-9 h-9 rounded-xl care-icon-btn flex items-center justify-center cursor-pointer"
+            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-amber-300" />
+            ) : (
+              <Moon className="w-4 h-4" />
+            )}
+          </button>
+        )}
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center mb-7">
           <div className="w-20 h-20 rounded-3xl shadow-xl shadow-indigo-950/25 overflow-hidden mb-4 border-2 border-amber-400/80">

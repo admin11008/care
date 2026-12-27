@@ -49,8 +49,20 @@
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('care_theme');
+          if (t === 'dark') {
+            document.documentElement.classList.add('dark');
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#0F0B26');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#FAF7F2] text-slate-800 antialiased selection:bg-amber-200 selection:text-indigo-950">
+  <body class="antialiased selection:bg-amber-300 selection:text-indigo-950">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -31,6 +31,7 @@ import {
   getGroupOrderIndex,
   getGroupShortCode,
   getNextMemberOrder,
+  getNumberAndCustomName,
   getUnitOrderIndex,
   getUnitShortCode,
   stripPrefixNum,
@@ -1420,13 +1421,53 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
               }`}
             >
               {isEditing ? (
-                <input
-                  value={editVal}
-                  onChange={(e) => setEditVal(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  autoFocus
-                  className="flex-1 min-w-0 px-2 py-0.5 rounded bg-white text-slate-800 border border-pink-300 text-xs outline-none"
-                />
+                <div className="flex items-center gap-1.5 flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
+                  {codeKind && (
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold shrink-0 ${
+                        active
+                          ? 'bg-black/25 border border-white/45 text-white'
+                          : codeKind === 'age'
+                          ? 'bg-sky-50 border border-sky-300 text-sky-900'
+                          : codeKind === 'group'
+                          ? 'bg-amber-50 border border-amber-400 text-amber-900'
+                          : 'bg-emerald-50 border border-emerald-400 text-emerald-900'
+                      }`}
+                    >
+                      {codeKind === 'age'
+                        ? getAgeShortCode(item)
+                        : getNumberAndCustomName(item, codeKind).num}
+                    </span>
+                  )}
+                  <input
+                    value={editVal}
+                    onChange={(e) => setEditVal(e.target.value)}
+                    onKeyDown={async (e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const trimmed = editVal.trim();
+                        if (codeKind === 'group' || codeKind === 'unit') {
+                          const num = getNumberAndCustomName(item, codeKind).num;
+                          await onRename(item.id, trimmed || `${codeKind === 'group' ? 'Group' : 'Unit'} ${num}`);
+                        } else if (trimmed) {
+                          await onRename(item.id, trimmed);
+                        }
+                        setEditingId(null);
+                      } else if (e.key === 'Escape') {
+                        setEditingId(null);
+                      }
+                    }}
+                    placeholder={
+                      codeKind === 'group'
+                        ? 'Name (e.g. Paul)'
+                        : codeKind === 'unit'
+                        ? 'Name (e.g. Raju)'
+                        : 'Name'
+                    }
+                    autoFocus
+                    className="flex-1 min-w-0 px-2 py-0.5 rounded bg-white text-slate-800 border border-pink-300 text-xs outline-none"
+                  />
+                </div>
               ) : (
                 <span
                   className="truncate flex-1 flex items-center gap-1.5"
@@ -1448,16 +1489,16 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                       ? 'bg-amber-50 border border-amber-400 text-amber-900'
                       : 'bg-emerald-50 border border-emerald-400 text-emerald-900';
 
-                    const isDefaultName =
+                    const customLabel =
                       codeKind === 'age'
                         ? CANONICAL_AGES.some(
                             (d) =>
                               d.code === rawCode &&
                               d.name.toLowerCase() === item.name.trim().toLowerCase()
                           )
-                        : codeKind === 'group'
-                        ? item.name.trim().toLowerCase() === `group ${displayCode}`.toLowerCase()
-                        : item.name.trim().toLowerCase() === `unit ${displayCode}`.toLowerCase();
+                          ? ''
+                          : item.name
+                        : getNumberAndCustomName(item, codeKind).customName;
 
                     return (
                       <>
@@ -1467,8 +1508,8 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                         >
                           {displayCode}
                         </span>
-                        {!isDefaultName && (
-                          <span className="truncate font-extrabold">{item.name}</span>
+                        {customLabel && (
+                          <span className="truncate font-extrabold">{customLabel}</span>
                         )}
                       </>
                     );
@@ -1485,7 +1526,13 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                       type="button"
                       onClick={async (e) => {
                         e.stopPropagation();
-                        if (editVal.trim()) await onRename(item.id, editVal.trim());
+                        const trimmed = editVal.trim();
+                        if (codeKind === 'group' || codeKind === 'unit') {
+                          const num = getNumberAndCustomName(item, codeKind).num;
+                          await onRename(item.id, trimmed || `${codeKind === 'group' ? 'Group' : 'Unit'} ${num}`);
+                        } else if (trimmed) {
+                          await onRename(item.id, trimmed);
+                        }
                         setEditingId(null);
                       }}
                       className="p-1 rounded-lg bg-emerald-500 text-white cursor-pointer"
@@ -1510,14 +1557,22 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                       onClick={(e) => {
                         e.stopPropagation();
                         setEditingId(item.id);
-                        setEditVal(item.name);
+                        if (codeKind === 'group' || codeKind === 'unit') {
+                          setEditVal(getNumberAndCustomName(item, codeKind).customName);
+                        } else {
+                          setEditVal(item.name);
+                        }
                       }}
                       className={`p-1 rounded-lg transition-colors cursor-pointer ${
                         active
                           ? 'hover:bg-white/20 text-white'
                           : 'text-slate-600 hover:text-violet-700'
                       }`}
-                      title="Edit"
+                      title={
+                        codeKind === 'group' || codeKind === 'unit'
+                          ? 'Add / Edit name (number stays fixed)'
+                          : 'Edit'
+                      }
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>

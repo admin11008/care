@@ -2,6 +2,7 @@ import React from 'react';
 import { useCare } from '../context/CareContext';
 import type { Member } from '../types/care';
 import { Layers, Sparkles } from 'lucide-react';
+import { getNumberAndCustomName } from '../utils/ordering';
 import { AutoScrollStrip } from './AutoScrollStrip';
 
 export interface ScopeSelection {
@@ -172,7 +173,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
         'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-200',
       items: visibleGroups.map((g) => ({
         id: g.id,
-        name: g.name,
+        name: getNumberAndCustomName(g, 'group').compactLabel,
         count: scopedHierarchy.members.filter((m) => m.groupId === g.id).length,
       })),
       selected: scope.groupId,
@@ -193,7 +194,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
         'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-200',
       items: visibleUnits.map((u) => ({
         id: u.id,
-        name: u.name,
+        name: getNumberAndCustomName(u, 'unit').compactLabel,
         count: scopedHierarchy.members.filter((m) => m.unitId === u.id).length,
       })),
       selected: scope.unitId,

@@ -272,6 +272,34 @@ export function stripPrefixNum(code: string): string {
 }
 
 /**
+ * Returns the fixed numeric identity (`"1"`, `"2"`, ...) plus an optional custom name
+ * when a Group or Unit has been renamed from its default `"Group N"` / `"Unit N"`.
+ * Example:
+ *  - Default `{ name: "Group 2", code: "G2" }` -> `{ num: "2", customName: "", compactLabel: "2" }`
+ *  - Renamed `{ name: "Paul", code: "G2" }`    -> `{ num: "2", customName: "Paul", compactLabel: "2 · Paul" }`
+ */
+export function getNumberAndCustomName(
+  node: { name: string; code?: string; orderIndex?: number },
+  kind: 'group' | 'unit'
+): { num: string; customName: string; compactLabel: string } {
+  const raw = kind === 'group' ? getGroupShortCode(node) : getUnitShortCode(node);
+  const num = stripPrefixNum(raw);
+  const trimmed = (node.name || '').trim();
+  const defaultName = kind === 'group' ? `group ${num}` : `unit ${num}`;
+  const isDefault =
+    !trimmed ||
+    trimmed.toLowerCase() === defaultName ||
+    trimmed.toLowerCase() === num.toLowerCase() ||
+    trimmed.toLowerCase() === raw.toLowerCase();
+  const customName = isDefault ? '' : trimmed;
+  return {
+    num,
+    customName,
+    compactLabel: customName ? `${num} · ${customName}` : num,
+  };
+}
+
+/**
  * Computes strictly independent display order numbers per Unit:
  * - If a member has an explicit saved `member.order > 0`, their number is ALWAYS `member.order`
  *   (duplicates like two members both having `#1` are preserved and never auto-shifted).

@@ -17,6 +17,7 @@ import {
   getGroupOrderIndex,
   getGroupShortCode,
   getNextMemberOrder,
+  getNumberAndCustomName,
   getUnitOrderIndex,
   getUnitShortCode,
   stripPrefixNum,
@@ -1720,20 +1721,26 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 title={
                                   f.groupFull !== f.group ? `Group: ${f.groupFull} (${f.group})` : `Group: ${f.groupFull}`
                                 }
-                                options={rowGroups.map((g) => ({
-                                  value: g.id,
-                                  label: stripPrefixNum(getGroupShortCode(g)),
-                                  sublabel: formatNodeWithIdentity(g, 'group'),
-                                }))}
+                                options={rowGroups.map((g) => {
+                                  const info = getNumberAndCustomName(g, 'group');
+                                  return {
+                                    value: g.id,
+                                    label: info.compactLabel,
+                                    sublabel: info.customName ? `Group ${info.num} · ${info.customName}` : `Group ${info.num}`,
+                                  };
+                                })}
                               />
                             ) : (
                               <span
-                                className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-[11px]"
+                                className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-[11px] truncate block"
                                 title={
                                   f.groupFull !== f.group ? `${f.groupFull} (${f.group})` : f.groupFull
                                 }
                               >
-                                {stripPrefixNum(f.group)}
+                                {(() => {
+                                  const gObj = fullHierarchy.groups.find((x) => x.id === m.groupId);
+                                  return gObj ? getNumberAndCustomName(gObj, 'group').compactLabel : stripPrefixNum(f.group);
+                                })()}
                               </span>
                             );
                           } else if (col.key === 'unit') {
@@ -1751,18 +1758,24 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 menuMinWidth={145}
                                 className="w-full"
                                 title={f.unitFull !== f.unit ? `Unit: ${f.unitFull} (${f.unit})` : `Unit: ${f.unitFull}`}
-                                options={rowUnits.map((u) => ({
-                                  value: u.id,
-                                  label: stripPrefixNum(getUnitShortCode(u)),
-                                  sublabel: formatNodeWithIdentity(u, 'unit'),
-                                }))}
+                                options={rowUnits.map((u) => {
+                                  const info = getNumberAndCustomName(u, 'unit');
+                                  return {
+                                    value: u.id,
+                                    label: info.compactLabel,
+                                    sublabel: info.customName ? `Unit ${info.num} · ${info.customName}` : `Unit ${info.num}`,
+                                  };
+                                })}
                               />
                             ) : (
                               <span
-                                className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-800 font-extrabold text-[11px]"
+                                className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-800 font-extrabold text-[11px] truncate block"
                                 title={f.unitFull !== f.unit ? `${f.unitFull} (${f.unit})` : f.unitFull}
                               >
-                                {stripPrefixNum(f.unit)}
+                                {(() => {
+                                  const uObj = fullHierarchy.units.find((x) => x.id === m.unitId);
+                                  return uObj ? getNumberAndCustomName(uObj, 'unit').compactLabel : stripPrefixNum(f.unit);
+                                })()}
                               </span>
                             );
                           } else if (col.key === 'order') {

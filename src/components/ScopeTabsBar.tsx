@@ -237,10 +237,10 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
             >
               <span>{item.name}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
                   row.selected === item.id
-                    ? 'bg-amber-400/25 text-amber-200'
-                    : 'bg-amber-50 text-amber-800'
+                    ? 'bg-amber-400/25 border-amber-300/70 text-amber-100'
+                    : 'bg-amber-100/80 border-amber-400/80 text-amber-900'
                 }`}
               >
                 {item.count}

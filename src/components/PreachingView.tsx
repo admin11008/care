@@ -359,14 +359,14 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                             <p className="text-[10px] font-semibold text-slate-400 truncate">
                               {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
                             </p>
-                            <div className="mt-1 flex flex-wrap gap-0.5 text-[9px] font-bold">
-                              <span className="px-1 py-0.5 rounded bg-amber-50 text-amber-700">
+                            <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-extrabold">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-400 text-amber-900">
                                 M:{stats.preachingMorning}
                               </span>
-                              <span className="px-1 py-0.5 rounded bg-sky-50 text-sky-700">
+                              <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-400 text-sky-900">
                                 A:{stats.preachingAfternoon}
                               </span>
-                              <span className="px-1 py-0.5 rounded bg-violet-50 text-violet-700">
+                              <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-400 text-violet-900">
                                 E:{stats.preachingEvening}
                               </span>
                             </div>
@@ -400,7 +400,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                                 className={`w-5 h-5 rounded-md border flex items-center justify-center mx-auto transition-all cursor-pointer ${
                                   checked
                                     ? `${sr.activeColor} text-white shadow-xs`
-                                    : 'bg-white border-slate-200 hover:border-sky-300'
+                                    : 'bg-white border-slate-400 hover:border-sky-500'
                                 } ${busy ? 'opacity-50' : ''}`}
                               >
                                 {checked && <Check className="w-3 h-3 stroke-[3]" />}
@@ -423,7 +423,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                             <div className="text-lg font-extrabold text-pink-600">
                               {stats.preachingTotalDays}
                             </div>
-                            <div className="text-[10px] font-bold text-slate-400">days</div>
+                            <div className="text-[10px] font-bold text-slate-600">days</div>
                           </td>
                         )}
                       </tr>
@@ -517,11 +517,11 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
           <h3 className="text-sm font-extrabold text-slate-800">Preaching Range Distribution</h3>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
             {[
-              { label: 'Preaching 0', val: totals.p0, cls: 'bg-slate-100 text-slate-700' },
-              { label: '1 ~ 4 Days', val: totals.p1_4, cls: 'bg-sky-100 text-sky-700' },
-              { label: '5 ~ 8 Days', val: totals.p5_8, cls: 'bg-indigo-100 text-indigo-700' },
-              { label: '9 ~ 12 Days', val: totals.p9_12, cls: 'bg-violet-100 text-violet-700' },
-              { label: '12+ Days', val: totals.p12, cls: 'bg-emerald-100 text-emerald-700' },
+              { label: 'Preaching 0', val: totals.p0, cls: 'bg-slate-200 border border-slate-400 text-slate-800' },
+              { label: '1 ~ 4 Days', val: totals.p1_4, cls: 'bg-sky-100 border border-sky-400 text-sky-800' },
+              { label: '5 ~ 8 Days', val: totals.p5_8, cls: 'bg-indigo-100 border border-indigo-400 text-indigo-800' },
+              { label: '9 ~ 12 Days', val: totals.p9_12, cls: 'bg-violet-100 border border-violet-400 text-violet-800' },
+              { label: '12+ Days', val: totals.p12, cls: 'bg-emerald-100 border border-emerald-500 text-emerald-800' },
             ].map((item) => (
               <div key={item.label} className={`rounded-2xl p-4 ${item.cls}`}>
                 <div className="text-2xl font-extrabold">{item.val}</div>

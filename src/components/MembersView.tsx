@@ -858,7 +858,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 <button
                                   type="button"
                                   onClick={() => setEditingId(null)}
-                                  className="p-1.5 rounded-lg bg-slate-100 text-slate-500 cursor-pointer"
+                                  className="p-1.5 rounded-lg bg-slate-200 border border-slate-400 text-slate-700 cursor-pointer"
                                 >
                                   <X className="w-3.5 h-3.5" />
                                 </button>
@@ -992,37 +992,37 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="p-1.5 rounded-lg bg-slate-100 text-slate-500 cursor-pointer"
+                          className="p-1.5 rounded-lg bg-slate-200 border border-slate-400 text-slate-700 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </>
                     ) : (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => setShiftTargets([m])}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
-                          title="Shift"
-                        >
-                          <ArrowRightLeft className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => startEdit(m)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
-                          title="Edit"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          title="Move to Trash"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                              <button
+                                type="button"
+                                onClick={() => setShiftTargets([m])}
+                                className="p-1.5 rounded-lg text-slate-600 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                                title="Shift"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startEdit(m)}
+                                className="p-1.5 rounded-lg text-slate-600 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
+                                title="Edit"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
+                                className="p-1.5 rounded-lg text-slate-600 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Move to Trash"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                       </>
                     )}
                   </div>
@@ -1071,7 +1071,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       <button
                         type="button"
                         onClick={() => setShiftTargets([m])}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-600 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
                         title="Shift"
                       >
                         <ArrowRightLeft className="w-3.5 h-3.5" />
@@ -1079,7 +1079,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       <button
                         type="button"
                         onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-600 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

@@ -223,11 +223,11 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                           {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
                         </p>
                         <div className="mt-1.5 flex flex-wrap gap-1">
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9px] font-extrabold">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-400 text-emerald-800 text-[10px] font-extrabold">
                             Visits: {stats.visitsCount}
                           </span>
                           {stats.unityVisitsCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[9px] font-extrabold">
+                            <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-400 text-violet-800 text-[10px] font-extrabold">
                               Unity: {stats.unityVisitsCount}
                             </span>
                           )}
@@ -250,7 +250,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                         <div className="text-base font-extrabold text-rose-600">
                           {stats.visitsCount}
                         </div>
-                        <div className="text-[9px] font-bold text-violet-600 mt-0.5">
+                        <div className="text-[10px] font-bold text-violet-700 mt-0.5">
                           {stats.unityVisitsCount} Unity
                         </div>
                       </td>
@@ -268,7 +268,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                     {summary.perWeek.map((pw, idx) => (
                       <td key={idx} className="px-2 py-2.5 text-center border-l border-rose-200">
                         <span className="text-emerald-700">{pw.visits} Visits</span>
-                        <span className="text-slate-300 mx-1.5">·</span>
+                        <span className="text-slate-500 mx-1.5">·</span>
                         <span className="text-violet-700">{pw.unity} Unity</span>
                       </td>
                     ))}
@@ -480,12 +480,12 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
         >
           <span
             className={`w-5 h-5 rounded-md border-2 flex items-center justify-center mb-1 ${
-              unity ? 'bg-white text-violet-600 border-white' : 'bg-white border-slate-300'
+              unity ? 'bg-white text-violet-600 border-white' : 'bg-white border-slate-400'
             }`}
           >
             {unity && <Check className="w-3.5 h-3.5 stroke-[3]" />}
           </span>
-          <span className="text-[9px] font-extrabold leading-tight text-center">
+          <span className="text-[10px] font-extrabold leading-tight text-center">
             Unity Visit
           </span>
         </button>
@@ -510,7 +510,7 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
             ? 'bg-emerald-500 text-white'
             : isDirty
             ? 'bg-gradient-to-r from-rose-500 to-violet-500 text-white shadow-xs'
-            : 'bg-purple-50 text-violet-700 hover:bg-purple-100'
+            : 'bg-purple-100 border border-purple-300 text-violet-800 hover:bg-purple-200'
         }`}
       >
         {justSaved ? (
@@ -525,10 +525,10 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
       </button>
 
       {saveError && (
-        <p className="text-[9px] font-extrabold text-rose-600 break-words">{saveError}</p>
+        <p className="text-[10px] font-extrabold text-rose-700 break-words">{saveError}</p>
       )}
       {!saveError && savedLabel && (
-        <p className="text-[9px] font-bold text-emerald-600 text-center">✓ Saved · {savedLabel}</p>
+        <p className="text-[10px] font-bold text-emerald-700 text-center">✓ Saved · {savedLabel}</p>
       )}
     </div>
   );

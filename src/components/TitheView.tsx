@@ -203,7 +203,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                               className={`w-7 h-7 rounded-xl border-2 flex items-center justify-center mx-auto transition-all cursor-pointer ${
                                 checked
                                   ? 'bg-gradient-to-br from-emerald-500 to-teal-500 border-emerald-500 text-white shadow-sm scale-105'
-                                  : 'bg-white border-slate-200 hover:border-amber-300'
+                                  : 'bg-white border-slate-400 hover:border-amber-500'
                               } ${busy ? 'opacity-50' : ''}`}
                             >
                               {checked && <Check className="w-4 h-4 stroke-[3]" />}
@@ -241,7 +241,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                         <Check className="w-3.5 h-3.5 stroke-[3]" />
                         {summary.paidCount}
                       </span>
-                      <span className="text-slate-300 mx-1.5">·</span>
+                      <span className="text-slate-500 mx-1.5">·</span>
                       <span className="inline-flex items-center gap-0.5 text-rose-600 font-extrabold">
                         <X className="w-3.5 h-3.5 stroke-[3]" />
                         {summary.unpaidCount}
@@ -353,14 +353,14 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
 const TitheStatusIcon: React.FC<{ paid: boolean }> = ({ paid }) =>
   paid ? (
     <span
-      className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-100 text-emerald-600"
+      className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-100 border-2 border-emerald-500 text-emerald-700"
       title="Tither"
     >
       <Check className="w-4 h-4 stroke-[3]" />
     </span>
   ) : (
     <span
-      className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-100 text-rose-600"
+      className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-100 border-2 border-rose-500 text-rose-700"
       title="Non Tither"
     >
       <X className="w-4 h-4 stroke-[3]" />

@@ -51,7 +51,7 @@ export const ViewModeBar: React.FC<ViewModeBarProps> = ({
             type="button"
             onClick={() => onChange(m)}
             className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
-              active ? meta.activeClass : 'text-slate-500 hover:text-slate-800 hover:bg-white/70'
+              active ? meta.activeClass : 'text-slate-700 hover:text-slate-900 hover:bg-white/70'
             }`}
             title={`${meta.label} View`}
           >

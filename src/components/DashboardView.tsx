@@ -581,7 +581,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="care-card rounded-2xl p-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
         {/* Quick Filter Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <span className="text-[10px] font-extrabold text-slate-400 uppercase flex items-center gap-1 shrink-0 pl-1">
+          <span className="text-[10px] font-extrabold text-slate-600 uppercase flex items-center gap-1 shrink-0 pl-1">
             <Filter className="w-3 h-3 text-pink-500" />
             Filter
           </span>
@@ -630,11 +630,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               key={v.id}
               type="button"
               onClick={() => setDashView(v.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
-                dashView === v.id
-                  ? 'bg-white text-violet-700 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
+                    dashView === v.id
+                      ? 'bg-white text-violet-700 border border-purple-200 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
             >
               {v.icon}
               <span className="hidden sm:inline">{v.label}</span>
@@ -833,12 +833,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="inline-flex bg-purple-50 p-0.5 rounded-xl border border-purple-100">
+              <div className="inline-flex bg-purple-50 p-0.5 rounded-xl border border-purple-200">
                 <button
                   type="button"
                   onClick={() => setChartType('line')}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
-                    chartType === 'line' ? 'bg-white text-violet-700 shadow-xs' : 'text-slate-400'
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                    chartType === 'line'
+                      ? 'bg-white text-violet-700 border border-purple-200 shadow-xs'
+                      : 'text-slate-600'
                   }`}
                 >
                   Line
@@ -846,8 +848,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setChartType('bar')}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
-                    chartType === 'bar' ? 'bg-white text-pink-600 shadow-xs' : 'text-slate-400'
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                    chartType === 'bar'
+                      ? 'bg-white text-pink-600 border border-pink-200 shadow-xs'
+                      : 'text-slate-600'
                   }`}
                 >
                   Bar
@@ -1018,10 +1022,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           title={`4 W: ${d.cum4W}`}
                         />
                       </div>
-                      <span className="text-[10px] font-extrabold text-slate-600 group-hover:text-pink-600">
+                      <span className="text-[10px] font-extrabold text-slate-700 group-hover:text-pink-600">
                         {d.week.shortLabel}
                       </span>
-                      <span className="text-[9px] font-bold text-slate-400">
+                      <span className="text-[10px] font-bold text-slate-500">
                         {d.thisWeek}/{d.cum1W}/{d.cum4W}
                       </span>
                     </button>
@@ -1061,7 +1065,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       memberStats.filter((x) => x.stats.is4W)
                     )
                   }
-                  className="w-full flex items-center justify-between px-2 py-1 rounded-xl bg-violet-50 hover:bg-violet-100 text-[11px] font-extrabold text-violet-700 cursor-pointer"
+                  className="w-full flex items-center justify-between px-2 py-1 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-[11px] font-extrabold text-violet-800 cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-violet-600" /> 4 W+
@@ -1082,7 +1086,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       )
                     )
                   }
-                  className="w-full flex items-center justify-between px-2 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[11px] font-extrabold text-emerald-700 cursor-pointer"
+                  className="w-full flex items-center justify-between px-2 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[11px] font-extrabold text-emerald-800 cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> 1–3 W
@@ -1101,7 +1105,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       memberStats.filter((x) => x.stats.attendanceTotal === 0)
                     )
                   }
-                  className="w-full flex items-center justify-between px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-[11px] font-extrabold text-rose-600 cursor-pointer"
+                  className="w-full flex items-center justify-between px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-extrabold text-rose-700 cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> 0 W
@@ -1216,12 +1220,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="w-full text-left group cursor-pointer"
                 >
                   <div className="flex items-center justify-between text-[11px] font-bold mb-0.5">
-                    <span className="text-slate-600 group-hover:text-pink-600">{b.label}</span>
-                    <span className="text-slate-700 font-extrabold">
-                      {b.count} <span className="text-slate-400 font-semibold">({b.pct}%)</span>
+                    <span className="text-slate-700 group-hover:text-pink-600">{b.label}</span>
+                    <span className="text-slate-800 font-extrabold">
+                      {b.count} <span className="text-slate-500 font-bold">({b.pct}%)</span>
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-purple-50 overflow-hidden">
+                  <div className="h-2.5 w-full rounded-full bg-slate-100 border border-slate-300/80 overflow-hidden">
                     <div
                       className={`h-full rounded-full bg-gradient-to-r ${b.bar} transition-all duration-700`}
                       style={{ width: `${Math.max(b.pct, b.count > 0 ? 5 : 0)}%` }}
@@ -1266,25 +1270,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="rounded-2xl bg-white border border-purple-100 hover:border-pink-300 p-3 text-left space-y-2 transition-all cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-extrabold text-slate-500 uppercase truncate">
+                    <span className="text-[10px] font-extrabold text-slate-700 uppercase truncate">
                       {m.label}
                     </span>
                     <DeltaPill diff={diff} invertGood={m.invertGood} />
                   </div>
                   <div className="flex items-baseline justify-between">
-                    <span className="text-sm font-bold text-slate-400">{m.prev}</span>
-                    <span className="text-slate-300 text-xs">→</span>
+                    <span className="text-sm font-extrabold text-slate-600">{m.prev}</span>
+                    <span className="text-slate-500 font-bold text-xs">→</span>
                     <span className={`text-lg font-extrabold ${m.accent}`}>{m.curr}</span>
                   </div>
                   {/* Tiny animated dual-bar */}
                   <div className="space-y-1">
-                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-2 rounded-full bg-slate-100 border border-slate-300/70 overflow-hidden">
                       <div
                         className="h-full rounded-full bg-slate-300 transition-all duration-500"
                         style={{ width: `${Math.round((m.prev / maxVal) * 100)}%` }}
                       />
                     </div>
-                    <div className="h-1.5 rounded-full bg-purple-50 overflow-hidden">
+                    <div className="h-2 rounded-full bg-purple-50 border border-purple-200/70 overflow-hidden">
                       <div
                         className={`h-full rounded-full bg-gradient-to-r ${m.bar} transition-all duration-700`}
                         style={{ width: `${Math.round((m.curr / maxVal) * 100)}%` }}
@@ -1340,21 +1344,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </span>
                   </div>
                   <div className="grid grid-cols-4 gap-1 text-center text-[11px] font-extrabold">
-                    <div className="rounded-xl bg-emerald-50 py-1.5 text-emerald-700">
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 py-1.5 text-emerald-800">
                       {r.oneW}
-                      <div className="text-[9px] font-bold text-emerald-500">1W</div>
+                      <div className="text-[10px] font-bold text-emerald-700">1W</div>
                     </div>
-                    <div className="rounded-xl bg-violet-50 py-1.5 text-violet-700">
+                    <div className="rounded-xl bg-violet-50 border border-violet-200 py-1.5 text-violet-800">
                       {r.fourW}
-                      <div className="text-[9px] font-bold text-violet-500">4W</div>
+                      <div className="text-[10px] font-bold text-violet-700">4W</div>
                     </div>
-                    <div className="rounded-xl bg-amber-50 py-1.5 text-amber-700">
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 py-1.5 text-amber-800">
                       {r.tithePaid}
-                      <div className="text-[9px] font-bold text-amber-500">Tithe</div>
+                      <div className="text-[10px] font-bold text-amber-700">Tithe</div>
                     </div>
-                    <div className="rounded-xl bg-sky-50 py-1.5 text-sky-700">
+                    <div className="rounded-xl bg-sky-50 border border-sky-200 py-1.5 text-sky-800">
                       {r.preachingDays}d
-                      <div className="text-[9px] font-bold text-sky-500">Preach</div>
+                      <div className="text-[10px] font-bold text-sky-700">Preach</div>
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-1 border-t border-purple-50">
@@ -1382,7 +1386,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="overflow-x-auto care-scroll">
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-purple-100 text-slate-400 uppercase text-[10px]">
+                  <tr className="border-b border-purple-100 text-slate-600 uppercase text-[10px]">
                     <th className="py-2 px-3 text-left font-extrabold">Name</th>
                     <th className="py-2 px-2 text-center font-extrabold">Members</th>
                     <th className="py-2 px-2 text-center font-extrabold text-emerald-600">1 W</th>
@@ -1527,14 +1531,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
-                      <span className="px-1.5 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-pink-50 border border-pink-200 text-pink-700 text-[10px] font-extrabold">
                         W:{stats.attendanceTotal}
                       </span>
                       <span
-                        className={`p-1 rounded-full ${
+                        className={`p-1 rounded-full border ${
                           stats.tithePaidAny
-                            ? 'bg-emerald-100 text-emerald-600'
-                            : 'bg-rose-100 text-rose-600'
+                            ? 'bg-emerald-100 border-emerald-500 text-emerald-700'
+                            : 'bg-rose-100 border-rose-500 text-rose-700'
                         }`}
                         title={stats.tithePaidAny ? 'Tither' : 'Non Tither'}
                       >
@@ -1544,16 +1548,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <X className="w-3 h-3 stroke-[3]" />
                         )}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-extrabold">
                         P:{stats.preachingTotalDays}d
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-extrabold">
                         V:{stats.visitsCount}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-extrabold">
                         EA:{academy.elohimPct}%
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-lg bg-teal-50 text-teal-700 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 text-[10px] font-extrabold">
                         PA:{academy.preachingPct}%
                       </span>
                       {member.phone && (
@@ -1615,7 +1619,7 @@ const RingKpiCard: React.FC<{
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1">
           {icon}
-          <span className="text-[10px] font-extrabold text-slate-400 uppercase truncate">
+          <span className="text-[10px] font-extrabold text-slate-600 uppercase truncate">
             {title}
           </span>
         </div>
@@ -1625,7 +1629,7 @@ const RingKpiCard: React.FC<{
             <DeltaPill diff={delta} invertGood={invertGood} suffix={deltaSuffix} />
           )}
         </div>
-        <p className="text-[10px] font-semibold text-slate-400 truncate mt-1">{subtitle}</p>
+        <p className="text-[10px] font-bold text-slate-500 truncate mt-1">{subtitle}</p>
       </div>
 
       {/* Circular Gauge */}
@@ -1645,7 +1649,7 @@ const RingKpiCard: React.FC<{
             className="ring-transition"
           />
         </svg>
-        <span className="absolute text-[10px] font-extrabold text-slate-700">{pct}%</span>
+        <span className="absolute text-[10px] font-extrabold text-slate-800">{pct}%</span>
       </div>
     </button>
   );
@@ -1711,7 +1715,7 @@ const WorshipDonut: React.FC<{ total: number; fourW: number; midW: number; zeroW
       </svg>
       <div className="absolute text-center">
         <div className="text-base font-extrabold text-slate-800 leading-none">{total}</div>
-        <div className="text-[9px] font-bold text-slate-400 uppercase mt-0.5">Total</div>
+        <div className="text-[10px] font-extrabold text-slate-600 uppercase mt-0.5">Total</div>
       </div>
     </div>
   );
@@ -1724,8 +1728,8 @@ const DeltaPill: React.FC<{ diff: number; invertGood?: boolean; suffix?: string 
 }) => {
   if (diff === 0) {
     return (
-      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[9px] font-extrabold">
-        <Minus className="w-2.5 h-2.5" />0
+      <span className="care-delta-neutral inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold leading-none shadow-xs">
+        <Minus className="w-3 h-3 stroke-[2.5]" />0
       </span>
     );
   }
@@ -1733,14 +1737,14 @@ const DeltaPill: React.FC<{ diff: number; invertGood?: boolean; suffix?: string 
   const isGood = invertGood ? !isPositive : isPositive;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${
-        isGood ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-600'
+      className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold leading-none shadow-xs ${
+        isGood ? 'care-delta-good' : 'care-delta-bad'
       }`}
     >
       {isPositive ? (
-        <ArrowUpRight className="w-2.5 h-2.5" />
+        <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />
       ) : (
-        <ArrowDownRight className="w-2.5 h-2.5" />
+        <ArrowDownRight className="w-3 h-3 stroke-[2.5]" />
       )}
       {isPositive ? `+${diff}` : diff}
       {suffix}
@@ -1753,7 +1757,7 @@ const MiniDiff: React.FC<{ diff: number }> = ({ diff }) => {
   return (
     <span
       className={`text-[10px] font-extrabold ${
-        diff > 0 ? 'text-emerald-500' : 'text-rose-500'
+        diff > 0 ? 'text-emerald-700' : 'text-rose-700'
       }`}
     >
       ({diff > 0 ? `+${diff}` : diff})

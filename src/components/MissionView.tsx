@@ -28,7 +28,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: '0 Worship',
     category: 'Worship',
     pillClass: 'from-rose-500 to-pink-500',
-    badgeClass: 'bg-rose-100 text-rose-700',
+    badgeClass: 'bg-rose-100 text-rose-800 border border-rose-400',
     match: (s) => s.attendanceTotal === 0,
   },
   {
@@ -36,7 +36,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: '1 Worship',
     category: 'Worship',
     pillClass: 'from-orange-500 to-amber-500',
-    badgeClass: 'bg-orange-100 text-orange-700',
+    badgeClass: 'bg-orange-100 text-orange-800 border border-orange-400',
     match: (s) => s.attendanceTotal === 1,
   },
   {
@@ -44,7 +44,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: '2 Worship',
     category: 'Worship',
     pillClass: 'from-amber-500 to-yellow-500',
-    badgeClass: 'bg-amber-100 text-amber-800',
+    badgeClass: 'bg-amber-100 text-amber-900 border border-amber-500',
     match: (s) => s.attendanceTotal === 2,
   },
   {
@@ -52,7 +52,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: '3 Worship',
     category: 'Worship',
     pillClass: 'from-teal-500 to-emerald-500',
-    badgeClass: 'bg-teal-100 text-teal-700',
+    badgeClass: 'bg-teal-100 text-teal-800 border border-teal-500',
     match: (s) => s.attendanceTotal === 3,
   },
   {
@@ -60,15 +60,15 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: 'Tithe 0',
     category: 'Tithe',
     pillClass: 'from-pink-600 to-rose-600',
-    badgeClass: 'bg-pink-100 text-pink-700',
+    badgeClass: 'bg-pink-100 text-pink-800 border border-pink-400',
     match: (s) => !s.tithePaidAny,
   },
   {
     id: 'p0',
     label: 'Preaching 0',
     category: 'Preaching',
-    pillClass: 'from-slate-500 to-slate-600',
-    badgeClass: 'bg-slate-100 text-slate-700',
+    pillClass: 'from-slate-600 to-slate-700',
+    badgeClass: 'bg-slate-200 text-slate-800 border border-slate-400',
     match: (s) => s.preachingTotalDays === 0,
   },
   {
@@ -76,7 +76,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: 'Preaching 1~4',
     category: 'Preaching',
     pillClass: 'from-sky-500 to-blue-500',
-    badgeClass: 'bg-sky-100 text-sky-700',
+    badgeClass: 'bg-sky-100 text-sky-800 border border-sky-400',
     match: (s) => s.preachingTotalDays >= 1 && s.preachingTotalDays <= 4,
   },
   {
@@ -84,7 +84,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: 'Preaching 5~8',
     category: 'Preaching',
     pillClass: 'from-indigo-500 to-violet-500',
-    badgeClass: 'bg-indigo-100 text-indigo-700',
+    badgeClass: 'bg-indigo-100 text-indigo-800 border border-indigo-400',
     match: (s) => s.preachingTotalDays >= 5 && s.preachingTotalDays <= 8,
   },
   {
@@ -92,7 +92,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: 'Preaching 9~12',
     category: 'Preaching',
     pillClass: 'from-violet-500 to-purple-600',
-    badgeClass: 'bg-violet-100 text-violet-700',
+    badgeClass: 'bg-violet-100 text-violet-800 border border-violet-400',
     match: (s) => s.preachingTotalDays >= 9 && s.preachingTotalDays <= 12,
   },
   {
@@ -100,7 +100,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: 'Preaching 12+',
     category: 'Preaching',
     pillClass: 'from-emerald-500 to-green-600',
-    badgeClass: 'bg-emerald-100 text-emerald-700',
+    badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-500',
     match: (s) => s.preachingTotalDays > 12,
   },
   {
@@ -108,7 +108,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: 'Visit 0',
     category: 'Visit',
     pillClass: 'from-rose-500 to-orange-500',
-    badgeClass: 'bg-rose-100 text-rose-700',
+    badgeClass: 'bg-rose-100 text-rose-800 border border-rose-400',
     match: (s) => !s.visitedAny,
   },
   {
@@ -116,7 +116,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: 'Elohim 0%',
     category: 'Academy',
     pillClass: 'from-indigo-500 to-purple-500',
-    badgeClass: 'bg-indigo-100 text-indigo-700',
+    badgeClass: 'bg-indigo-100 text-indigo-800 border border-indigo-400',
     match: (_s, a) => a.elohimChecks === 0,
   },
   {
@@ -124,7 +124,7 @@ const MISSION_BUCKETS: MissionBucket[] = [
     label: 'P.Acad 0%',
     category: 'Academy',
     pillClass: 'from-teal-500 to-emerald-500',
-    badgeClass: 'bg-teal-100 text-teal-700',
+    badgeClass: 'bg-teal-100 text-teal-800 border border-teal-500',
     match: (_s, a) => a.preachingChecks === 0,
   },
 ];
@@ -218,14 +218,14 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
               <div className="flex items-center justify-between">
                 <span
                   className={`text-[10px] font-extrabold uppercase tracking-wider ${
-                    isSelected ? 'text-white/80' : 'text-slate-400'
+                    isSelected ? 'text-white/95' : 'text-slate-600'
                   }`}
                 >
                   {b.category}
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-full text-xs font-extrabold animate-mission-blink ${
-                    isSelected ? 'bg-white/25 text-white' : b.badgeClass
+                    isSelected ? 'bg-black/25 border border-white/60 text-white' : b.badgeClass
                   }`}
                 >
                   {count}
@@ -256,12 +256,12 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                   className="w-full text-left space-y-1 group cursor-pointer"
                 >
                   <div className="flex items-center justify-between text-xs font-extrabold">
-                    <span className="text-slate-700 group-hover:text-pink-600">{b.label}</span>
-                    <span className="text-slate-500">
-                      {cnt} <span className="text-[10px] text-slate-400">({pct}%)</span>
+                    <span className="text-slate-800 group-hover:text-pink-600">{b.label}</span>
+                    <span className="text-slate-700">
+                      {cnt} <span className="text-[10px] text-slate-500 font-bold">({pct}%)</span>
                     </span>
                   </div>
-                  <div className="h-2.5 w-full rounded-full bg-purple-50 overflow-hidden">
+                  <div className="h-2.5 w-full rounded-full bg-slate-100 border border-slate-300/70 overflow-hidden">
                     <div
                       className={`h-full rounded-full bg-gradient-to-r ${b.pillClass} transition-all duration-500`}
                       style={{ width: `${Math.max(pct, cnt > 0 ? 4 : 0)}%` }}
@@ -324,14 +324,14 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                     <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
                     <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                     <div className="flex flex-wrap gap-1 mt-2">
-                      <span className="px-1.5 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-pink-50 border border-pink-200 text-pink-800 text-[10px] font-extrabold">
                         W:{stats.attendanceTotal}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold ${
+                        className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${
                           stats.tithePaidAny
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-rose-50 text-rose-600'
+                            ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                            : 'bg-rose-50 border-rose-400 text-rose-700'
                         }`}
                       >
                         T:
@@ -341,16 +341,16 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                           <X className="w-3 h-3 stroke-[3]" />
                         )}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-extrabold">
                         P:{stats.preachingTotalDays}d
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-extrabold">
                         V:{stats.visitsCount}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-extrabold">
                         EA:{academy.elohimPct}%
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-lg bg-teal-50 text-teal-700 text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-extrabold">
                         PA:{academy.preachingPct}%
                       </span>
                     </div>
@@ -497,7 +497,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                               {member.phone}
                             </a>
                           ) : (
-                            <span className="text-slate-300">—</span>
+                            <span className="text-slate-500 font-bold">—</span>
                           )}
                         </td>
                       </tr>

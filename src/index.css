@@ -93,12 +93,51 @@
 }
 
 /* Stronger Text Contrast Across Light Mode */
-.text-slate-800 { color: #151136; }
-.text-slate-700 { color: #26204a; }
-.text-slate-600 { color: #362e5e; }
-.text-slate-500 { color: #473f6e; }
-.text-slate-400 { color: #5c5480; }
-.text-slate-300 { color: #7a719c; }
+.text-slate-800 { color: #120e30; }
+.text-slate-700 { color: #201a45; }
+.text-slate-600 { color: #2e2658; }
+.text-slate-500 { color: #3c3468; }
+.text-slate-400 { color: #4c4378; }
+.text-slate-300 { color: #645b8f; }
+
+/* Stronger Neutral Pill / Track Surfaces (Light Mode) */
+.bg-slate-50 { background-color: #ede8f6; }
+.bg-slate-100 { background-color: #e2dcef; }
+.bg-slate-200 { background-color: #cfc7e3; }
+.bg-slate-300 { background-color: #8d82b0; }
+
+/* Dedicated High-Contrast Delta & Neutral Status Pills */
+.care-delta-neutral {
+  background-color: #e7e1f4;
+  border: 1.5px solid #8c7db5;
+  color: #1e1747;
+}
+.care-delta-good {
+  background-color: #d1fae5;
+  border: 1.5px solid #059669;
+  color: #065f46;
+}
+.care-delta-bad {
+  background-color: #ffe4e6;
+  border: 1.5px solid #e11d48;
+  color: #9f1239;
+}
+
+html.dark .care-delta-neutral {
+  background-color: #312a63 !important;
+  border: 1.5px solid rgba(229, 185, 76, 0.72) !important;
+  color: #fef3c7 !important;
+}
+html.dark .care-delta-good {
+  background-color: rgba(16, 185, 129, 0.28) !important;
+  border: 1.5px solid #34d399 !important;
+  color: #a7f3d0 !important;
+}
+html.dark .care-delta-bad {
+  background-color: rgba(244, 63, 94, 0.28) !important;
+  border: 1.5px solid #fb7185 !important;
+  color: #fecdd3 !important;
+}
 
 /* Crisp Visible Borders for Sub-Cards, Badges, Buttons & Dividers */
 .border-purple-50,
@@ -286,9 +325,21 @@ html.dark .bg-white\/60 {
   background-color: #1c1742 !important;
 }
 
-html.dark .bg-slate-50,
+html.dark .bg-slate-50 {
+  background-color: #252052 !important;
+}
+
 html.dark .bg-slate-100 {
-  background-color: #252050 !important;
+  background-color: #302a63 !important;
+}
+
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/80 {
+  background-color: #3c3478 !important;
+}
+
+html.dark .bg-slate-300 {
+  background-color: #8f84bf !important;
 }
 
 html.dark .bg-purple-50,
@@ -378,55 +429,65 @@ html.dark .bg-orange-100 {
 
 /* Dark Mode Text Contrast (Bright Crisp Pearl & Luminous Jewel Tones) */
 html.dark .text-slate-800,
+html.dark .text-slate-900,
 html.dark .text-indigo-950,
 html.dark .text-indigo-900 { color: #f8f4e8 !important; }
 
 html.dark .text-indigo-950\/75,
-html.dark .text-indigo-950\/65 { color: #ddd6f3 !important; }
+html.dark .text-indigo-950\/65 { color: #e4def7 !important; }
 
 html.dark .text-slate-700,
-html.dark .text-slate-600 { color: #e4def7 !important; }
+html.dark .text-slate-600 { color: #ece7fb !important; }
 
 html.dark .text-slate-500,
-html.dark .text-slate-400 { color: #beb3de !important; }
+html.dark .text-slate-400 { color: #d8d0f2 !important; }
 
-html.dark .text-slate-300 { color: #9a8ec2 !important; }
+html.dark .text-slate-300 { color: #c4b9e6 !important; }
 
+html.dark .text-violet-900,
 html.dark .text-violet-800,
 html.dark .text-violet-700,
 html.dark .text-violet-600,
-html.dark .text-purple-600 { color: #c4b5fd !important; }
+html.dark .text-purple-700,
+html.dark .text-purple-600 { color: #d4c8ff !important; }
 
+html.dark .text-pink-900,
 html.dark .text-pink-800,
 html.dark .text-pink-700,
 html.dark .text-pink-600,
-html.dark .text-pink-500 { color: #f9a8d4 !important; }
+html.dark .text-pink-500 { color: #fbcfe8 !important; }
 
+html.dark .text-rose-800,
 html.dark .text-rose-700,
 html.dark .text-rose-600,
 html.dark .text-rose-500,
-html.dark .text-rose-900 { color: #fda4af !important; }
+html.dark .text-rose-900 { color: #fecdd3 !important; }
 
 html.dark .text-amber-900,
 html.dark .text-amber-800,
 html.dark .text-amber-700,
-html.dark .text-amber-600 { color: #fcd34d !important; }
+html.dark .text-amber-600 { color: #fde68a !important; }
 
+html.dark .text-emerald-800,
 html.dark .text-emerald-700,
 html.dark .text-emerald-600,
-html.dark .text-emerald-500 { color: #6ee7b7 !important; }
+html.dark .text-emerald-500 { color: #a7f3d0 !important; }
 
+html.dark .text-sky-800,
 html.dark .text-sky-700,
 html.dark .text-sky-600,
-html.dark .text-sky-500 { color: #7dd3fc !important; }
+html.dark .text-sky-500 { color: #bae6fd !important; }
 
+html.dark .text-indigo-800,
 html.dark .text-indigo-700,
-html.dark .text-indigo-600 { color: #a5b4fc !important; }
+html.dark .text-indigo-600 { color: #c7d2fe !important; }
 
+html.dark .text-teal-800,
 html.dark .text-teal-700,
-html.dark .text-teal-600 { color: #5eead4 !important; }
+html.dark .text-teal-600 { color: #99f6e4 !important; }
 
-html.dark .text-orange-700 { color: #fdba74 !important; }
+html.dark .text-orange-800,
+html.dark .text-orange-700 { color: #fed7aa !important; }
 
 /* Dark Mode Crisp Borders & Table Gridlines */
 html.dark .border-purple-50,

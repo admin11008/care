@@ -19,11 +19,11 @@ export const MemberHierarchyBadges: React.FC<MemberHierarchyBadgesProps> = ({
 }) => {
   const f = getMemberHierarchyFields(member, hierarchy);
   const items = [
-    { label: 'Main Zion', value: f.project, cls: 'bg-pink-50 text-pink-700 border-pink-100' },
-    { label: 'Zion', value: f.area, cls: 'bg-violet-50 text-violet-700 border-violet-100' },
-    { label: 'Age', value: f.age, cls: 'bg-sky-50 text-sky-700 border-sky-100' },
-    { label: 'Group', value: f.group, cls: 'bg-amber-50 text-amber-700 border-amber-100' },
-    { label: 'Unit', value: f.unit, cls: 'bg-emerald-50 text-emerald-700 border-emerald-100' },
+    { label: 'Main Zion', value: f.project, cls: 'bg-pink-50 text-pink-800 border-pink-300' },
+    { label: 'Zion', value: f.area, cls: 'bg-violet-50 text-violet-800 border-violet-300' },
+    { label: 'Age', value: f.age, cls: 'bg-sky-50 text-sky-800 border-sky-300' },
+    { label: 'Group', value: f.group, cls: 'bg-amber-50 text-amber-900 border-amber-400' },
+    { label: 'Unit', value: f.unit, cls: 'bg-emerald-50 text-emerald-800 border-emerald-400' },
   ].filter((x) => x.value !== '—');
 
   if (items.length === 0) return null;
@@ -34,7 +34,7 @@ export const MemberHierarchyBadges: React.FC<MemberHierarchyBadgesProps> = ({
         <span
           key={item.label}
           className={`inline-flex items-center gap-1 rounded-md border font-bold ${item.cls} ${
-            compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[10px]'
+            compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[10px]'
           }`}
           title={item.label}
         >

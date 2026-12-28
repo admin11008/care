@@ -261,3 +261,58 @@ export function formatNodeWithIdentity(
   if (kind === 'age') return node.name;
   return `${node.name} (${code})`;
 }
+
+/**
+ * Strips leading `G` or `U` from immutable short codes (`G1` -> `1`, `U2` -> `2`)
+ * for compact table columns where the column header already says "Group" / "Unit".
+ */
+export function stripPrefixNum(code: string): string {
+  const m = code.match(/^[GU](\d+)$/i);
+  return m ? m[1] : code;
+}
+
+/**
+ * Computes consistent historical display order numbers (`1, 2, 3...` per Unit)
+ * for all active members, preserving explicit saved `member.order` numbers and
+ * filling unnumbered legacy members sequentially by `createdAt` -> `name`.
+ */
+export function computeHistoricalOrderMap(members: Member[]): {
+  displayOrderById: Record<string, number>;
+  missingOrderUpdates: { id: string; order: number }[];
+} {
+  const byUnit = new Map<string, Member[]>();
+  members.forEach((m) => {
+    if (m.deleted) return;
+    const arr = byUnit.get(m.unitId) || [];
+    arr.push(m);
+    byUnit.set(m.unitId, arr);
+  });
+
+  const displayMap: Record<string, number> = {};
+  const missing: { id: string; order: number }[] = [];
+
+  byUnit.forEach((list) => {
+    const numbered = list.filter((m) => typeof m.order === 'number' && m.order > 0);
+    const unnumbered = list
+      .filter((m) => !(typeof m.order === 'number' && m.order > 0))
+      .sort((a, b) => {
+        const cDiff = (a.createdAt ?? 0) - (b.createdAt ?? 0);
+        if (cDiff !== 0) return cDiff;
+        return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+      });
+
+    let maxOrd = 0;
+    numbered.forEach((m) => {
+      displayMap[m.id] = m.order as number;
+      if ((m.order as number) > maxOrd) maxOrd = m.order as number;
+    });
+
+    unnumbered.forEach((m) => {
+      maxOrd += 1;
+      displayMap[m.id] = maxOrd;
+      missing.push({ id: m.id, order: maxOrd });
+    });
+  });
+
+  return { displayOrderById: displayMap, missingOrderUpdates: missing };
+}

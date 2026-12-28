@@ -11,6 +11,16 @@ import {
 } from '../utils/calendar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { AutoScrollStrip } from './AutoScrollStrip';
+import {
+  getAgeOrderIndex,
+  getAgeShortCode,
+  getGroupOrderIndex,
+  getGroupShortCode,
+  getUnitOrderIndex,
+  getUnitShortCode,
+  stripPrefixNum,
+} from '../utils/ordering';
 import {
   Activity,
   ArrowDownRight,
@@ -97,6 +107,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [dashFilter, setDashFilter] = useState<DashFilter>('all');
   const [chartType, setChartType] = useState<'line' | 'bar'>('line');
   const [breakdownSort, setBreakdownSort] = useState<BreakdownSort>('name');
+  const [onlyActiveBreakdown, setOnlyActiveBreakdown] = useState<boolean>(true);
   const [activeWeekIdx, setActiveWeekIdx] = useState<number | null>(null);
 
   // Interactive Click-to-Inspect Detail Drawer state
@@ -265,14 +276,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     });
   }, [weeks, memberStats, recordsByMember]);
 
-  // Child Breakdown (e.g. Group Leader sees Each Unit; Area Leader sees Each Age, etc.)
+  // Child Breakdown (follows exact Members Table Format Order & short codes!)
   const breakdown = useMemo(() => {
-    const computeRow = (id: string, name: string, subset: MemberWithStats[]) => {
+    interface RowMeta {
+      projectName?: string;
+      areaName?: string;
+      ageCode?: string;
+      groupNum?: string;
+      unitNum?: string;
+      ageOrder?: number;
+      groupOrder?: number;
+      unitOrder?: number;
+    }
+
+    const computeRow = (id: string, name: string, subset: MemberWithStats[], meta: RowMeta = {}) => {
       const curr = summarize(subset, false);
       const prev = summarize(subset, true);
       return {
         id,
         name,
+        meta,
         total: curr.total,
         oneW: curr.oneW,
         oneWPct: curr.oneWPct,
@@ -295,10 +318,49 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       };
     };
 
+    const getUnitMeta = (u: { projectId: string; areaId: string; ageId: string; groupId: string; name: string; code?: string; orderIndex?: number }): RowMeta => {
+      const p = fullHierarchy.projects.find((x) => x.id === u.projectId);
+      const a = fullHierarchy.areas.find((x) => x.id === u.areaId);
+      const ag = fullHierarchy.ages.find((x) => x.id === u.ageId);
+      const g = fullHierarchy.groups.find((x) => x.id === u.groupId);
+      return {
+        projectName: p?.name || '—',
+        areaName: a?.name || '—',
+        ageCode: getAgeShortCode(ag),
+        groupNum: stripPrefixNum(getGroupShortCode(g)),
+        unitNum: stripPrefixNum(getUnitShortCode(u)),
+        ageOrder: getAgeOrderIndex(ag),
+        groupOrder: getGroupOrderIndex(g),
+        unitOrder: getUnitOrderIndex(u),
+      };
+    };
+
+    const getGroupMeta = (g: { projectId: string; areaId: string; ageId: string; name: string; code?: string; orderIndex?: number }): RowMeta => {
+      const p = fullHierarchy.projects.find((x) => x.id === g.projectId);
+      const a = fullHierarchy.areas.find((x) => x.id === g.areaId);
+      const ag = fullHierarchy.ages.find((x) => x.id === g.ageId);
+      return {
+        projectName: p?.name || '—',
+        areaName: a?.name || '—',
+        ageCode: getAgeShortCode(ag),
+        groupNum: stripPrefixNum(getGroupShortCode(g)),
+        ageOrder: getAgeOrderIndex(ag),
+        groupOrder: getGroupOrderIndex(g),
+      };
+    };
+
     const sortRows = (rows: ReturnType<typeof computeRow>[]) => {
       return [...rows].sort((a, b) => {
-        if (breakdownSort === 'name')
+        if (breakdownSort === 'name') {
+          const pCmp = (a.meta.projectName || a.name).localeCompare(b.meta.projectName || b.name, undefined, { numeric: true });
+          if (pCmp !== 0) return pCmp;
+          const arCmp = (a.meta.areaName || '').localeCompare(b.meta.areaName || '', undefined, { numeric: true });
+          if (arCmp !== 0) return arCmp;
+          if ((a.meta.ageOrder ?? 0) !== (b.meta.ageOrder ?? 0)) return (a.meta.ageOrder ?? 0) - (b.meta.ageOrder ?? 0);
+          if ((a.meta.groupOrder ?? 0) !== (b.meta.groupOrder ?? 0)) return (a.meta.groupOrder ?? 0) - (b.meta.groupOrder ?? 0);
+          if ((a.meta.unitOrder ?? 0) !== (b.meta.unitOrder ?? 0)) return (a.meta.unitOrder ?? 0) - (b.meta.unitOrder ?? 0);
           return a.name.localeCompare(b.name, undefined, { numeric: true });
+        }
         if (breakdownSort === 'oneW') return b.oneW - a.oneW;
         if (breakdownSort === 'fourW') return b.fourW - a.fourW;
         if (breakdownSort === 'zeroW') return b.zeroW - a.zeroW;
@@ -315,18 +377,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (scope.groupId !== 'all') {
       const units = scopedHierarchy.units.filter((u) => u.groupId === scope.groupId);
       if (units.length === 0) return null;
+      const allRows = sortRows(
+        units.map((u) =>
+          computeRow(u.id, u.name, memberStats.filter((x) => x.member.unitId === u.id), getUnitMeta(u))
+        )
+      );
       return {
         title: 'Each Unit Breakdown',
         levelKey: 'unitId' as const,
-        rows: sortRows(
-          units.map((u) =>
-            computeRow(
-              u.id,
-              u.name,
-              memberStats.filter((x) => x.member.unitId === u.id)
-            )
-          )
-        ),
+        kind: 'unit' as const,
+        allRows,
+        activeCount: allRows.filter((r) => r.total > 0).length,
       };
     }
 
@@ -339,35 +400,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (visibleGroups.length === 1) {
       const units = scopedHierarchy.units.filter((u) => u.groupId === visibleGroups[0].id);
       if (units.length > 0) {
+        const allRows = sortRows(
+          units.map((u) =>
+            computeRow(u.id, u.name, memberStats.filter((x) => x.member.unitId === u.id), getUnitMeta(u))
+          )
+        );
         return {
           title: 'Each Unit Breakdown',
           levelKey: 'unitId' as const,
-          rows: sortRows(
-            units.map((u) =>
-              computeRow(
-                u.id,
-                u.name,
-                memberStats.filter((x) => x.member.unitId === u.id)
-              )
-            )
-          ),
+          kind: 'unit' as const,
+          allRows,
+          activeCount: allRows.filter((r) => r.total > 0).length,
         };
       }
     }
 
     if (visibleGroups.length > 1 && scope.ageId !== 'all') {
+      const allRows = sortRows(
+        visibleGroups.map((g) =>
+          computeRow(g.id, g.name, memberStats.filter((x) => x.member.groupId === g.id), getGroupMeta(g))
+        )
+      );
       return {
         title: 'Each Group Breakdown',
         levelKey: 'groupId' as const,
-        rows: sortRows(
-          visibleGroups.map((g) =>
-            computeRow(
-              g.id,
-              g.name,
-              memberStats.filter((x) => x.member.groupId === g.id)
-            )
-          )
-        ),
+        kind: 'group' as const,
+        allRows,
+        activeCount: allRows.filter((r) => r.total > 0).length,
       };
     }
 
@@ -375,18 +434,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       (a) => scope.projectId === 'all' || a.projectId === scope.projectId
     );
     if (visibleAreas.length > 1 && scope.areaId === 'all') {
+      const allRows = sortRows(
+        visibleAreas.map((a) =>
+          computeRow(a.id, a.name, memberStats.filter((x) => x.member.areaId === a.id), {
+            areaName: a.name,
+            projectName: fullHierarchy.projects.find((p) => p.id === a.projectId)?.name || '—',
+          })
+        )
+      );
       return {
         title: 'Each Zion Breakdown',
         levelKey: 'areaId' as const,
-        rows: sortRows(
-          visibleAreas.map((a) =>
-            computeRow(
-              a.id,
-              a.name,
-              memberStats.filter((x) => x.member.areaId === a.id)
-            )
-          )
-        ),
+        kind: 'area' as const,
+        allRows,
+        activeCount: allRows.filter((r) => r.total > 0).length,
       };
     }
 
@@ -397,23 +458,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         (scope.ageId === 'all' || u.ageId === scope.ageId)
     );
     if (visibleUnits.length > 1) {
+      const allRows = sortRows(
+        visibleUnits.map((u) =>
+          computeRow(u.id, u.name, memberStats.filter((x) => x.member.unitId === u.id), getUnitMeta(u))
+        )
+      );
       return {
         title: 'Units Overview',
         levelKey: 'unitId' as const,
-        rows: sortRows(
-          visibleUnits.map((u) =>
-            computeRow(
-              u.id,
-              u.name,
-              memberStats.filter((x) => x.member.unitId === u.id)
-            )
-          )
-        ),
+        kind: 'unit' as const,
+        allRows,
+        activeCount: allRows.filter((r) => r.total > 0).length,
       };
     }
 
     return null;
-  }, [scope, scopedHierarchy, memberStats, breakdownSort]);
+  }, [scope, scopedHierarchy, fullHierarchy, memberStats, breakdownSort]);
+
+  const breakdownRows = useMemo(() => {
+    if (!breakdown) return [];
+    if (onlyActiveBreakdown && breakdown.activeCount > 0) {
+      return breakdown.allRows.filter((r) => r.total > 0);
+    }
+    return breakdown.allRows;
+  }, [breakdown, onlyActiveBreakdown]);
 
   const openDetails = (
     title: string,
@@ -579,8 +647,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     <div className="space-y-3.5">
       {/* Compact Dashboard Control Bar: Views + Filters */}
       <div className="care-card rounded-2xl p-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
-        {/* Quick Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {/* Quick Filter Chips (Auto-scrolls gently if overflowing) */}
+        <AutoScrollStrip className="flex items-center gap-1.5">
           <span className="text-[10px] font-extrabold text-slate-600 uppercase flex items-center gap-1 shrink-0 pl-1">
             <Filter className="w-3 h-3 text-pink-500" />
             Filter
@@ -613,7 +681,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {f.label}
             </button>
           ))}
-        </div>
+        </AutoScrollStrip>
 
         {/* View Mode Switcher */}
         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-purple-50/90 border border-purple-100 self-start lg:self-auto shrink-0">
@@ -1302,14 +1370,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* PER-UNIT / GROUP / AREA BREAKDOWN (Table or Cards + Sort + Click to Inspect or Drill Down) */}
-      {showBreakdown && breakdown && breakdown.rows.length > 0 && (
+      {/* PER-UNIT / GROUP / AREA BREAKDOWN (Canonical Format Order + Active Only toggle!) */}
+      {showBreakdown && breakdown && breakdown.allRows.length > 0 && (
         <div className="care-card rounded-3xl p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-violet-500" />
-              {breakdown.title}
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-violet-500" />
+                {breakdown.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setOnlyActiveBreakdown((v) => !v)}
+                className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold border transition-all cursor-pointer ${
+                  onlyActiveBreakdown
+                    ? 'bg-emerald-100 border-emerald-500 text-emerald-900'
+                    : 'bg-slate-100 border-slate-400 text-slate-800'
+                }`}
+                title="Hide empty 0-member rows so only active Units/Groups show"
+              >
+                {onlyActiveBreakdown
+                  ? `Active (${breakdown.activeCount}) · Show All (${breakdown.allRows.length})`
+                  : `Showing All (${breakdown.allRows.length}) · Active Only (${breakdown.activeCount})`}
+              </button>
+            </div>
             <div className="flex items-center gap-1.5">
               <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
               <select
@@ -1317,7 +1401,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onChange={(e) => setBreakdownSort(e.target.value as BreakdownSort)}
                 className="px-2.5 py-1.5 rounded-xl bg-white border border-purple-100 text-[11px] font-bold text-slate-700 outline-none"
               >
-                <option value="name">Sort: Name</option>
+                <option value="name">Sort: Format Order</option>
                 <option value="oneW">Sort: Most 1 W</option>
                 <option value="fourW">Sort: Most 4 W</option>
                 <option value="zeroW">Sort: Most 0 W</option>
@@ -1332,14 +1416,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           {dashView === 'cards' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-              {breakdown.rows.map((r) => (
+              {breakdownRows.map((r) => (
                 <div
                   key={r.id}
                   className="rounded-2xl bg-white border border-purple-100 p-3.5 space-y-2.5 hover:border-pink-300 transition-all"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-extrabold text-slate-800 truncate">{r.name}</span>
-                    <span className="px-2 py-0.5 rounded-lg bg-purple-50 text-violet-700 text-[11px] font-extrabold">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-sm font-extrabold text-slate-800 truncate block">
+                        {breakdown.kind === 'unit'
+                          ? `${r.meta.ageCode} · G${r.meta.groupNum} · U${r.meta.unitNum}`
+                          : breakdown.kind === 'group'
+                          ? `${r.meta.ageCode} · Group ${r.meta.groupNum}`
+                          : r.name}
+                      </span>
+                      {r.meta.areaName && (
+                        <span className="text-[10px] font-bold text-slate-500 truncate block">
+                          {r.meta.areaName}
+                        </span>
+                      )}
+                    </div>
+                    <span className="px-2 py-0.5 rounded-lg bg-purple-100 border border-purple-300 text-violet-800 text-[11px] font-extrabold shrink-0">
                       {r.total}
                     </span>
                   </div>
@@ -1386,29 +1483,77 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="overflow-x-auto care-scroll">
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-purple-100 text-slate-600 uppercase text-[10px]">
-                    <th className="py-2 px-3 text-left font-extrabold">Name</th>
+                  <tr className="border-b-2 border-amber-400/70 bg-purple-50 text-slate-700 uppercase text-[10px]">
+                    {breakdown.kind === 'area' ? (
+                      <>
+                        <th className="py-2 px-2.5 text-left font-extrabold">Main Zion</th>
+                        <th className="py-2 px-2.5 text-left font-extrabold">Zion</th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="py-2 px-2 text-left font-extrabold">Zion</th>
+                        <th className="py-2 px-2 text-center font-extrabold">Age</th>
+                        <th className="py-2 px-2 text-center font-extrabold">Group</th>
+                        {breakdown.kind === 'unit' && (
+                          <th className="py-2 px-2 text-center font-extrabold">Unit</th>
+                        )}
+                      </>
+                    )}
                     <th className="py-2 px-2 text-center font-extrabold">Members</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-emerald-600">1 W</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-violet-600">4 W</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-rose-500">0 W</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-amber-600">Tithe</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-sky-600">Preaching</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-rose-600">Visit</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-indigo-600">Elohim</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-teal-600">P.Acad</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-emerald-700">1 W</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-violet-700">4 W</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-rose-700">0 W</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-amber-800">Tithe</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-sky-700">Preaching</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-rose-700">Visit</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-indigo-700">Elohim</th>
+                    <th className="py-2 px-2 text-center font-extrabold text-teal-700">P.Acad</th>
                     <th className="py-2 px-2 text-right font-extrabold">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {breakdown.rows.map((r) => (
+                  {breakdownRows.map((r) => (
                     <tr
                       key={r.id}
-                      className="border-b border-purple-50 hover:bg-pink-50/40 transition-colors"
+                      className="border-b border-purple-100 hover:bg-amber-50/40 transition-colors"
                     >
-                      <td className="py-2.5 px-3 font-extrabold text-slate-800 whitespace-nowrap">
-                        {r.name}
-                      </td>
+                      {breakdown.kind === 'area' ? (
+                        <>
+                          <td className="py-2 px-2.5 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-pink-50 border border-pink-300 text-pink-800 font-extrabold text-[11px]">
+                              {r.meta.projectName}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2.5 font-extrabold text-slate-800 whitespace-nowrap">
+                            {r.name}
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="py-2 px-2 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-violet-50 border border-violet-300 text-violet-800 font-extrabold text-[11px]">
+                              {r.meta.areaName}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-center whitespace-nowrap">
+                            <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-300 text-sky-900 font-extrabold text-[11px]">
+                              {r.meta.ageCode}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-center whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-400 text-amber-900 font-extrabold text-[11px]">
+                              {r.meta.groupNum}
+                            </span>
+                          </td>
+                          {breakdown.kind === 'unit' && (
+                            <td className="py-2 px-2 text-center whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-400 text-emerald-900 font-extrabold text-[11px]">
+                                {r.meta.unitNum}
+                              </span>
+                            </td>
+                          )}
+                        </>
+                      )}
                       <td className="py-2.5 px-2 text-center font-bold text-slate-600">{r.total}</td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-emerald-600 whitespace-nowrap">
                         {r.oneW}{' '}

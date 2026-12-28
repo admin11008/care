@@ -12,6 +12,7 @@ import { INITIAL_SCOPE, ScopeTabsBar, type ScopeSelection } from './components/S
 import { TitheView } from './components/TitheView';
 import { VisitView } from './components/VisitView';
 import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
+import { AutoScrollStrip } from './components/AutoScrollStrip';
 import type { InputSubTab, MainTab } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
@@ -359,7 +360,7 @@ export function App() {
         {activeTab === 'input' && (
           <div className="space-y-4">
             {/* Input Sub-Tabs: Attendance | Tithe | Preaching | Elohim Academy | Preaching Academy */}
-            <div className="care-card rounded-2xl p-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <AutoScrollStrip className="care-card rounded-2xl p-1.5 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setInputSubTab('attendance')}
@@ -432,7 +433,7 @@ export function App() {
                 <Home className="w-4 h-4 shrink-0" />
                 Visit
               </button>
-            </div>
+            </AutoScrollStrip>
 
             {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
             {inputSubTab === 'tithe' && <TitheView scope={scope} />}

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { computeAcademySummary, type AcademySummary } from '../utils/academies';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
+import { computeHistoricalOrderMap, stripPrefixNum } from '../utils/ordering';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
@@ -135,6 +136,16 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'format' | 'asc' | 'desc'>('format');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [filterAge, setFilterAge] = useState('');
+  const [filterGroup, setFilterGroup] = useState('');
+  const [filterUnit, setFilterUnit] = useState('');
+  const [filterOrder, setFilterOrder] = useState('');
+
+  const { displayOrderById } = useMemo(
+    () => computeHistoricalOrderMap(fullHierarchy.members),
+    [fullHierarchy.members]
+  );
 
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
   const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
@@ -166,8 +177,20 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
       list = list.filter(
         ({ member }) =>
           member.name.toLowerCase().includes(q) ||
+          (member.phone || '').toLowerCase().includes(q) ||
           getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
       );
+    }
+    if (filterAge || filterGroup || filterUnit || filterOrder.trim()) {
+      list = list.filter(({ member }) => {
+        const f = getMemberHierarchyFields(member, fullHierarchy);
+        if (filterAge && f.age !== filterAge) return false;
+        if (filterGroup && stripPrefixNum(f.group) !== filterGroup) return false;
+        if (filterUnit && stripPrefixNum(f.unit) !== filterUnit) return false;
+        if (filterOrder.trim() && String(displayOrderById[member.id] ?? '') !== filterOrder.trim())
+          return false;
+        return true;
+      });
     }
     if (sortOrder === 'format') return list;
     return [...list].sort((a, b) =>
@@ -175,7 +198,36 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
         ? a.member.name.localeCompare(b.member.name)
         : b.member.name.localeCompare(a.member.name)
     );
-  }, [memberStats, activeBucket, search, sortOrder, fullHierarchy]);
+  }, [memberStats, activeBucket, search, filterAge, filterGroup, filterUnit, filterOrder, sortOrder, fullHierarchy, displayOrderById]);
+
+  const bucketFilterOptions = useMemo(() => {
+    const base = memberStats.filter((x) => activeBucket.match(x.stats, x.academy));
+    const ages = new Set<string>();
+    const groups = new Set<string>();
+    const units = new Set<string>();
+    base.forEach(({ member }) => {
+      const f = getMemberHierarchyFields(member, fullHierarchy);
+      if (f.age !== '—') ages.add(f.age);
+      if (f.group !== '—') groups.add(stripPrefixNum(f.group));
+      if (f.unit !== '—') units.add(stripPrefixNum(f.unit));
+    });
+    const nat = (arr: string[]) => arr.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return { ages: Array.from(ages), groups: nat(Array.from(groups)), units: nat(Array.from(units)) };
+  }, [memberStats, activeBucket, fullHierarchy]);
+
+  const allSelected = activeList.length > 0 && activeList.every((x) => selectedIds.has(x.member.id));
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const toggleSelectAll = () => {
+    if (allSelected) setSelectedIds(new Set());
+    else setSelectedIds(new Set(activeList.map((x) => x.member.id)));
+  };
 
   const totalMembers = Math.max(1, memberStats.length);
 
@@ -415,18 +467,26 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
               ))}
             </div>
           ) : (
-            <div className="overflow-x-auto care-scroll rounded-2xl border border-purple-100 bg-white">
+            <div className="overflow-x-auto care-scroll rounded-2xl border border-purple-200 bg-white">
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="bg-purple-50 text-slate-600 font-extrabold border-b border-purple-100">
-                    <th className="sticky left-0 z-10 bg-purple-50 px-3 py-2.5 text-left">
+                  <tr className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 text-amber-50 font-extrabold border-b-2 border-amber-400/70">
+                    <th className="sticky left-0 z-20 bg-indigo-950 px-2.5 py-2.5 text-center w-9">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={toggleSelectAll}
+                        className="w-3.5 h-3.5 accent-amber-400 cursor-pointer"
+                      />
+                    </th>
+                    <th className="sticky left-9 z-10 bg-indigo-950 px-3 py-2.5 text-left">
                       Member
                     </th>
-                    <th className="px-2.5 py-2.5 text-left">Main Zion</th>
-                    <th className="px-2.5 py-2.5 text-left">Zion</th>
-                    <th className="px-2.5 py-2.5 text-left">Age</th>
-                    <th className="px-2.5 py-2.5 text-left">Group</th>
-                    <th className="px-2.5 py-2.5 text-left">Unit</th>
+                    <th className="px-2 py-2.5 text-left">Main Zion</th>
+                    <th className="px-2 py-2.5 text-left">Zion</th>
+                    <th className="px-2 py-2.5 text-center">Age</th>
+                    <th className="px-2 py-2.5 text-center">Group</th>
+                    <th className="px-2 py-2.5 text-center">Unit</th>
                     <th className="px-2 py-2.5 text-center">Order</th>
                     <th className="px-2 py-2.5 text-center">Worship</th>
                     <th className="px-2 py-2.5 text-center">Tithe</th>
@@ -436,51 +496,145 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                     <th className="px-2 py-2.5 text-center">P.Acad</th>
                     <th className="px-2 py-2.5 text-center">Phone</th>
                   </tr>
+                  <tr className="bg-purple-50 border-b border-purple-200">
+                    <th className="sticky left-0 z-20 bg-purple-50 px-1 py-1 text-center text-[9px] font-extrabold text-violet-700">
+                      {selectedIds.size > 0 ? selectedIds.size : ''}
+                    </th>
+                    <th className="sticky left-9 z-10 bg-purple-50 px-2 py-1">
+                      <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search..."
+                        className="w-full px-1.5 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold outline-none"
+                      />
+                    </th>
+                    <th className="px-1 py-1" />
+                    <th className="px-1 py-1" />
+                    <th className="px-1 py-1">
+                      <select
+                        value={filterAge}
+                        onChange={(e) => setFilterAge(e.target.value)}
+                        className="w-full px-1 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold"
+                      >
+                        <option value="">All</option>
+                        {bucketFilterOptions.ages.map((a) => (
+                          <option key={a} value={a}>{a}</option>
+                        ))}
+                      </select>
+                    </th>
+                    <th className="px-1 py-1">
+                      <select
+                        value={filterGroup}
+                        onChange={(e) => setFilterGroup(e.target.value)}
+                        className="w-full px-1 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold"
+                      >
+                        <option value="">All</option>
+                        {bucketFilterOptions.groups.map((g) => (
+                          <option key={g} value={g}>{g}</option>
+                        ))}
+                      </select>
+                    </th>
+                    <th className="px-1 py-1">
+                      <select
+                        value={filterUnit}
+                        onChange={(e) => setFilterUnit(e.target.value)}
+                        className="w-full px-1 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold"
+                      >
+                        <option value="">All</option>
+                        {bucketFilterOptions.units.map((u) => (
+                          <option key={u} value={u}>{u}</option>
+                        ))}
+                      </select>
+                    </th>
+                    <th className="px-1 py-1">
+                      <input
+                        type="number"
+                        min={1}
+                        value={filterOrder}
+                        onChange={(e) => setFilterOrder(e.target.value)}
+                        placeholder="#"
+                        className="w-12 mx-auto block px-1 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold text-center outline-none"
+                      />
+                    </th>
+                    <th colSpan={7} className="px-2 py-1 text-right">
+                      {(filterAge || filterGroup || filterUnit || filterOrder || search) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterAge('');
+                            setFilterGroup('');
+                            setFilterUnit('');
+                            setFilterOrder('');
+                            setSearch('');
+                          }}
+                          className="px-2 py-0.5 rounded bg-rose-100 border border-rose-400 text-rose-800 text-[10px] font-extrabold cursor-pointer"
+                        >
+                          Clear Filters
+                        </button>
+                      )}
+                    </th>
+                  </tr>
                 </thead>
                 <tbody>
                   {activeList.map(({ member, stats, academy }) => {
                     const f = getMemberHierarchyFields(member, fullHierarchy);
+                    const checked = selectedIds.has(member.id);
+                    const shownOrder = displayOrderById[member.id];
                     return (
-                      <tr key={member.id} className="border-b border-purple-50 hover:bg-pink-50/30">
-                        <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
+                      <tr
+                        key={member.id}
+                        className={`border-b border-purple-50 hover:bg-pink-50/30 ${
+                          checked ? 'bg-amber-50/60' : ''
+                        }`}
+                      >
+                        <td className="sticky left-0 z-20 bg-white px-2.5 py-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSelect(member.id)}
+                            className="w-3.5 h-3.5 accent-amber-500 cursor-pointer"
+                          />
+                        </td>
+                        <td className="sticky left-9 z-10 bg-white px-3 py-2 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
                           {member.name}
                         </td>
-                        <td className="px-2.5 py-2.5 whitespace-nowrap">
-                          <span className="px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 font-bold text-[11px]">
+                        <td className="px-2 py-2 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded bg-pink-50 border border-pink-200 text-pink-800 font-bold text-[11px]">
                             {f.project}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2.5 whitespace-nowrap">
-                          <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 font-bold text-[11px]">
+                        <td className="px-2 py-2 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-violet-800 font-bold text-[11px]">
                             {f.area}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        <td className="px-2 py-2 text-center whitespace-nowrap">
                           <span
-                            className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 font-extrabold text-[11px]"
+                            className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-300 text-sky-900 font-extrabold text-[11px]"
                             title={f.ageFull}
                           >
                             {f.age}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        <td className="px-2 py-2 text-center whitespace-nowrap">
                           <span
-                            className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-[11px]"
+                            className="px-2 py-0.5 rounded bg-amber-50 border border-amber-400 text-amber-900 font-extrabold text-[11px]"
                             title={f.groupFull !== f.group ? `${f.groupFull} (${f.group})` : f.groupFull}
                           >
-                            {f.group}
+                            {stripPrefixNum(f.group)}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        <td className="px-2 py-2 text-center whitespace-nowrap">
                           <span
-                            className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-800 font-extrabold text-[11px]"
+                            className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-400 text-emerald-900 font-extrabold text-[11px]"
                             title={f.unitFull !== f.unit ? `${f.unitFull} (${f.unit})` : f.unitFull}
                           >
-                            {f.unit}
+                            {stripPrefixNum(f.unit)}
                           </span>
                         </td>
-                        <td className="px-2 py-2.5 text-center font-extrabold text-sky-800">
-                          {typeof member.order === 'number' && member.order > 0 ? member.order : '—'}
+                        <td className="px-2 py-2 text-center font-extrabold text-sky-800">
+                          {shownOrder || '—'}
                         </td>
                         <td className="px-2 py-2.5 text-center font-extrabold text-pink-600">
                           {stats.attendanceTotal}

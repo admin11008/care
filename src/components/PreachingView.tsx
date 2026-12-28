@@ -9,6 +9,8 @@ import {
   parseMonthKey,
 } from '../utils/calendar';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
+import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -50,6 +52,8 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<PreachingFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
+  const [miniFilter, setMiniFilter] = useState<MiniHierarchyFilter>(EMPTY_MINI_FILTER);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [pinSession, setPinSession] = useState<boolean>(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -76,6 +80,29 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     [scopedHierarchy.members, scope]
   );
 
+  const { displayOrderById } = useMemo(
+    () => computeHistoricalOrderMap(fullHierarchy.members),
+    [fullHierarchy.members]
+  );
+
+  const filterOptions = useMemo(() => {
+    const ages = new Set<string>();
+    const groups = new Set<string>();
+    const units = new Set<string>();
+    scopedMembers.forEach((m) => {
+      const f = getMemberHierarchyFields(m, fullHierarchy);
+      if (f.age !== '—') ages.add(f.age);
+      if (f.group !== '—') groups.add(stripPrefixNum(f.group));
+      if (f.unit !== '—') units.add(stripPrefixNum(f.unit));
+    });
+    const nat = (arr: string[]) => arr.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return {
+      ages: Array.from(ages).sort((a, b) => getAgeOrderIndex({ name: a }) - getAgeOrderIndex({ name: b })),
+      groups: nat(Array.from(groups)),
+      units: nat(Array.from(units)),
+    };
+  }, [scopedMembers, fullHierarchy]);
+
   const rows = useMemo(() => {
     let list = scopedMembers.map((member) => {
       const record = recordsByMember[member.id];
@@ -90,6 +117,16 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
           member.name.toLowerCase().includes(q) ||
           getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
       );
+    }
+
+    if (miniFilter.age || miniFilter.group || miniFilter.unit) {
+      list = list.filter(({ member }) => {
+        const f = getMemberHierarchyFields(member, fullHierarchy);
+        if (miniFilter.age && f.age !== miniFilter.age) return false;
+        if (miniFilter.group && stripPrefixNum(f.group) !== miniFilter.group) return false;
+        if (miniFilter.unit && stripPrefixNum(f.unit) !== miniFilter.unit) return false;
+        return true;
+      });
     }
 
     if (filter === '0') list = list.filter((r) => r.stats.preachingTotalDays === 0);
@@ -108,7 +145,21 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
       if (sortBy === 'days_desc') return b.stats.preachingTotalDays - a.stats.preachingTotalDays;
       return b.stats.preachingTotalSessions - a.stats.preachingTotalSessions;
     });
-  }, [scopedMembers, recordsByMember, weeks, daysInMonth, search, filter, sortBy, fullHierarchy]);
+  }, [scopedMembers, recordsByMember, weeks, daysInMonth, search, filter, sortBy, miniFilter, fullHierarchy]);
+
+  const allSelected = rows.length > 0 && rows.every((r) => selectedIds.has(r.member.id));
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const toggleSelectAll = () => {
+    if (allSelected) setSelectedIds(new Set());
+    else setSelectedIds(new Set(rows.map((r) => r.member.id)));
+  };
 
   const totals = useMemo(() => {
     let m = 0;
@@ -221,6 +272,15 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
               <option value="sessions_desc">Most Sessions</option>
             </select>
           </div>
+          <HierarchyFilterBar
+            value={miniFilter}
+            onChange={setMiniFilter}
+            options={filterOptions}
+            selectedCount={selectedIds.size}
+            allSelected={allSelected}
+            onToggleSelectAll={toggleSelectAll}
+            onClearSelection={() => setSelectedIds(new Set())}
+          />
         </div>
 
         <div className="flex items-center justify-between lg:justify-end gap-2">
@@ -355,16 +415,30 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                             rowSpan={3}
                             className="sticky left-0 z-20 bg-white px-2.5 py-2 border-r border-purple-100 align-middle w-[124px] min-w-[124px] max-w-[124px] sticky-col-shadow"
                           >
-                            <p className="font-extrabold text-slate-800 truncate">
-                              {member.name}
-                            </p>
-                            <p className="text-[10px] font-bold text-slate-500 truncate">
-                              {(() => {
-                                const f = getMemberHierarchyFields(member, fullHierarchy);
-                                const ord = typeof member.order === 'number' && member.order > 0 ? ` · #${member.order}` : '';
-                                return `${f.age} · ${f.group} · ${f.unit}${ord}`;
-                              })()}
-                            </p>
+                            <div className="flex items-start gap-1.5">
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.has(member.id)}
+                                onChange={() => toggleSelect(member.id)}
+                                className="w-3.5 h-3.5 mt-0.5 accent-amber-500 cursor-pointer shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="font-extrabold text-slate-800 truncate">
+                                  {member.name}
+                                </p>
+                                <p className="text-[10px] font-bold text-slate-500 truncate">
+                                  {(() => {
+                                    const f = getMemberHierarchyFields(member, fullHierarchy);
+                                    const ordNum =
+                                      typeof member.order === 'number' && member.order > 0
+                                        ? member.order
+                                        : displayOrderById[member.id] || 0;
+                                    const ord = ordNum > 0 ? ` · #${ordNum}` : '';
+                                    return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}${ord}`;
+                                  })()}
+                                </p>
+                              </div>
+                            </div>
                             <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-extrabold">
                               <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-400 text-amber-900">
                                 M:{stats.preachingMorning}

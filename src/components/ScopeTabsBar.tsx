@@ -2,6 +2,7 @@ import React from 'react';
 import { useCare } from '../context/CareContext';
 import type { Member } from '../types/care';
 import { Layers, Sparkles } from 'lucide-react';
+import { AutoScrollStrip } from './AutoScrollStrip';
 
 export interface ScopeSelection {
   projectId: string; // 'all' or id
@@ -205,7 +206,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
   return (
     <div className="care-card rounded-2xl p-3 space-y-2.5">
       {rows.map((row) => (
-        <div key={row.label} className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <AutoScrollStrip key={row.label} className="flex items-center gap-2">
           <span
             className={`text-[11px] font-extrabold uppercase tracking-wider shrink-0 flex items-center gap-1 min-w-[60px] ${row.color}`}
           >
@@ -247,7 +248,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
               </span>
             </button>
           ))}
-        </div>
+        </AutoScrollStrip>
       ))}
     </div>
   );

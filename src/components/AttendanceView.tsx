@@ -4,6 +4,8 @@ import { toggleAttendanceSlot } from '../services/careService';
 import type { AttendanceSlot, Member } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
+import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -29,6 +31,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<AttendanceFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
+  const [hFilter, setHFilter] = useState<MiniHierarchyFilter>(EMPTY_MINI_FILTER);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -48,6 +52,29 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     });
   }, [scopedMembers, recordsByMember, weeks, daysInMonth]);
 
+  const { displayOrderById } = useMemo(
+    () => computeHistoricalOrderMap(fullHierarchy.members),
+    [fullHierarchy.members]
+  );
+
+  const hFilterOptions = useMemo(() => {
+    const ages = new Set<string>();
+    const groups = new Set<string>();
+    const units = new Set<string>();
+    scopedMembers.forEach((m) => {
+      const f = getMemberHierarchyFields(m, fullHierarchy);
+      if (f.age !== '—') ages.add(f.age);
+      if (f.group !== '—') groups.add(stripPrefixNum(f.group));
+      if (f.unit !== '—') units.add(stripPrefixNum(f.unit));
+    });
+    const nat = (arr: string[]) => arr.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return {
+      ages: Array.from(ages).sort((a, b) => getAgeOrderIndex({ name: a }) - getAgeOrderIndex({ name: b })),
+      groups: nat(Array.from(groups)),
+      units: nat(Array.from(units)),
+    };
+  }, [scopedMembers, fullHierarchy]);
+
   const filteredRows = useMemo(() => {
     let list = rows;
     if (search.trim()) {
@@ -57,6 +84,15 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           member.name.toLowerCase().includes(q) ||
           getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
       );
+    }
+    if (hFilter.age || hFilter.group || hFilter.unit) {
+      list = list.filter(({ member }) => {
+        const f = getMemberHierarchyFields(member, fullHierarchy);
+        if (hFilter.age && f.age !== hFilter.age) return false;
+        if (hFilter.group && stripPrefixNum(f.group) !== hFilter.group) return false;
+        if (hFilter.unit && stripPrefixNum(f.unit) !== hFilter.unit) return false;
+        return true;
+      });
     }
     if (filter === '0w') list = list.filter((r) => r.stats.attendanceTotal === 0);
     if (filter === '1w_plus') list = list.filter((r) => r.stats.is1W);
@@ -72,7 +108,22 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
       if (sortBy === 'total_desc') return b.stats.attendanceTotal - a.stats.attendanceTotal;
       return a.stats.attendanceTotal - b.stats.attendanceTotal;
     });
-  }, [rows, search, filter, sortBy, fullHierarchy]);
+  }, [rows, search, hFilter, filter, sortBy, fullHierarchy]);
+
+  const allSelected =
+    filteredRows.length > 0 && filteredRows.every((r) => selectedIds.has(r.member.id));
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const toggleSelectAll = () => {
+    if (allSelected) setSelectedIds(new Set());
+    else setSelectedIds(new Set(filteredRows.map((r) => r.member.id)));
+  };
 
   // Weekly metrics: This Week (unique >=1 in that week) / 1 W (cumulative >=1 from W1..this week) / 4 W (cumulative >=4 from W1..this week)
   const weeklySummary = useMemo(() => {
@@ -212,10 +263,16 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between lg:justify-end gap-2">
-          <span className="text-[10px] font-bold text-slate-400 hidden xl:inline">
-            T=Tue · S1=Sat M · S2=Sat A · S3=Sat E
-          </span>
+        <div className="flex items-center justify-between lg:justify-end gap-2 flex-wrap">
+          <HierarchyFilterBar
+            value={hFilter}
+            onChange={setHFilter}
+            options={hFilterOptions}
+            selectedCount={selectedIds.size}
+            allSelected={allSelected}
+            onToggleSelectAll={toggleSelectAll}
+            onClearSelection={() => setSelectedIds(new Set())}
+          />
           <ViewModeBar value={viewMode} onChange={setViewMode} />
         </div>
       </div>
@@ -322,17 +379,27 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                       key={member.id}
                       className="hover:bg-pink-50/40 transition-colors border-b border-purple-50"
                     >
-                      <td className="sticky left-0 z-20 bg-white px-3.5 py-2.5 border-r border-purple-100 sticky-col-shadow">
-                        <p className="font-extrabold text-slate-800 truncate max-w-[130px] sm:max-w-[155px]">
-                          {member.name}
-                        </p>
-                        <p className="text-[10px] font-bold text-slate-500 truncate max-w-[130px] sm:max-w-[155px]">
-                          {(() => {
-                            const f = getMemberHierarchyFields(member, fullHierarchy);
-                            const ord = typeof member.order === 'number' && member.order > 0 ? ` · #${member.order}` : '';
-                            return `${f.age} · ${f.group} · ${f.unit}${ord}`;
-                          })()}
-                        </p>
+                      <td className="sticky left-0 z-20 bg-white px-3 py-2.5 border-r border-purple-100 sticky-col-shadow">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(member.id)}
+                            onChange={() => toggleSelect(member.id)}
+                            className="w-3.5 h-3.5 accent-amber-500 cursor-pointer shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-extrabold text-slate-800 truncate max-w-[115px] sm:max-w-[140px]">
+                              {member.name}
+                            </p>
+                            <p className="text-[10px] font-bold text-slate-500 truncate max-w-[115px] sm:max-w-[140px]">
+                              {(() => {
+                                const f = getMemberHierarchyFields(member, fullHierarchy);
+                                const ord = displayOrderById[member.id];
+                                return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}${ord ? ` · #${ord}` : ''}`;
+                              })()}
+                            </p>
+                          </div>
+                        </div>
                       </td>
 
                       {weeks.map((w, wIdx) => {

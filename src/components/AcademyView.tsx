@@ -9,6 +9,8 @@ import type {
 import { getMemberHierarchyFields } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { AutoScrollStrip } from './AutoScrollStrip';
+import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import {
   Award,
   BookOpen,
@@ -144,6 +146,11 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
     return 'input';
   });
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'format' | 'asc' | 'desc' | 'pct_desc' | 'pct_asc'>('format');
+  const [filterAge, setFilterAge] = useState('');
+  const [filterGroup, setFilterGroup] = useState('');
+  const [filterUnit, setFilterUnit] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectedMemberId, setSelectedMemberIdState] = useState<string>(() => {
     try {
       return localStorage.getItem(`care_academy_member_${mode}`) || '';
@@ -195,6 +202,24 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
     [scopedHierarchy.members, scope]
   );
 
+  const filterOptions = useMemo(() => {
+    const ages = new Set<string>();
+    const groups = new Set<string>();
+    const units = new Set<string>();
+    scopedMembers.forEach((m) => {
+      const f = getMemberHierarchyFields(m, fullHierarchy);
+      if (f.age !== '—') ages.add(f.age);
+      if (f.group !== '—') groups.add(stripPrefixNum(f.group));
+      if (f.unit !== '—') units.add(stripPrefixNum(f.unit));
+    });
+    const nat = (arr: string[]) => arr.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return {
+      ages: Array.from(ages).sort((a, b) => getAgeOrderIndex({ name: a }) - getAgeOrderIndex({ name: b })),
+      groups: nat(Array.from(groups)),
+      units: nat(Array.from(units)),
+    };
+  }, [scopedMembers, fullHierarchy]);
+
   const memberRows = useMemo(() => {
     let list = scopedMembers.map((member) => {
       const rec = academiesByMember[member.id];
@@ -207,8 +232,35 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
       const q = search.toLowerCase();
       list = list.filter((x) => x.member.name.toLowerCase().includes(q));
     }
+    if (filterAge || filterGroup || filterUnit) {
+      list = list.filter((x) => {
+        const f = getMemberHierarchyFields(x.member, fullHierarchy);
+        if (filterAge && f.age !== filterAge) return false;
+        if (filterGroup && stripPrefixNum(f.group) !== filterGroup) return false;
+        if (filterUnit && stripPrefixNum(f.unit) !== filterUnit) return false;
+        return true;
+      });
+    }
+    if (sortBy === 'asc') return [...list].sort((a, b) => a.member.name.localeCompare(b.member.name));
+    if (sortBy === 'desc') return [...list].sort((a, b) => b.member.name.localeCompare(a.member.name));
+    if (sortBy === 'pct_desc') return [...list].sort((a, b) => b.prog.pct - a.prog.pct);
+    if (sortBy === 'pct_asc') return [...list].sort((a, b) => a.prog.pct - b.prog.pct);
     return list;
-  }, [scopedMembers, academiesByMember, mode, sections, search]);
+  }, [scopedMembers, academiesByMember, mode, sections, search, filterAge, filterGroup, filterUnit, sortBy, fullHierarchy]);
+
+  const allSelected = memberRows.length > 0 && memberRows.every((r) => selectedIds.has(r.member.id));
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const toggleSelectAll = () => {
+    if (allSelected) setSelectedIds(new Set());
+    else setSelectedIds(new Set(memberRows.map((r) => r.member.id)));
+  };
 
   useEffect(() => {
     if (!selectedMemberId && memberRows.length > 0) {
@@ -390,7 +442,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                         {f.area}
                       </td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap text-emerald-700 font-bold">
-                        {f.unit}
+                        {stripPrefixNum(f.unit)}
                       </td>
                       {prog.perSection.map((sp) => (
                         <td key={sp.id} className="px-2.5 py-2.5 text-center whitespace-nowrap">
@@ -426,45 +478,130 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
       ) : (
         /* INPUT / DETAIL VIEW: Member Sidebar (PC) / Horizontal Pills (Phone) + Subject/Book Cards */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Member Picker */}
+          {/* Member Picker (with Search, Filter, Sort & Multi-Select!) */}
           <div className="lg:col-span-3 care-card rounded-3xl p-3 space-y-2">
-            <p className="text-[11px] font-extrabold text-slate-400 uppercase px-1 flex items-center gap-1">
-              <User className="w-3.5 h-3.5 text-pink-500" />
-              Select Member ({memberRows.length})
-            </p>
-            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[68vh] care-scroll pb-1 lg:pb-0">
+            <div className="flex items-center justify-between gap-1 px-0.5">
+              <p className="text-[11px] font-extrabold text-slate-600 uppercase flex items-center gap-1">
+                <User className="w-3.5 h-3.5 text-pink-500" />
+                Members ({memberRows.length})
+              </p>
+              <label className="inline-flex items-center gap-1 text-[10px] font-extrabold text-indigo-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  className="w-3.5 h-3.5 accent-amber-500 cursor-pointer"
+                />
+                {selectedIds.size > 0 ? `Sel (${selectedIds.size})` : 'All'}
+              </label>
+            </div>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search member..."
+                className="w-full pl-8 pr-2 py-1.5 rounded-xl bg-white border border-purple-200 text-[11px] font-bold outline-none focus:border-amber-500"
+              />
+            </div>
+            <div className={`grid gap-1 ${filterOptions.ages.length > 1 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+              {filterOptions.ages.length > 1 && (
+                <select
+                  value={filterAge}
+                  onChange={(e) => setFilterAge(e.target.value)}
+                  className="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-300 text-[10px] font-extrabold text-sky-900 outline-none"
+                  title="Filter by Age"
+                >
+                  <option value="">Age</option>
+                  {filterOptions.ages.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <select
+                value={filterGroup}
+                onChange={(e) => setFilterGroup(e.target.value)}
+                className="px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-[10px] font-extrabold text-amber-900 outline-none"
+                title="Filter by Group"
+              >
+                <option value="">Grp</option>
+                {filterOptions.groups.map((g) => (
+                  <option key={g} value={g}>
+                    G: {g}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={filterUnit}
+                onChange={(e) => setFilterUnit(e.target.value)}
+                className="px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-[10px] font-extrabold text-emerald-900 outline-none"
+                title="Filter by Unit"
+              >
+                <option value="">Unit</option>
+                {filterOptions.units.map((u) => (
+                  <option key={u} value={u}>
+                    U: {u}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                className="px-1.5 py-1 rounded-lg bg-purple-50 border border-purple-300 text-[10px] font-extrabold text-violet-900 outline-none"
+                title="Sort members"
+              >
+                <option value="format">Fmt</option>
+                <option value="asc">A→Z</option>
+                <option value="desc">Z→A</option>
+                <option value="pct_desc">% ↓</option>
+                <option value="pct_asc">% ↑</option>
+              </select>
+            </div>
+            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[60vh] care-scroll pb-1 lg:pb-0">
               {memberRows.map(({ member, prog }) => {
                 const active = selectedRow?.member.id === member.id;
+                const checked = selectedIds.has(member.id);
                 return (
-                  <button
+                  <div
                     key={member.id}
-                    type="button"
-                    onClick={() => setSelectedMemberId(member.id)}
-                    className={`shrink-0 lg:w-full text-left px-3 py-2.5 rounded-2xl border transition-all cursor-pointer ${
+                    className={`shrink-0 lg:w-full flex items-center gap-1.5 px-2.5 py-2 rounded-2xl border transition-all cursor-pointer ${
                       active
                         ? `bg-gradient-to-r ${gradClass} text-white border-transparent shadow-md`
                         : 'bg-white border-purple-100 text-slate-700 hover:border-pink-200'
                     }`}
+                    onClick={() => setSelectedMemberId(member.id)}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold truncate">{member.name}</span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
-                          active
-                            ? 'bg-black/25 border border-white/50 text-white'
-                            : 'bg-purple-100 border border-purple-300 text-violet-800'
-                        }`}
-                      >
-                        {prog.pct}%
-                      </span>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleSelect(member.id)}
+                      className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-extrabold truncate">{member.name}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                            active
+                              ? 'bg-black/25 border border-white/50 text-white'
+                              : 'bg-purple-100 border border-purple-300 text-violet-800'
+                          }`}
+                        >
+                          {prog.pct}%
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full rounded-full bg-black/20 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${active ? 'bg-white' : 'bg-pink-500'}`}
+                          style={{ width: `${prog.pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="mt-1.5 h-1.5 w-full rounded-full bg-black/20 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${active ? 'bg-white' : 'bg-pink-500'}`}
-                        style={{ width: `${prog.pct}%` }}
-                      />
-                    </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -506,9 +643,9 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                   />
                 </div>
 
-                {/* Section Tabs (Level 1..5 + Staff of Moses for Elohim Academy) */}
+                {/* Section Tabs (Auto-scrolls gently if overflowing, manual scroll supported!) */}
                 {sections.length > 1 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+                  <AutoScrollStrip className="flex items-center gap-1.5 pt-1">
                     {sections.map((sec, idx) => {
                       const sp = selectedRow.prog.perSection[idx];
                       const active = sec.id === activeSection.id;
@@ -536,7 +673,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                         </button>
                       );
                     })}
-                  </div>
+                  </AutoScrollStrip>
                 )}
               </div>
 

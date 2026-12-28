@@ -146,10 +146,12 @@ export interface AttendanceDayEntry {
   S3?: AttendanceCellValue;
 }
 
+export type PreachingCellValue = number | boolean | null;
+
 export interface PreachingDayEntry {
-  M?: boolean;
-  A?: boolean;
-  E?: boolean;
+  M?: PreachingCellValue;
+  A?: PreachingCellValue;
+  E?: PreachingCellValue;
 }
 
 export interface VisitWeekEntry {

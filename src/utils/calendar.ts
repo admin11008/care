@@ -1,5 +1,6 @@
 import type { MemberMonthRecord } from '../types/care';
 import { isAttendancePresent } from './attendanceCodes';
+import { isPreachingPresent } from './preachingCodes';
 
 export interface WeekSchedule {
   weekNumber: number; // 1..5
@@ -157,15 +158,15 @@ export function computeMemberStats(
     const entry = preaching[String(d)];
     if (!entry) continue;
     let dayHit = false;
-    if (entry.M) {
+    if (isPreachingPresent(entry.M)) {
       preachingMorning += 1;
       dayHit = true;
     }
-    if (entry.A) {
+    if (isPreachingPresent(entry.A)) {
       preachingAfternoon += 1;
       dayHit = true;
     }
-    if (entry.E) {
+    if (isPreachingPresent(entry.E)) {
       preachingEvening += 1;
       dayHit = true;
     }

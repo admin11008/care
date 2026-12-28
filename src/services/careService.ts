@@ -496,7 +496,7 @@ export async function togglePreachingSlot(
   member: Member,
   dayNum: number,
   slot: 'M' | 'A' | 'E',
-  nextValue: boolean,
+  nextValue: number | boolean | null,
   actor: CareUser
 ): Promise<void> {
   const recId = `${monthKey}_${member.id}`;
@@ -514,7 +514,7 @@ export async function togglePreachingSlot(
       unitId: member.unitId,
       preaching: {
         [String(dayNum)]: {
-          [slot]: nextValue,
+          [slot]: nextValue === null ? false : nextValue,
         },
       },
       updatedAt: Date.now(),

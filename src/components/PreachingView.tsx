@@ -17,6 +17,8 @@ import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
+import { PreachingCodePicker } from './PreachingCodePicker';
+import { getPreachingCodeMeta, type PreachingSlotValue } from '../utils/preachingCodes';
 import {
   ArrowUpDown,
   Check,
@@ -60,6 +62,14 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [pinSession, setPinSession] = useState<boolean>(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [pickerState, setPickerState] = useState<{
+    member: Member;
+    day: number;
+    slot: 'M' | 'A' | 'E';
+    slotLabel: string;
+    currentValue: PreachingSlotValue;
+    anchorRect: DOMRect | null;
+  } | null>(null);
 
   const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
@@ -192,20 +202,38 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     return { m, a, e, days, p0, p1_4, p5_8, p9_12, p12 };
   }, [rows]);
 
-  const handleToggle = async (
+  const handleSetCode = async (
     member: Member,
     day: number,
     slot: 'M' | 'A' | 'E',
-    current: boolean
+    nextCode: number | null
   ) => {
     if (!careUser) return;
     const key = `${member.id}_${day}_${slot}`;
     setBusyKey(key);
     try {
-      await togglePreachingSlot(monthKey, member, day, slot, !current, careUser);
+      await togglePreachingSlot(monthKey, member, day, slot, nextCode, careUser);
     } finally {
       setBusyKey(null);
     }
+  };
+
+  const openPicker = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    member: Member,
+    day: number,
+    slot: 'M' | 'A' | 'E',
+    currentValue: PreachingSlotValue
+  ) => {
+    const slotFull = slot === 'M' ? 'Morning' : slot === 'A' ? 'Afternoon' : 'Evening';
+    setPickerState({
+      member,
+      day,
+      slot,
+      slotLabel: `Day ${day} · ${slotFull}`,
+      currentValue,
+      anchorRect: e.currentTarget.getBoundingClientRect(),
+    });
   };
 
   return (
@@ -476,7 +504,9 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                         </td>
 
                         {dayColumns.map((col) => {
-                          const checked = Boolean(record?.preaching?.[String(col.day)]?.[sr.slot]);
+                          const rawVal = record?.preaching?.[String(col.day)]?.[sr.slot];
+                          const meta = getPreachingCodeMeta(rawVal);
+                          const isLegacyTrue = rawVal === true;
                           const busy = busyKey === `${member.id}_${col.day}_${sr.slot}`;
                           return (
                             <td
@@ -486,14 +516,27 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => handleToggle(member, col.day, sr.slot, checked)}
-                                className={`w-5 h-5 rounded-md border flex items-center justify-center mx-auto transition-all cursor-pointer ${
-                                  checked
-                                    ? `${sr.activeColor} text-white shadow-xs`
-                                    : 'bg-white border-slate-400 hover:border-sky-500'
+                                title={
+                                  meta
+                                    ? `${meta.code}: ${meta.option.label}`
+                                    : isLegacyTrue
+                                    ? 'Old tick (click to assign code number)'
+                                    : 'Click to select preaching code'
+                                }
+                                onClick={(e) => openPicker(e, member, col.day, sr.slot, rawVal)}
+                                className={`min-w-[38px] h-7 px-1 rounded-lg border-2 flex items-center justify-center mx-auto text-[11px] font-extrabold tabular-nums transition-all cursor-pointer ${
+                                  meta
+                                    ? `${meta.group.cellCls} shadow-xs`
+                                    : isLegacyTrue
+                                    ? 'bg-emerald-600 border-emerald-700 text-white shadow-xs'
+                                    : 'bg-white border-slate-400 hover:border-sky-500 hover:bg-sky-50/40'
                                 } ${busy ? 'opacity-50' : ''}`}
                               >
-                                {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                                {meta ? (
+                                  meta.code
+                                ) : isLegacyTrue ? (
+                                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                ) : null}
                               </button>
                             </td>
                           );
@@ -634,6 +677,20 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
           sizeOptions={[15, 25, 50]}
         />
       )}
+
+      <PreachingCodePicker
+        open={Boolean(pickerState)}
+        anchorRect={pickerState?.anchorRect || null}
+        memberName={pickerState?.member.name || ''}
+        slotLabel={pickerState?.slotLabel || ''}
+        currentValue={pickerState?.currentValue}
+        onSelect={(code) => {
+          if (pickerState) {
+            void handleSetCode(pickerState.member, pickerState.day, pickerState.slot, code);
+          }
+        }}
+        onClose={() => setPickerState(null)}
+      />
     </div>
   );
 };

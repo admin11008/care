@@ -116,6 +116,7 @@ const EMPTY_COL_FILTERS: ColumnFilters = {
 const PINNED_STORAGE_KEY = 'care_members_pinned_cols';
 const LEGACY_WIDTHS_KEY = 'care_members_col_widths';
 const CHECKBOX_COL_W = 36;
+const SLNO_COL_W = 44;
 
 function loadPinnedCols(): MemberColKey[] {
   try {
@@ -326,7 +327,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
   const pinnedLeftOffsets = useMemo(() => {
     const map: Partial<Record<MemberColKey, number>> = {};
-    let offset = canManage ? CHECKBOX_COL_W : 0;
+    let offset = (canManage ? CHECKBOX_COL_W : 0) + SLNO_COL_W;
     visiblePinnedCols.forEach((k) => {
       map[k] = offset;
       const meta = ALL_MEMBER_COLS.find((c) => c.key === k);
@@ -1269,9 +1270,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           minWidth: `${CHECKBOX_COL_W}px`,
                           maxWidth: `${CHECKBOX_COL_W}px`,
                         }}
-                        className={`sticky z-50 bg-indigo-950 px-1.5 py-2 text-center ${
-                          !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400/80' : 'border-r border-amber-300/30'
-                        }`}
+                        className="sticky z-50 bg-indigo-950 px-1.5 py-2 text-center border-r border-amber-300/30"
                       >
                         <input
                           type="checkbox"
@@ -1281,6 +1280,20 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                         />
                       </th>
                     )}
+                    <th
+                      style={{
+                        left: `${canManage ? CHECKBOX_COL_W : 0}px`,
+                        width: `${SLNO_COL_W}px`,
+                        minWidth: `${SLNO_COL_W}px`,
+                        maxWidth: `${SLNO_COL_W}px`,
+                      }}
+                      title="Dynamic row serial number (1 to visible row count)"
+                      className={`sticky z-50 bg-indigo-950 px-1 py-2 text-center font-extrabold text-[10px] tracking-wide whitespace-nowrap ${
+                        !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400' : 'border-r border-amber-300/30'
+                      }`}
+                    >
+                      Sl.No
+                    </th>
                     {orderedCols.map((col) => {
                       const isPinned = visiblePinnedCols.includes(col.key);
                       const isLastPinned = lastPinnedColKey === col.key;
@@ -1384,13 +1397,27 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           width: `${CHECKBOX_COL_W}px`,
                           minWidth: `${CHECKBOX_COL_W}px`,
                         }}
-                        className={`sticky z-40 bg-purple-50 px-1 py-1.5 text-center border-r border-purple-200 ${
-                          !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400' : ''
-                        }`}
+                        className="sticky z-40 bg-purple-50 px-1 py-1.5 text-center border-r border-purple-200"
                       >
                         <Search className="w-3 h-3 text-violet-600 mx-auto" />
                       </th>
                     )}
+                    <th
+                      style={{
+                        left: `${canManage ? CHECKBOX_COL_W : 0}px`,
+                        width: `${SLNO_COL_W}px`,
+                        minWidth: `${SLNO_COL_W}px`,
+                        maxWidth: `${SLNO_COL_W}px`,
+                      }}
+                      title={`Showing ${members.length} row(s)`}
+                      className={`sticky z-40 bg-purple-50 px-1 py-1.5 text-center ${
+                        !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400' : 'border-r border-purple-200'
+                      }`}
+                    >
+                      <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full bg-indigo-100 border border-indigo-300 text-[9px] font-extrabold text-indigo-900 tabular-nums">
+                        {members.length}
+                      </span>
+                    </th>
                     {orderedCols.map((col) => {
                       const isPinned = visiblePinnedCols.includes(col.key);
                       const isLastPinned = lastPinnedColKey === col.key;
@@ -1536,14 +1563,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                   {members.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={orderedCols.length + (canManage ? 1 : 0)}
+                        colSpan={orderedCols.length + (canManage ? 1 : 0) + 1}
                         className="py-8 text-center text-xs font-bold text-slate-600"
                       >
                         No members match your column filter.
                       </td>
                     </tr>
                   ) : null}
-                  {members.map((m) => {
+                  {members.map((m, rowIdx) => {
                     const f = getMemberHierarchyFields(m, fullHierarchy);
                     const isEditing = editingId === m.id;
                     const checked = selectedIds.has(m.id);
@@ -1561,9 +1588,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               width: `${CHECKBOX_COL_W}px`,
                               minWidth: `${CHECKBOX_COL_W}px`,
                             }}
-                            className={`sticky z-20 bg-white px-2.5 py-2.5 text-center border-r border-purple-100 ${
-                              !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400' : ''
-                            }`}
+                            className="sticky z-20 bg-white px-2.5 py-2.5 text-center border-r border-purple-100"
                           >
                             <input
                               type="checkbox"
@@ -1573,6 +1598,19 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             />
                           </td>
                         )}
+                        <td
+                          style={{
+                            left: `${canManage ? CHECKBOX_COL_W : 0}px`,
+                            width: `${SLNO_COL_W}px`,
+                            minWidth: `${SLNO_COL_W}px`,
+                            maxWidth: `${SLNO_COL_W}px`,
+                          }}
+                          className={`sticky z-20 bg-white px-1 py-2 text-center text-[11px] font-extrabold text-indigo-900/80 tabular-nums ${
+                            !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400' : 'border-r border-purple-100'
+                          }`}
+                        >
+                          {rowIdx + 1}
+                        </td>
                         {orderedCols.map((col) => {
                           const isPinned = visiblePinnedCols.includes(col.key);
                           const isLastPinned = lastPinnedColKey === col.key;

@@ -45,8 +45,21 @@ const CareContext = createContext<CareContextValue | null>(null);
 
 export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [careUser, setCareUser] = useState<CareUser | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  // Instant 0ms cached CareUser hydration (zero spinner wait on return visits!)
+  const [careUser, setCareUser] = useState<CareUser | null>(() => {
+    try {
+      const raw = localStorage.getItem('care_cached_profile');
+      if (raw) return JSON.parse(raw) as CareUser;
+    } catch {}
+    return null;
+  });
+  const [authLoading, setAuthLoading] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem('care_cached_profile');
+    } catch {
+      return true;
+    }
+  });
   const [dataLoading, setDataLoading] = useState(true);
   const [monthKey, setMonthKeyState] = useState(() => {
     try {
@@ -79,7 +92,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let unsubUserDoc: (() => void) | null = null;
 
-    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
       if (unsubUserDoc) {
         unsubUserDoc();
         unsubUserDoc = null;
@@ -88,28 +101,34 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!user) {
         setCareUser(null);
+        try {
+          localStorage.removeItem('care_cached_profile');
+        } catch {}
         setAuthLoading(false);
         return;
       }
 
-      try {
-        await ensureUserProfile({
-          uid: user.uid,
-          email: user.email,
-          displayName: user.displayName,
-          photoURL: user.photoURL,
-        });
-
-        unsubUserDoc = onSnapshot(doc(db, 'users', user.uid), (snap) => {
-          if (snap.exists()) {
-            setCareUser(snap.data() as CareUser);
-          }
-          setAuthLoading(false);
-        });
-      } catch (err) {
-        console.error('Failed to sync user profile:', err);
+      // Immediately subscribe to user doc (NO blocking await before listeners start!)
+      unsubUserDoc = onSnapshot(doc(db, 'users', user.uid), (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as CareUser;
+          setCareUser(data);
+          try {
+            localStorage.setItem('care_cached_profile', JSON.stringify(data));
+          } catch {}
+        }
         setAuthLoading(false);
-      }
+      });
+
+      // Run profile sync / lastActiveAt throttle in the background (non-blocking!)
+      void ensureUserProfile({
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        photoURL: user.photoURL,
+      }).catch((err) => {
+        console.error('Background profile sync failed:', err);
+      });
     });
 
     return () => {
@@ -138,12 +157,13 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDataLoading(true);
     const unsubs: (() => void)[] = [];
 
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     unsubs.push(
       onSnapshot(collection(db, 'projects'), (snap) => {
         setProjects(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+            .sort((a, b) => collator.compare(a.name, b.name))
         );
       })
     );
@@ -153,7 +173,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAreas(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<AreaNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+            .sort((a, b) => collator.compare(a.name, b.name))
         );
       })
     );
@@ -282,6 +302,9 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const logout = useCallback(async () => {
+    try {
+      localStorage.removeItem('care_cached_profile');
+    } catch {}
     await signOut(auth);
   }, []);
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'care-pwa-v3';
+const CACHE_NAME = 'care-pwa-v4';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -35,16 +35,41 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first so users always get fresh live updates, falling back to cache offline
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response && response.status === 200) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
-        }
-        return response;
+  // 1. Immutable hashed Vite bundles (/assets/*) & static icons: CACHE-FIRST (0ms instant load!)
+  const isImmutableAsset =
+    url.pathname.startsWith('/assets/') ||
+    /\.(png|svg|ico|webp|jpg|jpeg|woff2?|webmanifest)$/i.test(url.pathname);
+
+  if (isImmutableAsset) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+          }
+          return response;
+        });
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match('/index.html')))
+    );
+    return;
+  }
+
+  // 2. HTML navigations (/, /index.html): STALE-WHILE-REVALIDATE (renders in 0ms, updates silently!)
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      const networkFetch = fetch(request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => cached || caches.match('/index.html'));
+
+      return cached || networkFetch;
+    })
   );
 });

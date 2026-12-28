@@ -33,12 +33,19 @@ export async function ensureUserProfile(firebaseUser: {
 
   if (snap.exists()) {
     const existing = snap.data() as CareUser;
-    await updateDoc(userRef, {
-      lastActiveAt: now,
-      displayName: firebaseUser.displayName || existing.displayName || 'Care Member',
-      photoURL: firebaseUser.photoURL || existing.photoURL || '',
-    });
-    return { ...existing, lastActiveAt: now };
+    const nextName = firebaseUser.displayName || existing.displayName || 'Care Member';
+    const nextPhoto = firebaseUser.photoURL || existing.photoURL || '';
+    const stale = !existing.lastActiveAt || now - existing.lastActiveAt > 5 * 60 * 1000;
+    const changed = nextName !== existing.displayName || nextPhoto !== existing.photoURL;
+    if (stale || changed) {
+      await updateDoc(userRef, {
+        lastActiveAt: now,
+        displayName: nextName,
+        photoURL: nextPhoto,
+      });
+      return { ...existing, displayName: nextName, photoURL: nextPhoto, lastActiveAt: now };
+    }
+    return existing;
   }
 
   // Check if app already has an initialized admin

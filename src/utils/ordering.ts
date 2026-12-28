@@ -125,25 +125,27 @@ export function getUnitOrderIndex(unit?: Pick<UnitNode, 'name' | 'orderIndex'> |
   return 900;
 }
 
+const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 export function compareAges(a: AgeNode, b: AgeNode): number {
   const oa = getAgeOrderIndex(a);
   const ob = getAgeOrderIndex(b);
   if (oa !== ob) return oa - ob;
-  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  return NATURAL_COLLATOR.compare(a.name, b.name);
 }
 
 export function compareGroups(a: GroupNode, b: GroupNode): number {
   const oa = getGroupOrderIndex(a);
   const ob = getGroupOrderIndex(b);
   if (oa !== ob) return oa - ob;
-  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  return NATURAL_COLLATOR.compare(a.name, b.name);
 }
 
 export function compareUnits(a: UnitNode, b: UnitNode): number {
   const oa = getUnitOrderIndex(a);
   const ob = getUnitOrderIndex(b);
   if (oa !== ob) return oa - ob;
-  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  return NATURAL_COLLATOR.compare(a.name, b.name);
 }
 
 /**
@@ -161,13 +163,13 @@ export function createMemberCanonicalComparator(state: HierarchyState) {
     // 1. Main Zion (Project)
     const pA = projectMap.get(a.projectId)?.name || 'zzz';
     const pB = projectMap.get(b.projectId)?.name || 'zzz';
-    const pCmp = pA.localeCompare(pB, undefined, { numeric: true, sensitivity: 'base' });
+    const pCmp = NATURAL_COLLATOR.compare(pA, pB);
     if (pCmp !== 0) return pCmp;
 
     // 2. Zion (Area)
     const arA = areaMap.get(a.areaId)?.name || 'zzz';
     const arB = areaMap.get(b.areaId)?.name || 'zzz';
-    const arCmp = arA.localeCompare(arB, undefined, { numeric: true, sensitivity: 'base' });
+    const arCmp = NATURAL_COLLATOR.compare(arA, arB);
     if (arCmp !== 0) return arCmp;
 
     // 3. Age (AM -> AF -> YM -> YF -> SM -> SF -> EL.M -> EL.F -> PR.M -> PR.F)

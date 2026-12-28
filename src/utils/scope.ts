@@ -207,16 +207,44 @@ export interface MemberHierarchyFields {
   unitFull: string;
 }
 
+// Cached O(1) lookup Maps per HierarchyState object — eliminates ~9,400-item `.find()` scans per row!
+const HIERARCHY_MAPS_CACHE = new WeakMap<
+  HierarchyState,
+  {
+    projects: Map<string, HierarchyState['projects'][number]>;
+    areas: Map<string, HierarchyState['areas'][number]>;
+    ages: Map<string, HierarchyState['ages'][number]>;
+    groups: Map<string, HierarchyState['groups'][number]>;
+    units: Map<string, HierarchyState['units'][number]>;
+  }
+>();
+
+function getHierarchyMaps(state: HierarchyState) {
+  let maps = HIERARCHY_MAPS_CACHE.get(state);
+  if (!maps) {
+    maps = {
+      projects: new Map(state.projects.map((p) => [p.id, p])),
+      areas: new Map(state.areas.map((a) => [a.id, a])),
+      ages: new Map(state.ages.map((a) => [a.id, a])),
+      groups: new Map(state.groups.map((g) => [g.id, g])),
+      units: new Map(state.units.map((u) => [u.id, u])),
+    };
+    HIERARCHY_MAPS_CACHE.set(state, maps);
+  }
+  return maps;
+}
+
 export function getMemberHierarchyFields(
   member: Member,
   state: HierarchyState
 ): MemberHierarchyFields {
-  const ageNode = state.ages.find((a) => a.id === member.ageId);
-  const groupNode = state.groups.find((g) => g.id === member.groupId);
-  const unitNode = state.units.find((u) => u.id === member.unitId);
+  const maps = getHierarchyMaps(state);
+  const ageNode = maps.ages.get(member.ageId);
+  const groupNode = maps.groups.get(member.groupId);
+  const unitNode = maps.units.get(member.unitId);
   return {
-    project: state.projects.find((p) => p.id === member.projectId)?.name || '—',
-    area: state.areas.find((a) => a.id === member.areaId)?.name || '—',
+    project: maps.projects.get(member.projectId)?.name || '—',
+    area: maps.areas.get(member.areaId)?.name || '—',
     age: getAgeShortCode(ageNode),
     group: getGroupShortCode(groupNode),
     unit: getUnitShortCode(unitNode),

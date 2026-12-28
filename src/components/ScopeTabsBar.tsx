@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useCare } from '../context/CareContext';
 import type { Member } from '../types/care';
 import { Layers, Sparkles } from 'lucide-react';
@@ -37,8 +37,25 @@ interface ScopeTabsBarProps {
   onChange: (next: ScopeSelection) => void;
 }
 
-export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) => {
+export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, onChange }) => {
   const { scopedHierarchy } = useCare();
+
+  // Single-pass O(N) member count maps (zero repeated .filter() per pill!)
+  const counts = useMemo(() => {
+    const p = new Map<string, number>();
+    const a = new Map<string, number>();
+    const ag = new Map<string, number>();
+    const g = new Map<string, number>();
+    const u = new Map<string, number>();
+    for (const m of scopedHierarchy.members) {
+      p.set(m.projectId, (p.get(m.projectId) || 0) + 1);
+      a.set(m.areaId, (a.get(m.areaId) || 0) + 1);
+      ag.set(m.ageId, (ag.get(m.ageId) || 0) + 1);
+      g.set(m.groupId, (g.get(m.groupId) || 0) + 1);
+      u.set(m.unitId, (u.get(m.unitId) || 0) + 1);
+    }
+    return { p, a, ag, g, u };
+  }, [scopedHierarchy.members]);
 
   // Effective parent filters: if a level has only 1 permitted item, it acts as implicitly selected
   // so leaders (e.g. Group Leader with 1 Project/Area/Age/Group) jump straight to their Units!
@@ -113,7 +130,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
       items: visibleProjects.map((p) => ({
         id: p.id,
         name: p.name,
-        count: scopedHierarchy.members.filter((m) => m.projectId === p.id).length,
+        count: counts.p.get(p.id) || 0,
       })),
       selected: scope.projectId,
       onSelect: (id) =>
@@ -134,7 +151,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
       items: visibleAreas.map((a) => ({
         id: a.id,
         name: a.name,
-        count: scopedHierarchy.members.filter((m) => m.areaId === a.id).length,
+        count: counts.a.get(a.id) || 0,
       })),
       selected: scope.areaId,
       onSelect: (id) =>
@@ -154,7 +171,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
       items: visibleAges.map((ag) => ({
         id: ag.id,
         name: ag.name,
-        count: scopedHierarchy.members.filter((m) => m.ageId === ag.id).length,
+        count: counts.ag.get(ag.id) || 0,
       })),
       selected: scope.ageId,
       onSelect: (id) => onChange({ ...scope, ageId: id, groupId: 'all', unitId: 'all' }),
@@ -174,7 +191,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
       items: visibleGroups.map((g) => ({
         id: g.id,
         name: getNumberAndCustomName(g, 'group').compactLabel,
-        count: scopedHierarchy.members.filter((m) => m.groupId === g.id).length,
+        count: counts.g.get(g.id) || 0,
       })),
       selected: scope.groupId,
       onSelect: (id) => onChange({ ...scope, groupId: id, unitId: 'all' }),
@@ -195,7 +212,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
       items: visibleUnits.map((u) => ({
         id: u.id,
         name: getNumberAndCustomName(u, 'unit').compactLabel,
-        count: scopedHierarchy.members.filter((m) => m.unitId === u.id).length,
+        count: counts.u.get(u.id) || 0,
       })),
       selected: scope.unitId,
       onSelect: (id) => onChange({ ...scope, unitId: id }),
@@ -253,4 +270,4 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = ({ scope, onChange }) =
       ))}
     </div>
   );
-};
+});

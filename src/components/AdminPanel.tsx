@@ -12,7 +12,6 @@ import {
   softDeleteHierarchyNode,
   softDeleteMembers,
   updateMember,
-  updateMemberLocation,
   updateUserAccess,
 } from '../services/careService';
 import {
@@ -592,35 +591,23 @@ export const AdminPanel: React.FC = () => {
           {structView === 'table' && (
             <AdminStructureTable
               hierarchy={fullHierarchy}
-              selectedMemberIds={selectedMemberIds}
-              onToggleMemberSelect={toggleMemberSelect}
-              onSetSelectedMemberIds={setSelectedMemberIds}
-              onBulkShift={(members) => setShiftTargets(members)}
-              onBulkDelete={(ids, label) =>
-                askConfirm(
-                  'Confirm?',
-                  `Move ${label} to Trash? You can restore anytime from Trash.`,
-                  'Move to Trash',
-                  async () => {
-                    await softDeleteMembers(ids, careUser.uid);
-                    setSelectedMemberIds(new Set());
-                  }
-                )
-              }
-              onShiftOne={(m) => setShiftTargets([m])}
-              onDeleteOne={(m) =>
-                askConfirm(
-                  'Confirm?',
-                  `Move member "${m.name}" to Trash?`,
-                  'Move to Trash',
-                  () => softDeleteMembers([m.id], careUser.uid)
-                )
-              }
-              onSaveMemberInline={async (id, patch) => {
-                await updateMember(id, patch);
+              onAddNode={async (level, payload) => {
+                await createHierarchyNode(level, payload, careUser.uid);
               }}
-              onSaveMemberLocation={async (id, loc) => {
-                await updateMemberLocation(id, loc);
+              onRenameNode={async (level, id, name, identity) => {
+                await renameHierarchyNode(level, id, name, identity);
+              }}
+              onDeleteNodes={(items) => {
+                if (items.length === 0) return;
+                const msg =
+                  items.length === 1
+                    ? `Move "${items[0].name}" to Trash? (Members will NOT be deleted.)`
+                    : `Move ${items.length} selected structure item(s) to Trash? (Members will NOT be deleted.)`;
+                askConfirm('Confirm?', msg, 'Move to Trash', async () => {
+                  for (const it of items) {
+                    await softDeleteHierarchyNode(it.level, it.id, careUser.uid);
+                  }
+                });
               }}
             />
           )}

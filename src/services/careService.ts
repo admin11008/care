@@ -282,6 +282,18 @@ export async function updateMember(id: string, data: Partial<Member>): Promise<v
   await updateDoc(doc(db, 'members', id), data);
 }
 
+export async function batchAssignMemberOrders(
+  updates: { id: string; order: number }[]
+): Promise<void> {
+  for (let i = 0; i < updates.length; i += 400) {
+    const batch = writeBatch(db);
+    updates.slice(i, i + 400).forEach((u) => {
+      batch.update(doc(db, 'members', u.id), { order: u.order });
+    });
+    await batch.commit();
+  }
+}
+
 export async function shiftMembersToUnit(
   memberIds: string[],
   targetUnit: {

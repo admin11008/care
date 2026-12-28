@@ -1,8 +1,23 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useCare } from '../context/CareContext';
-import { createMember, shiftMembersToUnit, softDeleteMembers, updateMember } from '../services/careService';
+import {
+  batchAssignMemberOrders,
+  createMember,
+  shiftMembersToUnit,
+  softDeleteMembers,
+  updateMember,
+} from '../services/careService';
 import type { Member, UnitNode } from '../types/care';
-import { formatNodeWithIdentity, getNextMemberOrder } from '../utils/ordering';
+import {
+  formatNodeWithIdentity,
+  getAgeOrderIndex,
+  getAgeShortCode,
+  getGroupOrderIndex,
+  getGroupShortCode,
+  getNextMemberOrder,
+  getUnitOrderIndex,
+  getUnitShortCode,
+} from '../utils/ordering';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -10,10 +25,13 @@ import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ShiftMembersModal } from './ShiftMembersModal';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
+  ArrowDown,
   ArrowRightLeft,
+  ArrowUp,
   ArrowUpDown,
   Check,
   Edit3,
+  Hash,
   Phone,
   Pin,
   PinOff,
@@ -46,16 +64,41 @@ interface MemberColMeta {
 }
 
 const ALL_MEMBER_COLS: MemberColMeta[] = [
-  { key: 'member', label: 'Member', align: 'left', headerBg: 'bg-indigo-950', defaultW: 165 },
-  { key: 'project', label: 'Main Zion', align: 'left', headerBg: 'bg-purple-950', defaultW: 112 },
-  { key: 'area', label: 'Zion', align: 'left', headerBg: 'bg-purple-900', defaultW: 110 },
-  { key: 'age', label: 'Age', align: 'center', headerBg: 'bg-indigo-900', defaultW: 86 },
-  { key: 'group', label: 'Group', align: 'center', headerBg: 'bg-amber-900', defaultW: 84 },
-  { key: 'unit', label: 'Unit', align: 'center', headerBg: 'bg-emerald-950', defaultW: 80 },
-  { key: 'order', label: 'Order', align: 'center', headerBg: 'bg-sky-950', defaultW: 84 },
-  { key: 'phone', label: 'Phone', align: 'left', headerBg: 'bg-slate-900', defaultW: 124 },
+  { key: 'member', label: 'Member', align: 'left', headerBg: 'bg-indigo-950', defaultW: 168 },
+  { key: 'project', label: 'Main Zion', align: 'left', headerBg: 'bg-purple-950', defaultW: 122 },
+  { key: 'area', label: 'Zion', align: 'left', headerBg: 'bg-purple-900', defaultW: 126 },
+  { key: 'age', label: 'Age', align: 'center', headerBg: 'bg-indigo-900', defaultW: 96 },
+  { key: 'group', label: 'Group', align: 'center', headerBg: 'bg-amber-900', defaultW: 92 },
+  { key: 'unit', label: 'Unit', align: 'center', headerBg: 'bg-emerald-950', defaultW: 88 },
+  { key: 'order', label: 'Order', align: 'center', headerBg: 'bg-sky-950', defaultW: 86 },
+  { key: 'phone', label: 'Phone', align: 'left', headerBg: 'bg-slate-900', defaultW: 128 },
   { key: 'action', label: 'Action', align: 'center', headerBg: 'bg-rose-950', defaultW: 118 },
 ];
+
+type SortDir = 'asc' | 'desc';
+type SortableColKey = Exclude<MemberColKey, 'action'>;
+
+interface ColumnFilters {
+  member: string;
+  project: string;
+  area: string;
+  age: string;
+  group: string;
+  unit: string;
+  order: string;
+  phone: string;
+}
+
+const EMPTY_COL_FILTERS: ColumnFilters = {
+  member: '',
+  project: '',
+  area: '',
+  age: '',
+  group: '',
+  unit: '',
+  order: '',
+  phone: '',
+};
 
 const PINNED_STORAGE_KEY = 'care_members_pinned_cols';
 const CHECKBOX_COL_W = 42;
@@ -81,6 +124,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const { careUser, scopedHierarchy, fullHierarchy } = useCare();
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'format' | 'asc' | 'desc'>('format');
+  const [colSort, setColSort] = useState<{ key: SortableColKey; dir: SortDir } | null>(null);
+  const [colFilters, setColFilters] = useState<ColumnFilters>(EMPTY_COL_FILTERS);
+  const [autoNumbering, setAutoNumbering] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [showAdd, setShowAdd] = useState(false);
 
@@ -112,7 +158,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editOrder, setEditOrder] = useState<string>('');
-  const [editGroupId, setEditGroupId] = useState<string>('');
   const [editUnitId, setEditUnitId] = useState<string>('');
 
   // Pinned columns state (all columns pinnable; pinned stay left, unpinned scroll right)
@@ -183,8 +228,116 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     });
   }, [scopedHierarchy.units, scope]);
 
+  // Compute historical fallback order numbers (1, 2, 3...) per Unit from creation history
+  // so already-added members immediately show sequential numbers even before backfilling!
+  const { displayOrderById, missingOrderUpdates } = useMemo(() => {
+    const byUnit = new Map<string, Member[]>();
+    fullHierarchy.members.forEach((m) => {
+      if (m.deleted) return;
+      const arr = byUnit.get(m.unitId) || [];
+      arr.push(m);
+      byUnit.set(m.unitId, arr);
+    });
+
+    const displayMap: Record<string, number> = {};
+    const missing: { id: string; order: number }[] = [];
+
+    byUnit.forEach((list) => {
+      const numbered = list.filter((m) => typeof m.order === 'number' && m.order > 0);
+      const unnumbered = list
+        .filter((m) => !(typeof m.order === 'number' && m.order > 0))
+        .sort((a, b) => {
+          const cDiff = (a.createdAt ?? 0) - (b.createdAt ?? 0);
+          if (cDiff !== 0) return cDiff;
+          return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        });
+
+      let maxOrd = 0;
+      numbered.forEach((m) => {
+        displayMap[m.id] = m.order as number;
+        if ((m.order as number) > maxOrd) maxOrd = m.order as number;
+      });
+
+      unnumbered.forEach((m) => {
+        maxOrd += 1;
+        displayMap[m.id] = maxOrd;
+        missing.push({ id: m.id, order: maxOrd });
+      });
+    });
+
+    return { displayOrderById: displayMap, missingOrderUpdates: missing };
+  }, [fullHierarchy.members]);
+
+  const baseScopedMembers = useMemo(
+    () => filterMembersByScope(scopedHierarchy.members, scope),
+    [scopedHierarchy.members, scope]
+  );
+
+  // Unique dropdown filter options per column (computed from base scoped list)
+  const filterOptions = useMemo(() => {
+    const projects = new Set<string>();
+    const areas = new Set<string>();
+    const ages = new Set<string>();
+    const groups = new Set<string>();
+    const units = new Set<string>();
+
+    baseScopedMembers.forEach((m) => {
+      const f = getMemberHierarchyFields(m, fullHierarchy);
+      if (f.project !== '—') projects.add(f.project);
+      if (f.area !== '—') areas.add(f.area);
+      if (f.age !== '—') ages.add(f.age);
+      if (f.group !== '—') groups.add(f.group);
+      if (f.unit !== '—') units.add(f.unit);
+    });
+
+    const natSort = (arr: string[]) =>
+      arr.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+
+    return {
+      projects: natSort(Array.from(projects)),
+      areas: natSort(Array.from(areas)),
+      ages: Array.from(ages).sort(
+        (a, b) => getAgeOrderIndex({ name: a }) - getAgeOrderIndex({ name: b })
+      ),
+      groups: Array.from(groups).sort(
+        (a, b) =>
+          getGroupOrderIndex({ name: a.replace(/^G/i, 'Group ') }) -
+          getGroupOrderIndex({ name: b.replace(/^G/i, 'Group ') })
+      ),
+      units: Array.from(units).sort(
+        (a, b) =>
+          getUnitOrderIndex({ name: a.replace(/^U/i, 'Unit ') }) -
+          getUnitOrderIndex({ name: b.replace(/^U/i, 'Unit ') })
+      ),
+    };
+  }, [baseScopedMembers, fullHierarchy]);
+
+  const hasActiveColFilters = useMemo(
+    () => Object.values(colFilters).some((v) => v.trim() !== ''),
+    [colFilters]
+  );
+
+  const toggleColSort = (key: SortableColKey) => {
+    setColSort((prev) => {
+      if (!prev || prev.key !== key) return { key, dir: 'asc' };
+      if (prev.dir === 'asc') return { key, dir: 'desc' };
+      return null;
+    });
+  };
+
+  const setColFilter = (key: keyof ColumnFilters, value: string) => {
+    setColFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const clearAllFilters = () => {
+    setSearch('');
+    setColFilters(EMPTY_COL_FILTERS);
+    setColSort(null);
+    setSortOrder('format');
+  };
+
   const members = useMemo(() => {
-    let list = filterMembersByScope(scopedHierarchy.members, scope);
+    let list = baseScopedMembers;
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(
@@ -194,11 +347,164 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           getMemberPathLabel(m, fullHierarchy).toLowerCase().includes(q)
       );
     }
+
+    if (hasActiveColFilters) {
+      list = list.filter((m) => {
+        const f = getMemberHierarchyFields(m, fullHierarchy);
+        const ordStr = String(displayOrderById[m.id] ?? '');
+        if (colFilters.member.trim() && !m.name.toLowerCase().includes(colFilters.member.trim().toLowerCase())) {
+          return false;
+        }
+        if (colFilters.project && f.project !== colFilters.project) return false;
+        if (colFilters.area && f.area !== colFilters.area) return false;
+        if (colFilters.age && f.age !== colFilters.age) return false;
+        if (colFilters.group && f.group !== colFilters.group) return false;
+        if (colFilters.unit && f.unit !== colFilters.unit) return false;
+        if (colFilters.order.trim() && ordStr !== colFilters.order.trim()) return false;
+        if (
+          colFilters.phone.trim() &&
+          !(m.phone || '').toLowerCase().includes(colFilters.phone.trim().toLowerCase())
+        ) {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    if (colSort) {
+      const mult = colSort.dir === 'asc' ? 1 : -1;
+      return [...list].sort((a, b) => {
+        const fa = getMemberHierarchyFields(a, fullHierarchy);
+        const fb = getMemberHierarchyFields(b, fullHierarchy);
+        let cmp = 0;
+        if (colSort.key === 'member') {
+          cmp = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        } else if (colSort.key === 'project') {
+          cmp = fa.project.localeCompare(fb.project, undefined, { numeric: true, sensitivity: 'base' });
+        } else if (colSort.key === 'area') {
+          cmp = fa.area.localeCompare(fb.area, undefined, { numeric: true, sensitivity: 'base' });
+        } else if (colSort.key === 'age') {
+          cmp =
+            getAgeOrderIndex(fullHierarchy.ages.find((x) => x.id === a.ageId)) -
+            getAgeOrderIndex(fullHierarchy.ages.find((x) => x.id === b.ageId));
+        } else if (colSort.key === 'group') {
+          cmp =
+            getGroupOrderIndex(fullHierarchy.groups.find((x) => x.id === a.groupId)) -
+            getGroupOrderIndex(fullHierarchy.groups.find((x) => x.id === b.groupId));
+        } else if (colSort.key === 'unit') {
+          cmp =
+            getUnitOrderIndex(fullHierarchy.units.find((x) => x.id === a.unitId)) -
+            getUnitOrderIndex(fullHierarchy.units.find((x) => x.id === b.unitId));
+        } else if (colSort.key === 'order') {
+          cmp = (displayOrderById[a.id] ?? 99999) - (displayOrderById[b.id] ?? 99999);
+        } else if (colSort.key === 'phone') {
+          cmp = (a.phone || '').localeCompare(b.phone || '', undefined, { numeric: true });
+        }
+        return cmp * mult;
+      });
+    }
+
     if (sortOrder === 'format') return list;
     return [...list].sort((a, b) =>
       sortOrder === 'asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
     );
-  }, [scopedHierarchy.members, scope, search, sortOrder, fullHierarchy]);
+  }, [
+    baseScopedMembers,
+    search,
+    hasActiveColFilters,
+    colFilters,
+    colSort,
+    sortOrder,
+    fullHierarchy,
+    displayOrderById,
+  ]);
+
+  // Smart inline dropdown handler for Main Zion / Zion / Age / Group / Unit
+  // Preserves matching Age code (AF->AF), Group code (G1->G1), Unit code (U1->U1) when moving!
+  const handleInlineHierarchyChange = async (
+    m: Member,
+    level: 'project' | 'area' | 'age' | 'group' | 'unit',
+    newId: string
+  ) => {
+    const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+    const curAgeCode = getAgeShortCode(pool.ages.find((x) => x.id === m.ageId));
+    const curGroupCode = getGroupShortCode(pool.groups.find((x) => x.id === m.groupId));
+    const curUnitCode = getUnitShortCode(pool.units.find((x) => x.id === m.unitId));
+
+    let nextProjectId = m.projectId;
+    let nextAreaId = m.areaId;
+    let nextAgeId = m.ageId;
+    let nextGroupId = m.groupId;
+    let nextUnitId = m.unitId;
+
+    if (level === 'project') {
+      if (newId === m.projectId) return;
+      nextProjectId = newId;
+      const areas = pool.areas.filter((a) => a.projectId === nextProjectId && !a.deleted);
+      if (areas.length === 0) return;
+      nextAreaId = areas[0].id;
+    }
+
+    if (level === 'project' || level === 'area') {
+      if (level === 'area') {
+        if (newId === m.areaId) return;
+        nextAreaId = newId;
+        const area = pool.areas.find((a) => a.id === newId);
+        if (area) nextProjectId = area.projectId;
+      }
+      const ages = pool.ages.filter((ag) => ag.areaId === nextAreaId && !ag.deleted);
+      const matchedAge = ages.find((ag) => getAgeShortCode(ag) === curAgeCode) || ages[0];
+      if (!matchedAge) return;
+      nextAgeId = matchedAge.id;
+    }
+
+    if (level === 'project' || level === 'area' || level === 'age') {
+      if (level === 'age') {
+        if (newId === m.ageId) return;
+        nextAgeId = newId;
+      }
+      const groups = pool.groups.filter((g) => g.ageId === nextAgeId && !g.deleted);
+      const matchedGroup = groups.find((g) => getGroupShortCode(g) === curGroupCode) || groups[0];
+      if (!matchedGroup) return;
+      nextGroupId = matchedGroup.id;
+    }
+
+    if (level === 'project' || level === 'area' || level === 'age' || level === 'group') {
+      if (level === 'group') {
+        if (newId === m.groupId) return;
+        nextGroupId = newId;
+      }
+      const units = pool.units.filter((u) => u.groupId === nextGroupId && !u.deleted);
+      const matchedUnit = units.find((u) => getUnitShortCode(u) === curUnitCode) || units[0];
+      if (!matchedUnit) return;
+      nextUnitId = matchedUnit.id;
+    }
+
+    if (level === 'unit') {
+      if (newId === m.unitId) return;
+      nextUnitId = newId;
+    }
+
+    const nextOrder = getNextMemberOrder(fullHierarchy.members, nextUnitId);
+    await updateMember(m.id, {
+      projectId: nextProjectId,
+      areaId: nextAreaId,
+      ageId: nextAgeId,
+      groupId: nextGroupId,
+      unitId: nextUnitId,
+      order: nextOrder,
+    });
+  };
+
+  const handleSaveHistoricalOrders = async () => {
+    if (missingOrderUpdates.length === 0) return;
+    setAutoNumbering(true);
+    try {
+      await batchAssignMemberOrders(missingOrderUpdates);
+    } finally {
+      setAutoNumbering(false);
+    }
+  };
 
   const unitCounts = useMemo(() => {
     return availableUnits.map((u) => ({
@@ -331,7 +637,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     setEditName(m.name);
     setEditPhone(m.phone || '');
     setEditOrder(typeof m.order === 'number' && m.order > 0 ? String(m.order) : '');
-    setEditGroupId(m.groupId);
     setEditUnitId(m.unitId);
   };
 
@@ -417,16 +722,45 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               className="w-full sm:w-44 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
             />
           </div>
+          {canManage && missingOrderUpdates.length > 0 && (
+            <button
+              type="button"
+              disabled={autoNumbering}
+              onClick={handleSaveHistoricalOrders}
+              className="px-3 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 border border-sky-400 text-sky-900 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              title="Permanently save sequential history order numbers (1, 2, 3...) for existing members"
+            >
+              <Hash className="w-3.5 h-3.5" />
+              {autoNumbering ? 'Saving...' : `Save Order # (${missingOrderUpdates.length})`}
+            </button>
+          )}
+          {(hasActiveColFilters || colSort || search.trim()) && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              Clear Filters
+            </button>
+          )}
           <button
             type="button"
-            onClick={() =>
-              setSortOrder((s) => (s === 'format' ? 'asc' : s === 'asc' ? 'desc' : 'format'))
-            }
+            onClick={() => {
+              setColSort(null);
+              setSortOrder((s) => (s === 'format' ? 'asc' : s === 'asc' ? 'desc' : 'format'));
+            }}
             className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 hover:border-pink-200 flex items-center gap-1.5 cursor-pointer"
             title="Switch list sorting"
           >
             <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-            {sortOrder === 'format' ? 'Format Order' : sortOrder === 'asc' ? 'A → Z' : 'Z → A'}
+            {colSort
+              ? `Sorted: ${ALL_MEMBER_COLS.find((c) => c.key === colSort.key)?.label}`
+              : sortOrder === 'format'
+              ? 'Format Order'
+              : sortOrder === 'asc'
+              ? 'A → Z'
+              : 'Z → A'}
           </button>
           <ViewModeBar value={viewMode} onChange={setViewMode} />
 
@@ -693,7 +1027,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       )}
 
       {/* Views */}
-      {members.length === 0 ? (
+      {baseScopedMembers.length === 0 ? (
         <div className="care-card rounded-3xl p-10 text-center">
           <p className="text-sm font-bold text-slate-500">No members found in this scope.</p>
         </div>
@@ -784,11 +1118,31 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           }`}
                         >
                           <div
-                            className={`flex items-center gap-1.5 ${
+                            className={`flex items-center gap-1 ${
                               col.align === 'center' ? 'justify-center' : 'justify-between'
                             }`}
                           >
-                            <span>{col.label}</span>
+                            {col.key !== 'action' ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleColSort(col.key as SortableColKey)}
+                                className="inline-flex items-center gap-1 hover:text-amber-200 cursor-pointer"
+                                title={`Sort by ${col.label}`}
+                              >
+                                <span>{col.label}</span>
+                                {colSort?.key === col.key ? (
+                                  colSort.dir === 'asc' ? (
+                                    <ArrowUp className="w-3 h-3 text-amber-300" />
+                                  ) : (
+                                    <ArrowDown className="w-3 h-3 text-amber-300" />
+                                  )
+                                ) : (
+                                  <ArrowUpDown className="w-3 h-3 text-amber-200/70" />
+                                )}
+                              </button>
+                            ) : (
+                              <span>{col.label}</span>
+                            )}
                             <button
                               type="button"
                               onClick={() => togglePinCol(col.key)}
@@ -811,8 +1165,154 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       );
                     })}
                   </tr>
+
+                  {/* Row 2: Excel-style Per-Column Search & Filter Bar */}
+                  <tr className="bg-purple-50 border-b-2 border-amber-400/70">
+                    {canManage && (
+                      <th
+                        style={{
+                          left: 0,
+                          width: `${CHECKBOX_COL_W}px`,
+                          minWidth: `${CHECKBOX_COL_W}px`,
+                        }}
+                        className={`sticky z-40 bg-purple-50 px-1 py-1.5 text-center border-r border-purple-200 ${
+                          !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400' : ''
+                        }`}
+                      >
+                        <Search className="w-3 h-3 text-violet-600 mx-auto" />
+                      </th>
+                    )}
+                    {orderedCols.map((col) => {
+                      const isPinned = visiblePinnedCols.includes(col.key);
+                      const isLastPinned = lastPinnedColKey === col.key;
+                      const leftPx = pinnedLeftOffsets[col.key];
+                      const stickyCls = isPinned
+                        ? `sticky z-30 bg-purple-50 ${
+                            isLastPinned ? 'sticky-col-shadow border-r-2 border-amber-400' : 'border-r border-purple-200'
+                          }`
+                        : 'border-r border-purple-200';
+                      const inputCls =
+                        'w-full px-1.5 py-1 rounded-md bg-white border border-purple-300 text-[10px] font-bold text-slate-800 outline-none focus:border-amber-500';
+
+                      return (
+                        <th
+                          key={`filter-${col.key}`}
+                          style={isPinned ? { left: `${leftPx}px` } : undefined}
+                          className={`px-1.5 py-1.5 ${stickyCls}`}
+                        >
+                          {col.key === 'member' && (
+                            <input
+                              type="text"
+                              value={colFilters.member}
+                              onChange={(e) => setColFilter('member', e.target.value)}
+                              placeholder="Search..."
+                              className={inputCls}
+                            />
+                          )}
+                          {col.key === 'project' && (
+                            <select
+                              value={colFilters.project}
+                              onChange={(e) => setColFilter('project', e.target.value)}
+                              className={inputCls}
+                            >
+                              <option value="">All</option>
+                              {filterOptions.projects.map((p) => (
+                                <option key={p} value={p}>{p}</option>
+                              ))}
+                            </select>
+                          )}
+                          {col.key === 'area' && (
+                            <select
+                              value={colFilters.area}
+                              onChange={(e) => setColFilter('area', e.target.value)}
+                              className={inputCls}
+                            >
+                              <option value="">All</option>
+                              {filterOptions.areas.map((a) => (
+                                <option key={a} value={a}>{a}</option>
+                              ))}
+                            </select>
+                          )}
+                          {col.key === 'age' && (
+                            <select
+                              value={colFilters.age}
+                              onChange={(e) => setColFilter('age', e.target.value)}
+                              className={inputCls}
+                            >
+                              <option value="">All</option>
+                              {filterOptions.ages.map((ag) => (
+                                <option key={ag} value={ag}>{ag}</option>
+                              ))}
+                            </select>
+                          )}
+                          {col.key === 'group' && (
+                            <select
+                              value={colFilters.group}
+                              onChange={(e) => setColFilter('group', e.target.value)}
+                              className={inputCls}
+                            >
+                              <option value="">All</option>
+                              {filterOptions.groups.map((g) => (
+                                <option key={g} value={g}>{g}</option>
+                              ))}
+                            </select>
+                          )}
+                          {col.key === 'unit' && (
+                            <select
+                              value={colFilters.unit}
+                              onChange={(e) => setColFilter('unit', e.target.value)}
+                              className={inputCls}
+                            >
+                              <option value="">All</option>
+                              {filterOptions.units.map((u) => (
+                                <option key={u} value={u}>{u}</option>
+                              ))}
+                            </select>
+                          )}
+                          {col.key === 'order' && (
+                            <input
+                              type="number"
+                              min={1}
+                              value={colFilters.order}
+                              onChange={(e) => setColFilter('order', e.target.value)}
+                              placeholder="#"
+                              className={`${inputCls} text-center`}
+                            />
+                          )}
+                          {col.key === 'phone' && (
+                            <input
+                              type="text"
+                              value={colFilters.phone}
+                              onChange={(e) => setColFilter('phone', e.target.value)}
+                              placeholder="Phone..."
+                              className={inputCls}
+                            />
+                          )}
+                          {col.key === 'action' && hasActiveColFilters && (
+                            <button
+                              type="button"
+                              onClick={() => setColFilters(EMPTY_COL_FILTERS)}
+                              className="w-full py-1 px-1.5 rounded-md bg-rose-100 border border-rose-400 text-rose-800 text-[10px] font-extrabold cursor-pointer hover:bg-rose-200"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </th>
+                      );
+                    })}
+                  </tr>
                 </thead>
                 <tbody>
+                  {members.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={orderedCols.length + (canManage ? 1 : 0)}
+                        className="py-8 text-center text-xs font-bold text-slate-600"
+                      >
+                        No members match your column filter.
+                      </td>
+                    </tr>
+                  ) : null}
                   {members.map((m) => {
                     const f = getMemberHierarchyFields(m, fullHierarchy);
                     const isEditing = editingId === m.id;
@@ -867,19 +1367,68 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <span className="font-extrabold text-slate-800">{m.name}</span>
                             );
                           } else if (col.key === 'project') {
-                            content = (
-                              <span className="px-2 py-0.5 rounded-md bg-pink-50 text-pink-700 font-bold text-[11px]">
+                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const projOpts = pool.projects.filter((p) => !p.deleted);
+                            content = canManage ? (
+                              <select
+                                value={m.projectId}
+                                onChange={(e) => handleInlineHierarchyChange(m, 'project', e.target.value)}
+                                className="px-2 py-1 rounded-lg bg-pink-50 border border-pink-300 text-pink-900 font-extrabold text-[11px] outline-none focus:border-pink-500 cursor-pointer max-w-[116px]"
+                                title="Change Main Zion"
+                              >
+                                {projOpts.map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md bg-pink-50 border border-pink-300 text-pink-800 font-extrabold text-[11px]">
                                 {f.project}
                               </span>
                             );
                           } else if (col.key === 'area') {
-                            content = (
-                              <span className="px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 font-bold text-[11px]">
+                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const areaOpts = pool.areas.filter(
+                              (a) => a.projectId === m.projectId && !a.deleted
+                            );
+                            content = canManage ? (
+                              <select
+                                value={m.areaId}
+                                onChange={(e) => handleInlineHierarchyChange(m, 'area', e.target.value)}
+                                className="px-2 py-1 rounded-lg bg-violet-50 border border-violet-300 text-violet-900 font-extrabold text-[11px] outline-none focus:border-violet-500 cursor-pointer max-w-[120px]"
+                                title="Change Zion"
+                              >
+                                {areaOpts.map((a) => (
+                                  <option key={a.id} value={a.id}>
+                                    {a.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md bg-violet-50 border border-violet-300 text-violet-800 font-extrabold text-[11px]">
                                 {f.area}
                               </span>
                             );
                           } else if (col.key === 'age') {
-                            content = (
+                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const ageOpts = pool.ages.filter(
+                              (ag) => ag.areaId === m.areaId && !ag.deleted
+                            );
+                            content = canManage ? (
+                              <select
+                                value={m.ageId}
+                                onChange={(e) => handleInlineHierarchyChange(m, 'age', e.target.value)}
+                                className="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-300 text-sky-900 font-extrabold text-[11px] outline-none focus:border-sky-600 cursor-pointer"
+                                title={f.ageFull}
+                              >
+                                {ageOpts.map((ag) => (
+                                  <option key={ag.id} value={ag.id}>
+                                    {getAgeShortCode(ag)}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
                               <span
                                 className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-extrabold text-[11px]"
                                 title={f.ageFull}
@@ -888,27 +1437,22 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'group') {
-                            const rowGroups = (
-                              careUser?.role === 'admin' ? fullHierarchy.groups : scopedHierarchy.groups
-                            ).filter((g) => g.ageId === m.ageId && !g.deleted);
-                            content = isEditing ? (
+                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const rowGroups = pool.groups.filter(
+                              (g) => g.ageId === m.ageId && !g.deleted
+                            );
+                            content = canManage ? (
                               <select
-                                value={editGroupId}
-                                onChange={(e) => {
-                                  const ng = e.target.value;
-                                  setEditGroupId(ng);
-                                  const firstU = (
-                                    careUser?.role === 'admin'
-                                      ? fullHierarchy.units
-                                      : scopedHierarchy.units
-                                  ).find((u) => u.groupId === ng && !u.deleted);
-                                  if (firstU) setEditUnitId(firstU.id);
-                                }}
-                                className="px-1.5 py-1 rounded-lg border border-amber-400 text-[11px] font-extrabold outline-none"
+                                value={m.groupId}
+                                onChange={(e) => handleInlineHierarchyChange(m, 'group', e.target.value)}
+                                className="px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-400 text-amber-900 font-extrabold text-[11px] outline-none focus:border-amber-600 cursor-pointer"
+                                title={
+                                  f.groupFull !== f.group ? `${f.groupFull} (${f.group})` : f.groupFull
+                                }
                               >
                                 {rowGroups.map((g) => (
                                   <option key={g.id} value={g.id}>
-                                    {formatNodeWithIdentity(g, 'group')}
+                                    {getGroupShortCode(g)}
                                   </option>
                                 ))}
                               </select>
@@ -923,19 +1467,20 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'unit') {
-                            const targetGroupId = isEditing ? editGroupId : m.groupId;
-                            const rowUnits = (
-                              careUser?.role === 'admin' ? fullHierarchy.units : scopedHierarchy.units
-                            ).filter((u) => u.groupId === targetGroupId && !u.deleted);
-                            content = isEditing ? (
+                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const rowUnits = pool.units.filter(
+                              (u) => u.groupId === m.groupId && !u.deleted
+                            );
+                            content = canManage ? (
                               <select
-                                value={editUnitId}
-                                onChange={(e) => setEditUnitId(e.target.value)}
-                                className="px-1.5 py-1 rounded-lg border border-emerald-400 text-[11px] font-extrabold outline-none"
+                                value={m.unitId}
+                                onChange={(e) => handleInlineHierarchyChange(m, 'unit', e.target.value)}
+                                className="px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-400 text-emerald-900 font-extrabold text-[11px] outline-none focus:border-emerald-600 cursor-pointer"
+                                title={f.unitFull !== f.unit ? `${f.unitFull} (${f.unit})` : f.unitFull}
                               >
                                 {rowUnits.map((u) => (
                                   <option key={u.id} value={u.id}>
-                                    {formatNodeWithIdentity(u, 'unit')}
+                                    {getUnitShortCode(u)}
                                   </option>
                                 ))}
                               </select>
@@ -948,17 +1493,18 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'order') {
+                            const shownOrder = displayOrderById[m.id];
                             content = canManage ? (
                               <InlineOrderInput
-                                value={m.order}
+                                value={shownOrder}
+                                isSaved={typeof m.order === 'number' && m.order > 0}
                                 onSave={async (nextNum) => {
-                                  if (nextNum === m.order) return;
                                   await updateMember(m.id, { order: nextNum });
                                 }}
                               />
                             ) : (
                               <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-md bg-sky-100 border border-sky-300 text-sky-900 font-extrabold text-[11px]">
-                                {typeof m.order === 'number' && m.order > 0 ? m.order : '—'}
+                                {shownOrder || '—'}
                               </span>
                             );
                           } else if (col.key === 'phone') {
@@ -1094,7 +1640,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       <>
                         <p className="text-sm font-extrabold text-slate-800 truncate flex items-center gap-1.5">
                       <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
-                        {typeof m.order === 'number' && m.order > 0 ? `#${m.order}` : '—'}
+                        #{displayOrderById[m.id] || '—'}
                       </span>
                       <span className="truncate">{m.name}</span>
                     </p>
@@ -1186,7 +1732,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-extrabold text-slate-800 truncate flex items-center gap-1.5">
                       <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
-                        {typeof m.order === 'number' && m.order > 0 ? `#${m.order}` : '—'}
+                        #{displayOrderById[m.id] || '—'}
                       </span>
                       <span className="truncate">{m.name}</span>
                     </p>
@@ -1281,8 +1827,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
 const InlineOrderInput: React.FC<{
   value?: number;
+  isSaved?: boolean;
   onSave: (next: number) => Promise<void>;
-}> = ({ value, onSave }) => {
+}> = ({ value, isSaved = true, onSave }) => {
   const [draft, setDraft] = useState(typeof value === 'number' && value > 0 ? String(value) : '');
   const [saving, setSaving] = useState(false);
 
@@ -1296,7 +1843,7 @@ const InlineOrderInput: React.FC<{
       setDraft(typeof value === 'number' && value > 0 ? String(value) : '');
       return;
     }
-    if (n === value) return;
+    if (isSaved && n === value) return;
     setSaving(true);
     try {
       await onSave(n);
@@ -1319,8 +1866,16 @@ const InlineOrderInput: React.FC<{
         }
       }}
       placeholder="#"
-      title="Edit Order number (auto-sorts list)"
-      className="w-14 px-1.5 py-1 rounded-lg bg-sky-50/70 border border-sky-300 text-center text-xs font-extrabold text-sky-900 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-50"
+      title={
+        isSaved
+          ? 'Edit Order number (auto-sorts list)'
+          : 'Auto-suggested from history — edit or click "Save Order #" to save permanently'
+      }
+      className={`w-14 px-1.5 py-1 rounded-lg text-center text-xs font-extrabold outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-50 ${
+        isSaved
+          ? 'bg-sky-50 border border-sky-400 text-sky-900'
+          : 'bg-amber-50 border border-dashed border-amber-500 text-amber-900'
+      }`}
     />
   );
 };

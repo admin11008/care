@@ -8,6 +8,8 @@ import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { CuteSelect } from './CuteSelect';
+import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { ArrowUpDown, Check, Coins, Filter, Search, X } from 'lucide-react';
 
@@ -164,29 +166,33 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
           </div>
           <div className="flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-amber-500 hidden sm:block" />
-            <select
+            <CuteSelect
               value={filter}
-              onChange={(e) => setFilter(e.target.value as TitheFilter)}
-              className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-            >
-              <option value="all">All Status</option>
-              <option value="paid">Tither</option>
-              <option value="unpaid">Non Tither</option>
-            </select>
+              onChange={(v) => setFilter(v as TitheFilter)}
+              tone="amber"
+              menuTitle="Tithe Filter"
+              options={[
+                { value: 'all', label: 'All Status' },
+                { value: 'paid', label: 'Tither', sublabel: 'Paid at least 1 week' },
+                { value: 'unpaid', label: 'Non Tither', sublabel: '0 weeks paid' },
+              ]}
+            />
           </div>
           <div className="flex items-center gap-1.5">
             <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-            <select
+            <CuteSelect
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortBy)}
-              className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-            >
-              <option value="format">Format Order</option>
-              <option value="name_asc">Name A → Z</option>
-              <option value="name_desc">Name Z → A</option>
-              <option value="weeks_desc">Most Weeks Paid</option>
-              <option value="weeks_asc">Least Weeks Paid</option>
-            </select>
+              onChange={(v) => setSortBy(v as SortBy)}
+              tone="violet"
+              menuTitle="Sort Members"
+              options={[
+                { value: 'format', label: 'Format Order' },
+                { value: 'name_asc', label: 'Name A → Z' },
+                { value: 'name_desc', label: 'Name Z → A' },
+                { value: 'weeks_desc', label: 'Most Weeks Paid' },
+                { value: 'weeks_asc', label: 'Least Weeks Paid' },
+              ]}
+            />
           </div>
         </div>
 
@@ -206,8 +212,8 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
 
       {/* VIEW 1: TABLE VIEW */}
       {viewMode === 'table' && (
-        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto care-scroll">
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-x-clip">
+          <StickyTableScroll>
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="bg-gradient-to-r from-indigo-950 via-amber-800 to-purple-950 text-amber-50 border-b-2 border-amber-400/70">
@@ -329,7 +335,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                 </tfoot>
               )}
             </table>
-          </div>
+          </StickyTableScroll>
         </div>
       )}
 

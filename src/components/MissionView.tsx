@@ -6,6 +6,7 @@ import { computeHistoricalOrderMap, stripPrefixNum } from '../utils/ordering';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { CuteSelect } from './CuteSelect';
+import { StickyTableScroll } from './StickyTableScroll';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { ArrowUpDown, Check, Compass, Phone, Search, Sparkles, X } from 'lucide-react';
@@ -253,8 +254,8 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
         <ViewModeBar value={viewMode} onChange={setViewMode} />
       </div>
 
-      {/* Mission Category Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-7 gap-2.5">
+      {/* Mission Category Cards (Compact balanced grid: 7 + 6 on PC!) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-1.5">
         {MISSION_BUCKETS.map((b) => {
           const isSelected = b.id === activeBucket.id;
           const count = bucketCounts[b.id] ?? 0;
@@ -263,29 +264,29 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
               key={b.id}
               type="button"
               onClick={() => setSelectedBucketId(b.id)}
-              className={`rounded-2xl p-3 text-left transition-all cursor-pointer border-2 ${
+              className={`rounded-xl px-2.5 py-2 text-left transition-all cursor-pointer border-[1.5px] ${
                 isSelected
-                  ? `bg-gradient-to-br ${b.pillClass} text-white border-transparent shadow-lg scale-[1.02]`
+                  ? `bg-gradient-to-br ${b.pillClass} text-white border-transparent shadow-md scale-[1.02]`
                   : 'care-card border-white hover:border-pink-200 text-slate-700'
               }`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-1">
                 <span
-                  className={`text-[10px] font-extrabold uppercase tracking-wider ${
+                  className={`text-[9px] font-extrabold uppercase tracking-wider truncate ${
                     isSelected ? 'text-white/95' : 'text-slate-600'
                   }`}
                 >
                   {b.category}
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-extrabold animate-mission-blink ${
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-extrabold animate-mission-blink ${
                     isSelected ? 'bg-black/25 border border-white/60 text-white' : b.badgeClass
                   }`}
                 >
                   {count}
                 </span>
               </div>
-              <p className="text-sm font-extrabold mt-1.5">{b.label}</p>
+              <p className="text-xs font-extrabold mt-0.5 truncate">{b.label}</p>
             </button>
           );
         })}
@@ -468,7 +469,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
               ))}
             </div>
           ) : (
-            <div className="overflow-x-auto care-scroll rounded-2xl border border-purple-200 bg-white">
+            <StickyTableScroll className="rounded-2xl border border-purple-200 bg-white">
               <table className="w-full text-xs border-collapse">
                 <thead>
                   <tr className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 text-amber-50 font-extrabold border-b-2 border-amber-400/70">
@@ -693,7 +694,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                   })}
                 </tbody>
               </table>
-            </div>
+            </StickyTableScroll>
           )}
         </div>
       )}

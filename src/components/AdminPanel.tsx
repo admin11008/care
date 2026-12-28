@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
+import { CuteSelect } from './CuteSelect';
 import {
   createHierarchyNode,
   createMember,
@@ -1098,36 +1099,38 @@ export const AdminPanel: React.FC = () => {
 
                 {isAppointing && (
                   <div className="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 animate-pop">
-                    <select
+                    <CuteSelect
                       value={assignLevel}
-                      onChange={(e) => {
-                        setAssignLevel(e.target.value as HierarchyLevel);
+                      tone="violet"
+                      menuTitle="Leader Level"
+                      className="py-2 sm:min-w-[205px]"
+                      onChange={(val) => {
+                        setAssignLevel(val as HierarchyLevel);
                         setAssignNodeId('');
                       }}
-                      className="px-3 py-2 rounded-xl bg-white border border-purple-200 text-xs font-bold text-slate-700 outline-none"
-                    >
-                      <option value="project">Main Zion Leader (e.g. Nellore)</option>
-                      <option value="area">Zion Leader (e.g. Muthukur)</option>
-                      <option value="age">Age Leader (e.g. Adult Male)</option>
-                      <option value="group">Group Leader</option>
-                      <option value="unit">Unit Leader</option>
-                    </select>
+                      options={[
+                        { value: 'project', label: 'Main Zion Leader', sublabel: 'e.g. Nellore' },
+                        { value: 'area', label: 'Zion Leader', sublabel: 'e.g. Muthukur' },
+                        { value: 'age', label: 'Age Leader', sublabel: 'e.g. Adult Male' },
+                        { value: 'group', label: 'Group Leader' },
+                        { value: 'unit', label: 'Unit Leader' },
+                      ]}
+                    />
 
-                    <select
+                    <CuteSelect
                       value={assignNodeId || assignableNodes[0]?.id || ''}
-                      onChange={(e) => setAssignNodeId(e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-xl bg-white border border-purple-200 text-xs font-bold text-slate-700 outline-none"
-                    >
-                      {assignableNodes.length === 0 ? (
-                        <option value="">No items created at this level yet</option>
-                      ) : (
-                        assignableNodes.map((n) => (
-                          <option key={n.id} value={n.id}>
-                            {n.label}
-                          </option>
-                        ))
-                      )}
-                    </select>
+                      tone="amber"
+                      menuTitle="Select Scope"
+                      className="flex-1 py-2"
+                      disabled={assignableNodes.length === 0}
+                      placeholder="No items created yet"
+                      onChange={setAssignNodeId}
+                      options={
+                        assignableNodes.length === 0
+                          ? [{ value: '', label: 'No items created at this level yet' }]
+                          : assignableNodes.map((n) => ({ value: n.id, label: n.label }))
+                      }
+                    />
 
                     <button
                       type="button"

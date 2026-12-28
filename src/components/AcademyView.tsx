@@ -11,6 +11,7 @@ import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
 import { CuteSelect } from './CuteSelect';
+import { StickyTableScroll } from './StickyTableScroll';
 import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import {
   Award,
@@ -401,8 +402,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
         </div>
       ) : view === 'summary' ? (
         /* SUMMARY TABLE VIEW */
-        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto care-scroll">
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-x-clip">
+          <StickyTableScroll>
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className={`bg-gradient-to-r ${gradClass} text-white`}>
@@ -474,7 +475,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                 })}
               </tbody>
             </table>
-          </div>
+          </StickyTableScroll>
         </div>
       ) : (
         /* INPUT / DETAIL VIEW: Member Sidebar (PC) / Horizontal Pills (Phone) + Subject/Book Cards */

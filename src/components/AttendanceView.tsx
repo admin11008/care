@@ -8,6 +8,8 @@ import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { CuteSelect } from './CuteSelect';
+import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
   ArrowUpDown,
@@ -233,33 +235,37 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           </div>
           <div className="flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-pink-500 hidden sm:block" />
-            <select
+            <CuteSelect
               value={filter}
-              onChange={(e) => setFilter(e.target.value as AttendanceFilter)}
-              className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none focus:border-pink-400"
-            >
-              <option value="all">All Worship</option>
-              <option value="0w">0 W</option>
-              <option value="1w_plus">1 W (≥1)</option>
-              <option value="4w_plus">4 W (4+)</option>
-              <option value="exact_1">Exact 1 Worship</option>
-              <option value="exact_2">Exact 2 Worship</option>
-              <option value="exact_3">Exact 3 Worship</option>
-            </select>
+              onChange={(v) => setFilter(v as AttendanceFilter)}
+              tone="pink"
+              menuTitle="Worship Filter"
+              options={[
+                { value: 'all', label: 'All Worship' },
+                { value: '0w', label: '0 W', sublabel: '0 Worship' },
+                { value: '1w_plus', label: '1 W (≥1)', sublabel: 'At least 1 worship' },
+                { value: '4w_plus', label: '4 W (4+)', sublabel: '4 or more worships' },
+                { value: 'exact_1', label: 'Exact 1 Worship' },
+                { value: 'exact_2', label: 'Exact 2 Worship' },
+                { value: 'exact_3', label: 'Exact 3 Worship' },
+              ]}
+            />
           </div>
           <div className="flex items-center gap-1">
             <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-            <select
+            <CuteSelect
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortBy)}
-              className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-            >
-              <option value="format">Format Order</option>
-              <option value="name_asc">Name A → Z</option>
-              <option value="name_desc">Name Z → A</option>
-              <option value="total_desc">Most Attended</option>
-              <option value="total_asc">Least Attended</option>
-            </select>
+              onChange={(v) => setSortBy(v as SortBy)}
+              tone="violet"
+              menuTitle="Sort Members"
+              options={[
+                { value: 'format', label: 'Format Order' },
+                { value: 'name_asc', label: 'Name A → Z' },
+                { value: 'name_desc', label: 'Name Z → A' },
+                { value: 'total_desc', label: 'Most Attended' },
+                { value: 'total_asc', label: 'Least Attended' },
+              ]}
+            />
           </div>
         </div>
 
@@ -279,8 +285,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
 
       {/* VIEW 1: TABLE VIEW */}
       {viewMode === 'table' && (
-        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto care-scroll">
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-x-clip">
+          <StickyTableScroll>
             <table className="w-full border-collapse text-xs">
               <thead>
                 {/* Row 1: Week Group Headers */}
@@ -520,7 +526,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                 </tfoot>
               )}
             </table>
-          </div>
+          </StickyTableScroll>
         </div>
       )}
 

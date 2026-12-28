@@ -470,7 +470,7 @@ export function App() {
 
       {/* Mobile Bottom Tab Navigation */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 care-bottom-nav backdrop-blur-xl px-1.5 py-1.5">
-        <div className="flex items-center justify-around gap-0.5 overflow-x-auto no-scrollbar">
+        <AutoScrollStrip className="flex items-center justify-around gap-0.5">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -478,7 +478,7 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center min-w-[56px] py-1.5 px-2 rounded-2xl transition-all cursor-pointer ${
+                className={`flex flex-col items-center justify-center min-w-[56px] py-1.5 px-2 rounded-2xl transition-all cursor-pointer shrink-0 ${
                   active
                     ? `bg-gradient-to-br ${item.activeColor} text-amber-50 shadow-sm`
                     : 'text-indigo-950/65 hover:text-indigo-950'
@@ -489,7 +489,7 @@ export function App() {
               </button>
             );
           })}
-        </div>
+        </AutoScrollStrip>
       </nav>
     </div>
   );

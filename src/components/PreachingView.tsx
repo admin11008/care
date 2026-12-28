@@ -13,6 +13,8 @@ import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { CuteSelect } from './CuteSelect';
+import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
   ArrowUpDown,
@@ -245,32 +247,36 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
           </div>
           <div className="flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-sky-500 hidden sm:block" />
-            <select
+            <CuteSelect
               value={filter}
-              onChange={(e) => setFilter(e.target.value as PreachingFilter)}
-              className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-            >
-              <option value="all">All Preaching</option>
-              <option value="0">Preaching 0</option>
-              <option value="1-4">Preaching 1~4</option>
-              <option value="5-8">Preaching 5~8</option>
-              <option value="9-12">Preaching 9~12</option>
-              <option value="12+">Preaching 12+</option>
-            </select>
+              onChange={(v) => setFilter(v as PreachingFilter)}
+              tone="sky"
+              menuTitle="Preaching Filter"
+              options={[
+                { value: 'all', label: 'All Preaching' },
+                { value: '0', label: 'Preaching 0' },
+                { value: '1-4', label: 'Preaching 1~4' },
+                { value: '5-8', label: 'Preaching 5~8' },
+                { value: '9-12', label: 'Preaching 9~12' },
+                { value: '12+', label: 'Preaching 12+' },
+              ]}
+            />
           </div>
           <div className="flex items-center gap-1.5">
             <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-            <select
+            <CuteSelect
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortBy)}
-              className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-            >
-              <option value="format">Format Order</option>
-              <option value="name_asc">Name A → Z</option>
-              <option value="name_desc">Name Z → A</option>
-              <option value="days_desc">Most Days</option>
-              <option value="sessions_desc">Most Sessions</option>
-            </select>
+              onChange={(v) => setSortBy(v as SortBy)}
+              tone="violet"
+              menuTitle="Sort Members"
+              options={[
+                { value: 'format', label: 'Format Order' },
+                { value: 'name_asc', label: 'Name A → Z' },
+                { value: 'name_desc', label: 'Name Z → A' },
+                { value: 'days_desc', label: 'Most Days' },
+                { value: 'sessions_desc', label: 'Most Sessions' },
+              ]}
+            />
           </div>
           <HierarchyFilterBar
             value={miniFilter}
@@ -305,8 +311,8 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
 
       {/* VIEW 1: TABLE VIEW */}
       {viewMode === 'table' && (
-        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto care-scroll">
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-x-clip">
+          <StickyTableScroll>
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="bg-gradient-to-r from-indigo-950 via-blue-950 to-purple-950 text-amber-50 border-b-2 border-amber-400/70">
@@ -512,7 +518,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                 )}
               </tbody>
             </table>
-          </div>
+          </StickyTableScroll>
         </div>
       )}
 

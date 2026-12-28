@@ -12,6 +12,8 @@ import {
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
+import { CuteSelect } from './CuteSelect';
+import { StickyTableScroll } from './StickyTableScroll';
 import {
   getAgeOrderIndex,
   getAgeShortCode,
@@ -645,10 +647,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-3.5">
-      {/* Compact Dashboard Control Bar: Views + Filters */}
-      <div className="care-card rounded-2xl p-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+      {/* Compact Dashboard Control Bar: Filters (top row, full width) + Views (cleanly separated) */}
+      <div className="care-card rounded-2xl p-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
         {/* Quick Filter Chips (Auto-scrolls gently if overflowing) */}
-        <AutoScrollStrip className="flex items-center gap-1.5">
+        <AutoScrollStrip className="flex-1 min-w-0 flex items-center gap-1.5 pr-2">
           <span className="text-[10px] font-extrabold text-slate-600 uppercase flex items-center gap-1 shrink-0 pl-1">
             <Filter className="w-3 h-3 text-pink-500" />
             Filter
@@ -683,8 +685,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           ))}
         </AutoScrollStrip>
 
-        {/* View Mode Switcher */}
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-purple-50/90 border border-purple-100 self-start lg:self-auto shrink-0">
+        {/* View Mode Switcher (cleanly separated with divider, zero overlap) */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-purple-50/90 border border-purple-200 self-start xl:self-auto shrink-0 xl:ml-2">
           {(
             [
               { id: 'overview', label: 'All', icon: <Activity className="w-3.5 h-3.5" /> },
@@ -1396,21 +1398,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
             <div className="flex items-center gap-1.5">
               <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-              <select
+              <CuteSelect
                 value={breakdownSort}
-                onChange={(e) => setBreakdownSort(e.target.value as BreakdownSort)}
-                className="px-2.5 py-1.5 rounded-xl bg-white border border-purple-100 text-[11px] font-bold text-slate-700 outline-none"
-              >
-                <option value="name">Sort: Format Order</option>
-                <option value="oneW">Sort: Most 1 W</option>
-                <option value="fourW">Sort: Most 4 W</option>
-                <option value="zeroW">Sort: Most 0 W</option>
-                <option value="tithe">Sort: Most Tithe</option>
-                <option value="preaching">Sort: Most Preaching</option>
-                <option value="visits">Sort: Most Visits</option>
-                <option value="elohim">Sort: Elohim Acad %</option>
-                <option value="preachAcad">Sort: Preach Acad %</option>
-              </select>
+                onChange={(v) => setBreakdownSort(v as BreakdownSort)}
+                tone="violet"
+                menuTitle="Sort Breakdown"
+                menuMinWidth={175}
+                options={[
+                  { value: 'name', label: 'Format Order' },
+                  { value: 'oneW', label: 'Most 1 W' },
+                  { value: 'fourW', label: 'Most 4 W' },
+                  { value: 'zeroW', label: 'Most 0 W' },
+                  { value: 'tithe', label: 'Most Tithe' },
+                  { value: 'preaching', label: 'Most Preaching' },
+                  { value: 'visits', label: 'Most Visits' },
+                  { value: 'elohim', label: 'Elohim Acad %' },
+                  { value: 'preachAcad', label: 'Preach Acad %' },
+                ]}
+              />
             </div>
           </div>
 
@@ -1480,35 +1485,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ))}
             </div>
           ) : (
-            <div className="overflow-x-auto care-scroll">
+            <StickyTableScroll className="rounded-2xl border border-amber-300/70 bg-white">
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="border-b-2 border-amber-400/70 bg-purple-50 text-slate-700 uppercase text-[10px]">
+                  <tr className="border-b-2 border-amber-400/70 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 text-amber-50 uppercase text-[10px]">
                     {breakdown.kind === 'area' ? (
                       <>
-                        <th className="py-2 px-2.5 text-left font-extrabold">Main Zion</th>
-                        <th className="py-2 px-2.5 text-left font-extrabold">Zion</th>
+                        <th className="py-2.5 px-2.5 text-left font-extrabold">Main Zion</th>
+                        <th className="py-2.5 px-2.5 text-left font-extrabold">Zion</th>
                       </>
                     ) : (
                       <>
-                        <th className="py-2 px-2 text-left font-extrabold">Zion</th>
-                        <th className="py-2 px-2 text-center font-extrabold">Age</th>
-                        <th className="py-2 px-2 text-center font-extrabold">Group</th>
+                        <th className="py-2.5 px-2 text-left font-extrabold">Main Zion</th>
+                        <th className="py-2.5 px-2 text-left font-extrabold">Zion</th>
+                        <th className="py-2.5 px-2 text-center font-extrabold">Age</th>
+                        <th className="py-2.5 px-2 text-center font-extrabold">Group</th>
                         {breakdown.kind === 'unit' && (
-                          <th className="py-2 px-2 text-center font-extrabold">Unit</th>
+                          <th className="py-2.5 px-2 text-center font-extrabold">Unit</th>
                         )}
                       </>
                     )}
-                    <th className="py-2 px-2 text-center font-extrabold">Members</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-emerald-700">1 W</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-violet-700">4 W</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-rose-700">0 W</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-amber-800">Tithe</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-sky-700">Preaching</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-rose-700">Visit</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-indigo-700">Elohim</th>
-                    <th className="py-2 px-2 text-center font-extrabold text-teal-700">P.Acad</th>
-                    <th className="py-2 px-2 text-right font-extrabold">Actions</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold">Members</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold text-emerald-300">1 W</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold text-violet-200">4 W</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold text-rose-300">0 W</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold text-amber-300">Tithe</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold text-sky-300">Preaching</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold text-pink-300">Visit</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold text-indigo-200">Elohim</th>
+                    <th className="py-2.5 px-2 text-center font-extrabold text-teal-200">P.Acad</th>
+                    <th className="py-2.5 px-2 text-right font-extrabold">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1530,6 +1536,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </>
                       ) : (
                         <>
+                          <td className="py-2 px-2 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-pink-50 border border-pink-300 text-pink-800 font-extrabold text-[11px]">
+                              {r.meta.projectName}
+                            </span>
+                          </td>
                           <td className="py-2 px-2 whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded bg-violet-50 border border-violet-300 text-violet-800 font-extrabold text-[11px]">
                               {r.meta.areaName}
@@ -1554,30 +1565,118 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           )}
                         </>
                       )}
-                      <td className="py-2.5 px-2 text-center font-bold text-slate-600">{r.total}</td>
+                      <td className="py-2.5 px-2 text-center font-extrabold text-slate-800">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDetails(r.name, `${r.total} members`, 'from-pink-500 to-violet-500', r.subset)
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {r.total}
+                        </button>
+                      </td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-emerald-600 whitespace-nowrap">
-                        {r.oneW}{' '}
-                        <span className="text-[10px] text-slate-400">({r.oneWPct}%)</span>{' '}
-                        <MiniDiff diff={r.oneWDiff} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDetails(
+                              `${r.name} · 1 W`,
+                              `${r.oneW} members`,
+                              'from-emerald-500 to-teal-500',
+                              r.subset.filter((x) => x.stats.is1W)
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {r.oneW}{' '}
+                          <span className="text-[10px] text-slate-400">({r.oneWPct}%)</span>{' '}
+                          <MiniDiff diff={r.oneWDiff} />
+                        </button>
                       </td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-violet-600 whitespace-nowrap">
-                        {r.fourW}{' '}
-                        <span className="text-[10px] text-slate-400">({r.fourWPct}%)</span>{' '}
-                        <MiniDiff diff={r.fourWDiff} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDetails(
+                              `${r.name} · 4 W`,
+                              `${r.fourW} members`,
+                              'from-violet-500 to-purple-600',
+                              r.subset.filter((x) => x.stats.is4W)
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {r.fourW}{' '}
+                          <span className="text-[10px] text-slate-400">({r.fourWPct}%)</span>{' '}
+                          <MiniDiff diff={r.fourWDiff} />
+                        </button>
                       </td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-rose-500">
-                        {r.zeroW}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDetails(
+                              `${r.name} · 0 W`,
+                              `${r.zeroW} members`,
+                              'from-rose-500 to-pink-500',
+                              r.subset.filter((x) => x.stats.attendanceTotal === 0)
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {r.zeroW}
+                        </button>
                       </td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-amber-600 whitespace-nowrap">
-                        {r.tithePaid}{' '}
-                        <span className="text-[10px] text-slate-400">({r.tithePct}%)</span>{' '}
-                        <MiniDiff diff={r.titheDiff} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDetails(
+                              `${r.name} · Tithers`,
+                              `${r.tithePaid} members`,
+                              'from-amber-500 to-orange-500',
+                              r.subset.filter((x) => x.stats.tithePaidAny)
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {r.tithePaid}{' '}
+                          <span className="text-[10px] text-slate-400">({r.tithePct}%)</span>{' '}
+                          <MiniDiff diff={r.titheDiff} />
+                        </button>
                       </td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-sky-600 whitespace-nowrap">
-                        {r.preachingDays}d <MiniDiff diff={r.preachingDiff} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDetails(
+                              `${r.name} · Preaching`,
+                              `${r.preachingDays} total days`,
+                              'from-sky-500 to-blue-600',
+                              r.subset.filter((x) => x.stats.preachingTotalDays > 0)
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {r.preachingDays}d <MiniDiff diff={r.preachingDiff} />
+                        </button>
                       </td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-rose-600 whitespace-nowrap">
-                        {r.visitedMembers} <MiniDiff diff={r.visitsDiff} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDetails(
+                              `${r.name} · Visited`,
+                              `${r.visitedMembers} members`,
+                              'from-rose-500 to-pink-600',
+                              r.subset.filter((x) => x.stats.visitedAny)
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {r.visitedMembers} <MiniDiff diff={r.visitsDiff} />
+                        </button>
                       </td>
                       <td className="py-2.5 px-2 text-center font-extrabold text-indigo-600 whitespace-nowrap">
                         {r.elohimAvgPct}%
@@ -1614,7 +1713,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </StickyTableScroll>
           )}
         </div>
       )}

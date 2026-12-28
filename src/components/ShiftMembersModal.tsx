@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { HierarchyState, UnitNode } from '../types/care';
 import { formatNodeWithIdentity } from '../utils/ordering';
+import { CuteSelect } from './CuteSelect';
 import { ArrowRightLeft, X } from 'lucide-react';
 
 interface ShiftMembersModalProps {
@@ -167,57 +168,44 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
         <div className="space-y-3">
           <div>
             <label className="text-[10px] font-extrabold text-pink-600 uppercase">1. Main Zion</label>
-            <select
+            <CuteSelect
               value={projectId}
-              onChange={(e) => handleProjectChange(e.target.value)}
-              className="mt-1 w-full px-3 py-2 rounded-xl bg-purple-50/40 border border-purple-100 text-xs font-bold text-slate-700 outline-none focus:border-pink-400"
-            >
-              {activeProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              tone="pink"
+              menuTitle="Main Zion"
+              className="mt-1 w-full py-2"
+              onChange={handleProjectChange}
+              options={activeProjects.map((p) => ({ value: p.id, label: p.name }))}
+            />
           </div>
 
           <div>
             <label className="text-[10px] font-extrabold text-violet-600 uppercase">2. Zion</label>
-            <select
+            <CuteSelect
               value={areaId}
-              onChange={(e) => handleAreaChange(e.target.value)}
-              className="mt-1 w-full px-3 py-2 rounded-xl bg-purple-50/40 border border-purple-100 text-xs font-bold text-slate-700 outline-none focus:border-violet-400"
-            >
-              {areas.length === 0 ? (
-                <option value="">No Zions</option>
-              ) : (
-                areas.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))
-              )}
-            </select>
+              tone="violet"
+              menuTitle="Zion"
+              className="mt-1 w-full py-2"
+              disabled={areas.length === 0}
+              placeholder="No Zions"
+              onChange={handleAreaChange}
+              options={areas.map((a) => ({ value: a.id, label: a.name }))}
+            />
           </div>
 
           <div>
             <label className="text-[10px] font-extrabold text-sky-600 uppercase">
               3. Age / Category
             </label>
-            <select
+            <CuteSelect
               value={ageId}
-              onChange={(e) => handleAgeChange(e.target.value)}
-              className="mt-1 w-full px-3 py-2 rounded-xl bg-purple-50/40 border border-purple-100 text-xs font-bold text-slate-700 outline-none focus:border-sky-400"
-            >
-              {ages.length === 0 ? (
-                <option value="">No Ages</option>
-              ) : (
-                ages.map((ag) => (
-                  <option key={ag.id} value={ag.id}>
-                    {ag.name}
-                  </option>
-                ))
-              )}
-            </select>
+              tone="sky"
+              menuTitle="Age Category"
+              className="mt-1 w-full py-2"
+              disabled={ages.length === 0}
+              placeholder="No Ages"
+              onChange={handleAgeChange}
+              options={ages.map((ag) => ({ value: ag.id, label: ag.name }))}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -225,42 +213,38 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
               <label className="text-[10px] font-extrabold text-amber-600 uppercase">
                 4. Group
               </label>
-              <select
+              <CuteSelect
                 value={groupId}
-                onChange={(e) => handleGroupChange(e.target.value)}
-                className="mt-1 w-full px-3 py-2 rounded-xl bg-purple-50/40 border border-purple-100 text-xs font-bold text-slate-700 outline-none focus:border-amber-400"
-              >
-                {groups.length === 0 ? (
-                  <option value="">No Groups</option>
-                ) : (
-                  groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {formatNodeWithIdentity(g, 'group')}
-                    </option>
-                  ))
-                )}
-              </select>
+                tone="amber"
+                menuTitle="Group"
+                className="mt-1 w-full py-2"
+                disabled={groups.length === 0}
+                placeholder="No Groups"
+                onChange={handleGroupChange}
+                options={groups.map((g) => ({
+                  value: g.id,
+                  label: formatNodeWithIdentity(g, 'group'),
+                }))}
+              />
             </div>
 
             <div>
               <label className="text-[10px] font-extrabold text-emerald-600 uppercase">
                 5. Unit
               </label>
-              <select
+              <CuteSelect
                 value={unitId}
-                onChange={(e) => setUnitId(e.target.value)}
-                className="mt-1 w-full px-3 py-2 rounded-xl bg-purple-50/40 border border-purple-100 text-xs font-bold text-slate-700 outline-none focus:border-emerald-400"
-              >
-                {units.length === 0 ? (
-                  <option value="">No Units</option>
-                ) : (
-                  units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {formatNodeWithIdentity(u, 'unit')}
-                    </option>
-                  ))
-                )}
-              </select>
+                tone="emerald"
+                menuTitle="Unit"
+                className="mt-1 w-full py-2"
+                disabled={units.length === 0}
+                placeholder="No Units"
+                onChange={setUnitId}
+                options={units.map((u) => ({
+                  value: u.id,
+                  label: formatNodeWithIdentity(u, 'unit'),
+                }))}
+              />
             </div>
           </div>
         </div>

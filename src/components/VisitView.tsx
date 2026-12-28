@@ -8,6 +8,8 @@ import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { CuteSelect } from './CuteSelect';
+import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import {
   ArrowUpDown,
@@ -196,29 +198,33 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
           </div>
           <div className="flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-rose-500 hidden sm:block" />
-            <select
+            <CuteSelect
               value={filter}
-              onChange={(e) => setFilter(e.target.value as VisitFilter)}
-              className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-            >
-              <option value="all">All Visit Status</option>
-              <option value="visited">Visited</option>
-              <option value="not_visited">Visit 0</option>
-              <option value="unity">Unity Visit</option>
-            </select>
+              onChange={(v) => setFilter(v as VisitFilter)}
+              tone="pink"
+              menuTitle="Visit Filter"
+              options={[
+                { value: 'all', label: 'All Visit Status' },
+                { value: 'visited', label: 'Visited' },
+                { value: 'not_visited', label: 'Visit 0' },
+                { value: 'unity', label: 'Unity Visit' },
+              ]}
+            />
           </div>
           <div className="flex items-center gap-1.5">
             <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-            <select
+            <CuteSelect
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortBy)}
-              className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
-            >
-              <option value="format">Format Order</option>
-              <option value="name_asc">Name A → Z</option>
-              <option value="name_desc">Name Z → A</option>
-              <option value="visits_desc">Most Visits</option>
-            </select>
+              onChange={(v) => setSortBy(v as SortBy)}
+              tone="violet"
+              menuTitle="Sort Members"
+              options={[
+                { value: 'format', label: 'Format Order' },
+                { value: 'name_asc', label: 'Name A → Z' },
+                { value: 'name_desc', label: 'Name Z → A' },
+                { value: 'visits_desc', label: 'Most Visits' },
+              ]}
+            />
           </div>
         </div>
 
@@ -238,8 +244,8 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
 
       {/* VIEW 1: TABLE VIEW (Sticky Member Column + Weekly Visit Boxes) */}
       {viewMode === 'table' && (
-        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto care-scroll">
+        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-x-clip">
+          <StickyTableScroll>
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="bg-gradient-to-r from-rose-950 via-purple-950 to-indigo-950 text-amber-50 border-b-2 border-amber-400/70">
@@ -357,7 +363,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                 </tfoot>
               )}
             </table>
-          </div>
+          </StickyTableScroll>
         </div>
       )}
 

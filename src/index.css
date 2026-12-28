@@ -685,6 +685,37 @@ html.dark .care-scroll::-webkit-scrollbar-track {
   border-radius: 999px;
 }
 
+/* Always-visible sticky royal horizontal scrollbar bar under wide tables */
+.care-sticky-hbar {
+  background: rgba(255, 253, 246, 0.94);
+  backdrop-filter: blur(8px);
+  border-top: 1.5px solid #c69a2f;
+  box-shadow: 0 -4px 12px -4px rgba(21, 17, 54, 0.18);
+}
+.care-sticky-hbar::-webkit-scrollbar {
+  height: 11px;
+}
+.care-sticky-hbar::-webkit-scrollbar-track {
+  background: #ebe2cf;
+  border-radius: 999px;
+}
+.care-sticky-hbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #1e1b4b 0%, #5b21b6 50%, #c69a2f 100%);
+  border-radius: 999px;
+  border: 2px solid #ebe2cf;
+}
+html.dark .care-sticky-hbar {
+  background: rgba(18, 14, 44, 0.95);
+  border-top-color: rgba(229, 185, 76, 0.7);
+}
+html.dark .care-sticky-hbar::-webkit-scrollbar-track {
+  background: #141030;
+}
+html.dark .care-sticky-hbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #7c3aed 0%, #d4af37 100%);
+  border-color: #141030;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

@@ -15,6 +15,11 @@ import { AutoScrollStrip } from './AutoScrollStrip';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import {
+  buildAttendanceBreakdown,
+  buildPreachingBreakdown,
+  CodeBreakdownCard,
+} from './CodeBreakdownPanel';
+import {
   getAgeOrderIndex,
   getAgeShortCode,
   getGroupOrderIndex,
@@ -254,6 +259,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const kpi = useMemo(() => summarize(memberStats, false), [memberStats]);
   const prevKpi = useMemo(() => summarize(memberStats, true), [memberStats]);
+  const attCodeBreakdown = useMemo(() => buildAttendanceBreakdown(memberStats), [memberStats]);
+  const preachCodeBreakdown = useMemo(() => buildPreachingBreakdown(memberStats), [memberStats]);
 
   // Weekly counts dashboard (This Week / Cumulative 1W / Cumulative 4W / Weekly Tithe)
   const weeklyData = useMemo(() => {
@@ -1344,6 +1351,73 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ATTENDANCE & PREACHING CATEGORY / CODE ANALYTICS (Click any category or code!) */}
+      {showCharts && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
+          <CodeBreakdownCard
+            title="Attendance by Category & Code"
+            subtitle="Tap any category or number code to inspect members"
+            icon={<Award className="w-4 h-4" />}
+            total={attCodeBreakdown.total}
+            totalLabel="Check-ins"
+            groups={attCodeBreakdown.groups}
+            onSelectGroup={(g) =>
+              openDetails(
+                `Attendance · ${g.title}`,
+                `${g.count} check-ins across ${g.memberCount} members`,
+                'from-emerald-600 to-indigo-700',
+                memberStats.filter(
+                  (x) =>
+                    x.stats.attendanceByGroup[
+                      g.id as keyof typeof x.stats.attendanceByGroup
+                    ] > 0
+                )
+              )
+            }
+            onSelectCode={(g, code, label) =>
+              openDetails(
+                `Attendance Code ${code}`,
+                `${label} · ${g.title}`,
+                'from-indigo-700 to-purple-700',
+                memberStats.filter((x) => (x.stats.attendanceByCode[code] || 0) > 0)
+              )
+            }
+          />
+
+          <CodeBreakdownCard
+            title="Preaching by Category & Code"
+            subtitle="Tap any category or number code to inspect members"
+            icon={<Megaphone className="w-4 h-4" />}
+            total={preachCodeBreakdown.total}
+            totalLabel="Sessions"
+            groups={preachCodeBreakdown.groups}
+            legacyCount={preachCodeBreakdown.legacyCount}
+            legacyMembers={preachCodeBreakdown.legacyMembers}
+            onSelectGroup={(g) =>
+              openDetails(
+                `Preaching · ${g.title}`,
+                `${g.count} sessions across ${g.memberCount} members`,
+                'from-sky-600 to-violet-700',
+                memberStats.filter(
+                  (x) =>
+                    x.stats.preachingByGroup[
+                      g.id as keyof typeof x.stats.preachingByGroup
+                    ] > 0
+                )
+              )
+            }
+            onSelectCode={(g, code, label) =>
+              openDetails(
+                `Preaching Code ${code}`,
+                `${label} · ${g.title}`,
+                'from-sky-700 to-indigo-700',
+                memberStats.filter((x) => (x.stats.preachingByCode[code] || 0) > 0)
+              )
+            }
+          />
         </div>
       )}
 

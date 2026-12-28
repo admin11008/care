@@ -4,6 +4,11 @@ import { toggleAttendanceSlot } from '../services/careService';
 import type { AttendanceCellValue, AttendanceSlot, Member } from '../types/care';
 import { getAttendanceCodeMeta, type AttendanceSlotValue } from '../utils/attendanceCodes';
 import { AttendanceCodePicker } from './AttendanceCodePicker';
+import {
+  buildAttendanceBreakdown,
+  CodeBreakdownCard,
+  CodeCategoryStrip,
+} from './CodeBreakdownPanel';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getHierarchyIndex, getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
@@ -179,6 +184,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     return { oneW, fourW, zeroW, grandSessions };
   }, [filteredRows]);
 
+  const codeBreakdown = useMemo(() => buildAttendanceBreakdown(filteredRows), [filteredRows]);
+
   const handleSetCode = async (
     member: Member,
     dateStr: string,
@@ -251,6 +258,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           <p className="text-2xl font-extrabold text-rose-600 mt-0.5">{totals.zeroW}</p>
         </div>
       </div>
+
+      {/* Category Totals Strip (Full / Partial / Other Church / Individual) */}
+      <CodeCategoryStrip groups={codeBreakdown.groups} />
 
       {/* Filter, Search, Sort & View Mode Bar */}
       <div className="care-card rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
@@ -748,38 +758,48 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
 
       {/* VIEW 4: SUMMARY VIEW */}
       {viewMode === 'summary' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
-          {weeklySummary.map(({ week, thisWeek, cum1W, cum4W, totalSessions }, idx) => (
-            <div key={week.weekKey} className="care-card rounded-3xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span
-                  className={`px-3 py-1 rounded-xl text-xs font-extrabold ${
-                    weekHeaderPalette[idx % weekHeaderPalette.length]
-                  }`}
-                >
-                  {week.label}
-                </span>
-                <span className="text-[11px] font-bold text-slate-400">{week.rangeLabel}</span>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+            {weeklySummary.map(({ week, thisWeek, cum1W, cum4W, totalSessions }, idx) => (
+              <div key={week.weekKey} className="care-card rounded-3xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`px-3 py-1 rounded-xl text-xs font-extrabold ${
+                      weekHeaderPalette[idx % weekHeaderPalette.length]
+                    }`}
+                  >
+                    {week.label}
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-400">{week.rangeLabel}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-2xl bg-sky-50 p-2.5">
+                    <div className="text-xl font-extrabold text-sky-600">{thisWeek}</div>
+                    <div className="text-[10px] font-bold text-sky-500 uppercase">This Week</div>
+                  </div>
+                  <div className="rounded-2xl bg-emerald-50 p-2.5">
+                    <div className="text-xl font-extrabold text-emerald-600">{cum1W}</div>
+                    <div className="text-[10px] font-bold text-emerald-500 uppercase">1 W (Cum)</div>
+                  </div>
+                  <div className="rounded-2xl bg-violet-50 p-2.5">
+                    <div className="text-xl font-extrabold text-violet-600">{cum4W}</div>
+                    <div className="text-[10px] font-bold text-violet-500 uppercase">4 W (Cum)</div>
+                  </div>
+                </div>
+                <p className="text-[11px] font-semibold text-slate-400 text-right">
+                  Total check-ins this week: <strong className="text-pink-600">{totalSessions}</strong>
+                </p>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-2xl bg-sky-50 p-2.5">
-                  <div className="text-xl font-extrabold text-sky-600">{thisWeek}</div>
-                  <div className="text-[10px] font-bold text-sky-500 uppercase">This Week</div>
-                </div>
-                <div className="rounded-2xl bg-emerald-50 p-2.5">
-                  <div className="text-xl font-extrabold text-emerald-600">{cum1W}</div>
-                  <div className="text-[10px] font-bold text-emerald-500 uppercase">1 W (Cum)</div>
-                </div>
-                <div className="rounded-2xl bg-violet-50 p-2.5">
-                  <div className="text-xl font-extrabold text-violet-600">{cum4W}</div>
-                  <div className="text-[10px] font-bold text-violet-500 uppercase">4 W (Cum)</div>
-                </div>
-              </div>
-              <p className="text-[11px] font-semibold text-slate-400 text-right">
-                Total check-ins this week: <strong className="text-pink-600">{totalSessions}</strong>
-              </p>
-            </div>
-          ))}
+            ))}
+          </div>
+          <CodeBreakdownCard
+            title="Attendance Category & Code Totals"
+            subtitle="All Full, Partial (Late), Other Church & Individual Worship entries"
+            icon={<CalendarCheck2 className="w-4 h-4" />}
+            total={codeBreakdown.total}
+            totalLabel="Check-ins"
+            groups={codeBreakdown.groups}
+          />
         </div>
       )}
       {viewMode !== 'summary' && (

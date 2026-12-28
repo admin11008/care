@@ -1,6 +1,6 @@
 import type { MemberMonthRecord } from '../types/care';
-import { isAttendancePresent } from './attendanceCodes';
-import { isPreachingPresent } from './preachingCodes';
+import { getAttendanceCodeMeta, isAttendancePresent } from './attendanceCodes';
+import { getPreachingCodeMeta, isPreachingPresent } from './preachingCodes';
 
 export interface WeekSchedule {
   weekNumber: number; // 1..5
@@ -108,6 +108,13 @@ export interface MemberMonthlyStats {
   weeklyAttendanceCounts: number[]; // per week index
   is1W: boolean; // >= 1 attendance
   is4W: boolean; // >= 4 attendances
+  attendanceByGroup: {
+    full: number;
+    partial: number;
+    other_church: number;
+    individual: number;
+  };
+  attendanceByCode: Record<number, number>;
   titheWeeksPaid: number;
   tithePaidAny: boolean;
   preachingMorning: number;
@@ -115,6 +122,15 @@ export interface MemberMonthlyStats {
   preachingEvening: number;
   preachingTotalSessions: number;
   preachingTotalDays: number;
+  preachingByGroup: {
+    preaching: number;
+    education: number;
+    worship: number;
+    admin: number;
+    temple: number;
+    legacy: number;
+  };
+  preachingByCode: Record<number, number>;
   visitsCount: number; // weeks with any visitor/subject/unityVisit
   unityVisitsCount: number;
   visitedAny: boolean;
@@ -131,14 +147,27 @@ export function computeMemberStats(
   const visits = record?.visits ?? {};
 
   let attendanceTotal = 0;
+  const attendanceByGroup = { full: 0, partial: 0, other_church: 0, individual: 0 };
+  const attendanceByCode: Record<number, number> = {};
+
+  const recordAtt = (raw: unknown) => {
+    const meta = getAttendanceCodeMeta(raw as number | boolean | null | undefined);
+    if (!meta) return 0;
+    attendanceByGroup[meta.group.id] += 1;
+    attendanceByCode[meta.code] = (attendanceByCode[meta.code] || 0) + 1;
+    return 1;
+  };
+
   const weeklyAttendanceCounts = weeks.map((w) => {
     let wCount = 0;
-    if (w.tuesdayDate && isAttendancePresent(attendance[w.tuesdayDate]?.T)) wCount += 1;
+    if (w.tuesdayDate && isAttendancePresent(attendance[w.tuesdayDate]?.T)) {
+      wCount += recordAtt(attendance[w.tuesdayDate]?.T);
+    }
     if (w.saturdayDate) {
       const sat = attendance[w.saturdayDate];
-      if (isAttendancePresent(sat?.S1)) wCount += 1;
-      if (isAttendancePresent(sat?.S2)) wCount += 1;
-      if (isAttendancePresent(sat?.S3)) wCount += 1;
+      if (isAttendancePresent(sat?.S1)) wCount += recordAtt(sat?.S1);
+      if (isAttendancePresent(sat?.S2)) wCount += recordAtt(sat?.S2);
+      if (isAttendancePresent(sat?.S3)) wCount += recordAtt(sat?.S3);
     }
     attendanceTotal += wCount;
     return wCount;
@@ -153,6 +182,25 @@ export function computeMemberStats(
   let preachingAfternoon = 0;
   let preachingEvening = 0;
   let preachingTotalDays = 0;
+  const preachingByGroup = {
+    preaching: 0,
+    education: 0,
+    worship: 0,
+    admin: 0,
+    temple: 0,
+    legacy: 0,
+  };
+  const preachingByCode: Record<number, number> = {};
+
+  const recordPreach = (raw: unknown) => {
+    const meta = getPreachingCodeMeta(raw as number | boolean | null | undefined);
+    if (meta) {
+      preachingByGroup[meta.group.id] += 1;
+      preachingByCode[meta.code] = (preachingByCode[meta.code] || 0) + 1;
+    } else if (raw === true) {
+      preachingByGroup.legacy += 1;
+    }
+  };
 
   for (let d = 1; d <= daysInMonth; d++) {
     const entry = preaching[String(d)];
@@ -160,14 +208,17 @@ export function computeMemberStats(
     let dayHit = false;
     if (isPreachingPresent(entry.M)) {
       preachingMorning += 1;
+      recordPreach(entry.M);
       dayHit = true;
     }
     if (isPreachingPresent(entry.A)) {
       preachingAfternoon += 1;
+      recordPreach(entry.A);
       dayHit = true;
     }
     if (isPreachingPresent(entry.E)) {
       preachingEvening += 1;
+      recordPreach(entry.E);
       dayHit = true;
     }
     if (dayHit) preachingTotalDays += 1;
@@ -193,6 +244,8 @@ export function computeMemberStats(
     weeklyAttendanceCounts,
     is1W: attendanceTotal >= 1,
     is4W: attendanceTotal >= 4,
+    attendanceByGroup,
+    attendanceByCode,
     titheWeeksPaid,
     tithePaidAny: titheWeeksPaid > 0,
     preachingMorning,
@@ -200,6 +253,8 @@ export function computeMemberStats(
     preachingEvening,
     preachingTotalSessions: preachingMorning + preachingAfternoon + preachingEvening,
     preachingTotalDays,
+    preachingByGroup,
+    preachingByCode,
     visitsCount,
     unityVisitsCount,
     visitedAny: visitsCount > 0,

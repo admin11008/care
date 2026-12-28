@@ -18,6 +18,11 @@ import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { PreachingCodePicker } from './PreachingCodePicker';
+import {
+  buildPreachingBreakdown,
+  CodeBreakdownCard,
+  CodeCategoryStrip,
+} from './CodeBreakdownPanel';
 import { getPreachingCodeMeta, type PreachingSlotValue } from '../utils/preachingCodes';
 import {
   ArrowUpDown,
@@ -202,6 +207,8 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     return { m, a, e, days, p0, p1_4, p5_8, p9_12, p12 };
   }, [rows]);
 
+  const codeBreakdown = useMemo(() => buildPreachingBreakdown(rows), [rows]);
+
   const handleSetCode = async (
     member: Member,
     day: number,
@@ -263,6 +270,12 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
           <p className="text-2xl font-extrabold text-pink-600 mt-0.5">{totals.days}</p>
         </div>
       </div>
+
+      {/* Category Totals Strip (Preaching / Education / Worship / Admin / Temple) */}
+      <CodeCategoryStrip
+        groups={codeBreakdown.groups}
+        legacyCount={codeBreakdown.legacyCount}
+      />
 
       {/* Controls & View Switcher */}
       <div className="care-card rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
@@ -646,22 +659,34 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
 
       {/* VIEW 4: SUMMARY VIEW */}
       {viewMode === 'summary' && (
-        <div className="care-card rounded-3xl p-5 space-y-4">
-          <h3 className="text-sm font-extrabold text-slate-800">Preaching Range Distribution</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
-            {[
-              { label: 'Preaching 0', val: totals.p0, cls: 'bg-slate-200 border border-slate-400 text-slate-800' },
-              { label: '1 ~ 4 Days', val: totals.p1_4, cls: 'bg-sky-100 border border-sky-400 text-sky-800' },
-              { label: '5 ~ 8 Days', val: totals.p5_8, cls: 'bg-indigo-100 border border-indigo-400 text-indigo-800' },
-              { label: '9 ~ 12 Days', val: totals.p9_12, cls: 'bg-violet-100 border border-violet-400 text-violet-800' },
-              { label: '12+ Days', val: totals.p12, cls: 'bg-emerald-100 border border-emerald-500 text-emerald-800' },
-            ].map((item) => (
-              <div key={item.label} className={`rounded-2xl p-4 ${item.cls}`}>
-                <div className="text-2xl font-extrabold">{item.val}</div>
-                <div className="text-[11px] font-bold mt-1">{item.label}</div>
-              </div>
-            ))}
+        <div className="space-y-4">
+          <div className="care-card rounded-3xl p-5 space-y-4">
+            <h3 className="text-sm font-extrabold text-slate-800">Preaching Range Distribution</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
+              {[
+                { label: 'Preaching 0', val: totals.p0, cls: 'bg-slate-200 border border-slate-400 text-slate-800' },
+                { label: '1 ~ 4 Days', val: totals.p1_4, cls: 'bg-sky-100 border border-sky-400 text-sky-800' },
+                { label: '5 ~ 8 Days', val: totals.p5_8, cls: 'bg-indigo-100 border border-indigo-400 text-indigo-800' },
+                { label: '9 ~ 12 Days', val: totals.p9_12, cls: 'bg-violet-100 border border-violet-400 text-violet-800' },
+                { label: '12+ Days', val: totals.p12, cls: 'bg-emerald-100 border border-emerald-500 text-emerald-800' },
+              ].map((item) => (
+                <div key={item.label} className={`rounded-2xl p-4 ${item.cls}`}>
+                  <div className="text-2xl font-extrabold">{item.val}</div>
+                  <div className="text-[11px] font-bold mt-1">{item.label}</div>
+                </div>
+              ))}
+            </div>
           </div>
+          <CodeBreakdownCard
+            title="Preaching Category & Code Totals"
+            subtitle="All Preaching, Education, Worship/Event, Admin & Temple Construction sessions"
+            icon={<Megaphone className="w-4 h-4" />}
+            total={codeBreakdown.total}
+            totalLabel="Sessions"
+            groups={codeBreakdown.groups}
+            legacyCount={codeBreakdown.legacyCount}
+            legacyMembers={codeBreakdown.legacyMembers}
+          />
         </div>
       )}
       {viewMode !== 'summary' && (

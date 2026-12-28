@@ -845,3 +845,179 @@ html.dark .cute-opt-active-violet  { background: rgba(139, 92, 246, 0.3); color:
 html.dark .cute-opt-active-sky     { background: rgba(14, 165, 233, 0.28); color: #e0f2fe; border-color: #38bdf8; }
 html.dark .cute-opt-active-amber   { background: rgba(245, 158, 11, 0.28); color: #fef3c7; border-color: #fbbf24; }
 html.dark .cute-opt-active-emerald { background: rgba(16, 185, 129, 0.28); color: #d1fae5; border-color: #34d399; }
+
+/* =====================================================================
+   CINEMATIC ROYAL MOVIE-TITLE INTRO SPLASH (Pure GPU transforms/opacity)
+   ===================================================================== */
+
+.care-cinema-overlay {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(91, 33, 182, 0.55) 0%, rgba(23, 13, 56, 0.94) 48%, #070414 100%);
+  animation: careCinemaFadeIn 0.25s ease-out both;
+  transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.care-cinema-exit {
+  opacity: 0;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+
+.care-cinema-bar-top,
+.care-cinema-bar-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(18px, 5vh, 42px);
+  background: #04020b;
+  z-index: 12;
+  opacity: 0.92;
+}
+.care-cinema-bar-top { top: 0; border-bottom: 1px solid rgba(245, 207, 107, 0.22); }
+.care-cinema-bar-bottom { bottom: 0; border-top: 1px solid rgba(245, 207, 107, 0.22); }
+
+.care-cinema-ray {
+  position: absolute;
+  top: -30%;
+  width: 42vmax;
+  height: 160%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(253, 224, 71, 0.08) 48%,
+    rgba(255, 251, 235, 0.14) 50%,
+    rgba(253, 224, 71, 0.08) 52%,
+    transparent 100%
+  );
+  transform-origin: top center;
+}
+.care-cinema-ray-a {
+  left: 10%;
+  animation: careRaySweepA 2.9s ease-in-out both;
+}
+.care-cinema-ray-b {
+  right: 12%;
+  animation: careRaySweepB 2.9s ease-in-out both;
+}
+
+.care-cinema-spark {
+  position: absolute;
+  border-radius: 999px;
+  background: #fde68a;
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.95);
+  opacity: 0;
+  animation-name: careSparkFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.care-cinema-flare {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: min(86vw, 560px);
+  height: 2px;
+  transform: translate(-50%, -50%) scaleX(0);
+  background: linear-gradient(90deg, transparent 0%, #fde68a 40%, #fffbeb 50%, #fde68a 60%, transparent 100%);
+  box-shadow: 0 0 28px 6px rgba(253, 224, 71, 0.48);
+  opacity: 0;
+  animation: careFlarePulse 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+.care-cinema-emblem {
+  opacity: 0;
+  animation: careEmblemRise 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both;
+}
+
+.care-cinema-aura {
+  position: absolute;
+  inset: -14px;
+  border-radius: 36px;
+  border: 2px solid rgba(253, 224, 71, 0.55);
+  opacity: 0;
+  animation: careAuraPulse 1.8s ease-out 0.45s infinite;
+}
+
+.care-cinema-title {
+  background: linear-gradient(
+    110deg,
+    #b4860b 0%,
+    #fde68a 26%,
+    #fffdf2 48%,
+    #f5c654 62%,
+    #fffbeb 78%,
+    #b4860b 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 6px 26px rgba(245, 198, 84, 0.45));
+  opacity: 0;
+  animation:
+    careTitleReveal 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.62s both,
+    careGoldShimmer 1.8s ease-in-out 1.1s both;
+}
+
+.care-cinema-rule {
+  opacity: 0;
+  transform: scaleX(0);
+  animation: careRuleDraw 0.75s cubic-bezier(0.16, 1, 0.3, 1) 1.15s both;
+}
+
+.care-cinema-tagline {
+  opacity: 0;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+  animation: careTaglineGlide 0.85s cubic-bezier(0.16, 1, 0.3, 1) 1.38s both;
+}
+
+@keyframes careCinemaFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes careRaySweepA {
+  0% { transform: rotate(-28deg) translateX(-18%); opacity: 0; }
+  35% { opacity: 1; }
+  100% { transform: rotate(12deg) translateX(22%); opacity: 0.25; }
+}
+@keyframes careRaySweepB {
+  0% { transform: rotate(26deg) translateX(18%); opacity: 0; }
+  40% { opacity: 0.9; }
+  100% { transform: rotate(-14deg) translateX(-20%); opacity: 0.2; }
+}
+@keyframes careSparkFloat {
+  0% { transform: translateY(12px) scale(0.6); opacity: 0; }
+  35% { opacity: 0.85; }
+  70% { opacity: 0.5; }
+  100% { transform: translateY(-48px) scale(1.1); opacity: 0; }
+}
+@keyframes careFlarePulse {
+  0% { transform: translate(-50%, -50%) scaleX(0); opacity: 0; }
+  40% { transform: translate(-50%, -50%) scaleX(1.15); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scaleX(1.4); opacity: 0; }
+}
+@keyframes careEmblemRise {
+  0% { opacity: 0; transform: translateY(20px) scale(0.55); }
+  60% { opacity: 1; transform: translateY(-4px) scale(1.06); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes careAuraPulse {
+  0% { opacity: 0.65; transform: scale(0.95); }
+  100% { opacity: 0; transform: scale(1.32); }
+}
+@keyframes careTitleReveal {
+  0% { opacity: 0; letter-spacing: 0.58em; transform: translateY(14px) scale(1.12); }
+  100% { opacity: 1; letter-spacing: 0.28em; transform: translateY(0) scale(1); }
+}
+@keyframes careGoldShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}
+@keyframes careRuleDraw {
+  0% { opacity: 0; transform: scaleX(0); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+@keyframes careTaglineGlide {
+  0% { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: translateY(0); }
+}

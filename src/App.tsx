@@ -1,6 +1,7 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useCare } from './context/CareContext';
 import { AuthScreen } from './components/AuthScreen';
+import { CinematicSplash } from './components/CinematicSplash';
 import { INITIAL_SCOPE, ScopeTabsBar, type ScopeSelection } from './components/ScopeTabsBar';
 import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
 import { AutoScrollStrip } from './components/AutoScrollStrip';
@@ -102,6 +103,8 @@ export function App() {
       return 'light';
     }
   });
+  const [showSplash, setShowSplash] = useState(true);
+  const handleSplashDone = useCallback(() => setShowSplash(false), []);
   const pwa = usePwaInstall();
 
   useEffect(() => {
@@ -145,9 +148,11 @@ export function App() {
   };
 
   if (authLoading) {
-    return (
+    return showSplash ? (
+      <CinematicSplash onDone={handleSplashDone} />
+    ) : (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4">
-        <div className="w-16 h-16 rounded-3xl overflow-hidden shadow-lg animate-bounce">
+        <div className="w-16 h-16 rounded-3xl overflow-hidden shadow-lg border-2 border-amber-400">
           <img src="/care-icon.svg?v=3" alt="Care" className="w-full h-full" />
         </div>
         <p className="text-sm font-extrabold care-gradient-text">Loading Care...</p>
@@ -158,6 +163,7 @@ export function App() {
   if (!careUser) {
     return (
       <>
+        {showSplash && <CinematicSplash onDone={handleSplashDone} />}
         <AuthScreen
           onInstallClick={pwa.canInstall ? pwa.triggerInstall : undefined}
           theme={theme}
@@ -258,6 +264,7 @@ export function App() {
 
   return (
     <div className="min-h-screen pb-24 lg:pb-8">
+      {showSplash && <CinematicSplash onDone={handleSplashDone} />}
       {/* Top Royal Header (scrolls away cleanly so table header owns the top!) */}
       <header className="relative z-30 care-header">
         <div className="w-full px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">

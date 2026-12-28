@@ -242,7 +242,7 @@ export const CuteSelect: React.FC<CuteSelectProps> = React.memo(({
               ...(coords.placement === 'down'
                 ? { top: `${coords.top}px` }
                 : { bottom: `${window.innerHeight - coords.top}px` }),
-              zIndex: 9999,
+              zIndex: 10100,
             }}
             className="cute-select-menu rounded-2xl p-1.5 overflow-y-auto care-scroll animate-pop"
           >

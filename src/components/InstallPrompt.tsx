@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Share, Sparkles, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -114,10 +115,10 @@ export const InstallPopup: React.FC<{
   onInstall: () => void;
   onDismiss: () => void;
 }> = ({ open, ios, hasNativePrompt, showManualGuide, onInstall, onDismiss }) => {
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-x-3 bottom-20 lg:bottom-6 lg:left-auto lg:right-6 lg:max-w-sm z-50 animate-pop">
+  return createPortal(
+    <div className="fixed inset-x-3 bottom-20 lg:bottom-6 lg:left-auto lg:right-6 lg:max-w-sm z-[9500] animate-pop">
       <div className="rounded-3xl bg-white border-2 border-amber-400 shadow-2xl shadow-indigo-950/35 p-4 space-y-3">
         <div className="flex items-start gap-3">
           <img
@@ -192,6 +193,7 @@ export const InstallPopup: React.FC<{
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

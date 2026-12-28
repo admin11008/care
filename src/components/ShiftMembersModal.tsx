@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { HierarchyState, UnitNode } from '../types/care';
 import { formatNodeWithIdentity } from '../utils/ordering';
 import { CuteSelect } from './CuteSelect';
@@ -130,14 +131,16 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-4 bg-slate-900/55"
       onClick={onCancel}
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-3xl bg-white border-2 border-purple-100 shadow-2xl p-5 space-y-4 animate-pop"
+        className="w-full max-w-md max-h-[88dvh] overflow-y-auto care-scroll rounded-3xl bg-white border-2 border-amber-400 shadow-2xl p-5 space-y-4 animate-pop"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -270,6 +273,7 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body
   );
 };

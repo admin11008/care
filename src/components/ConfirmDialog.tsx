@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
 
 interface ConfirmDialogProps {
@@ -20,15 +21,17 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/55"
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-sm rounded-3xl bg-white border-2 border-purple-100 shadow-2xl p-5 space-y-4 animate-pop"
+        role="alertdialog"
+        aria-modal="true"
+        className="w-full max-w-sm max-h-[88dvh] overflow-y-auto rounded-3xl bg-white border-2 border-amber-400 shadow-2xl p-5 space-y-4 animate-pop"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -74,6 +77,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

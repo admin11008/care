@@ -2268,7 +2268,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       )}
 
       {historyNotice && (
-        <div className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-indigo-950 border-2 border-amber-400 text-amber-50 text-xs font-extrabold shadow-xl animate-pop whitespace-nowrap">
+        <div className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[9000] px-4 py-2 rounded-2xl bg-indigo-950 border-2 border-amber-400 text-amber-50 text-xs font-extrabold shadow-xl animate-pop whitespace-nowrap">
           {historyNotice}
         </div>
       )}

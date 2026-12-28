@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useCare } from '../context/CareContext';
 import type { Member } from '../types/care';
 import { computeAcademySummary, type AcademySummary } from '../utils/academies';
@@ -1831,16 +1832,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* CLICK-TO-INSPECT DETAIL MODAL (Shows full member details when clicking any KPI / Slice / Bar / Week) */}
-      {detailModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-xs"
-          onClick={() => setDetailModal(null)}
-        >
+      {/* CLICK-TO-INSPECT DETAIL MODAL (Always centered on Phone & PC via portal!) */}
+      {detailModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="w-full sm:max-w-2xl max-h-[82vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white border-2 border-purple-100 shadow-2xl overflow-hidden animate-pop"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-4 bg-slate-900/55"
+            onClick={() => setDetailModal(null)}
           >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-2xl max-h-[86dvh] flex flex-col rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div
               className={`bg-gradient-to-r ${detailModal.accent} text-white px-5 py-4 flex items-center justify-between gap-3`}
             >
@@ -1931,7 +1936,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

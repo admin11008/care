@@ -272,54 +272,91 @@ export const AdminPanel: React.FC = () => {
   );
 
   const assignableNodes = useMemo(() => {
+    const dedupeByLabel = (
+      items: { id: string; label: string; sublabel?: string; meta: Record<string, string | undefined>; count?: number }[]
+    ) => {
+      const counts = new Map<string, number>();
+      items.forEach((it) => {
+        const k = `${it.label}||${it.sublabel || ''}`;
+        counts.set(k, (counts.get(k) || 0) + 1);
+      });
+      return items.map((it) => {
+        const k = `${it.label}||${it.sublabel || ''}`;
+        if ((counts.get(k) || 0) > 1 && typeof it.count === 'number') {
+          return {
+            ...it,
+            sublabel: `${it.sublabel ? `${it.sublabel} · ` : ''}${it.count} members (duplicate)`,
+          };
+        }
+        return it;
+      });
+    };
+
     if (assignLevel === 'project') {
-      return activeProjects.map((p) => ({
-        id: p.id,
-        label: p.name,
-        meta: {},
-      }));
+      return dedupeByLabel(
+        activeProjects.map((p) => ({
+          id: p.id,
+          label: p.name,
+          count: activeMembers.filter((m) => m.projectId === p.id).length,
+          meta: {},
+        }))
+      );
     }
     if (assignLevel === 'area') {
-      return activeAreas.map((a) => {
-        const p = activeProjects.find((x) => x.id === a.projectId)?.name;
-        return {
-          id: a.id,
-          label: p ? `${a.name} (${p})` : a.name,
-          meta: { projectId: a.projectId },
-        };
-      });
+      return dedupeByLabel(
+        activeAreas.map((a) => {
+          const p = activeProjects.find((x) => x.id === a.projectId)?.name;
+          const sameAsProj = p && p.trim().toLowerCase() === a.name.trim().toLowerCase();
+          return {
+            id: a.id,
+            label: a.name,
+            sublabel: p && !sameAsProj ? `Main Zion: ${p}` : undefined,
+            count: activeMembers.filter((m) => m.areaId === a.id).length,
+            meta: { projectId: a.projectId },
+          };
+        })
+      );
     }
     if (assignLevel === 'age') {
-      return activeAges.map((ag) => {
-        const a = activeAreas.find((x) => x.id === ag.areaId)?.name;
-        return {
-          id: ag.id,
-          label: a ? `${ag.name} (${a})` : ag.name,
-          meta: { projectId: ag.projectId, areaId: ag.areaId },
-        };
-      });
+      return dedupeByLabel(
+        activeAges.map((ag) => {
+          const a = activeAreas.find((x) => x.id === ag.areaId)?.name;
+          return {
+            id: ag.id,
+            label: a ? `${ag.name} (${a})` : ag.name,
+            count: activeMembers.filter((m) => m.ageId === ag.id).length,
+            meta: { projectId: ag.projectId, areaId: ag.areaId },
+          };
+        })
+      );
     }
     if (assignLevel === 'group') {
-      return activeGroups.map((g) => {
-        const ag = activeAges.find((x) => x.id === g.ageId)?.name;
-        const a = activeAreas.find((x) => x.id === g.areaId)?.name;
-        return {
-          id: g.id,
-          label: [g.name, ag, a].filter(Boolean).join(' · '),
-          meta: { projectId: g.projectId, areaId: g.areaId, ageId: g.ageId },
-        };
-      });
+      return dedupeByLabel(
+        activeGroups.map((g) => {
+          const ag = activeAges.find((x) => x.id === g.ageId)?.name;
+          const a = activeAreas.find((x) => x.id === g.areaId)?.name;
+          return {
+            id: g.id,
+            label: [g.name, ag, a].filter(Boolean).join(' · '),
+            count: activeMembers.filter((m) => m.groupId === g.id).length,
+            meta: { projectId: g.projectId, areaId: g.areaId, ageId: g.ageId },
+          };
+        })
+      );
     }
-    return activeUnits.map((u) => {
-      const g = activeGroups.find((x) => x.id === u.groupId)?.name;
-      const a = activeAreas.find((x) => x.id === u.areaId)?.name;
-      return {
-        id: u.id,
-        label: [u.name, g, a].filter(Boolean).join(' · '),
-        meta: { projectId: u.projectId, areaId: u.areaId, ageId: u.ageId, groupId: u.groupId },
-      };
-    });
-  }, [assignLevel, activeProjects, activeAreas, activeAges, activeGroups, activeUnits]);
+    return dedupeByLabel(
+      activeUnits.map((u) => {
+        const g = activeGroups.find((x) => x.id === u.groupId)?.name;
+        const a = activeAreas.find((x) => x.id === u.areaId)?.name;
+        return {
+          id: u.id,
+          label: [u.name, g, a].filter(Boolean).join(' · '),
+          count: activeMembers.filter((m) => m.unitId === u.id).length,
+          meta: { projectId: u.projectId, areaId: u.areaId, ageId: u.ageId, groupId: u.groupId },
+        };
+      })
+    );
+  }, [assignLevel, activeProjects, activeAreas, activeAges, activeGroups, activeUnits, activeMembers]);
 
   if (!careUser || careUser.role !== 'admin') return null;
 
@@ -793,7 +830,7 @@ export const AdminPanel: React.FC = () => {
                 </button>
               </form>
 
-              <div className="space-y-1.5 max-h-56 overflow-y-auto care-scroll pr-1">
+              <div className="space-y-1.5">
                 {filteredMembers.map((m) => {
                   const isEditing = editingMemberId === m.id;
                   const checked = selectedMemberIds.has(m.id);
@@ -1128,7 +1165,11 @@ export const AdminPanel: React.FC = () => {
                       options={
                         assignableNodes.length === 0
                           ? [{ value: '', label: 'No items created at this level yet' }]
-                          : assignableNodes.map((n) => ({ value: n.id, label: n.label }))
+                          : assignableNodes.map((n) => ({
+                              value: n.id,
+                              label: n.label,
+                              sublabel: n.sublabel,
+                            }))
                       }
                     />
 
@@ -1352,7 +1393,7 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
         </button>
       </form>
 
-      <div className="space-y-1.5 max-h-56 overflow-y-auto care-scroll pr-1">
+      <div className="space-y-1.5">
         {items.map((item) => {
           const active = item.id === selectedId;
           const isEditing = editingId === item.id;

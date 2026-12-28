@@ -104,8 +104,37 @@ export function App() {
     }
   });
   const [showSplash, setShowSplash] = useState(true);
+  const [splashKey, setSplashKey] = useState(0);
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
   const pwa = usePwaInstall();
+
+  // Replay cinematic intro EVERY time the app is reopened (bfcache restore or returning from background)
+  useEffect(() => {
+    let hiddenAt: number | null = null;
+    const replaySplash = () => {
+      setSplashKey((k) => k + 1);
+      setShowSplash(true);
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) replaySplash();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+      } else if (hiddenAt !== null && Date.now() - hiddenAt >= 15000) {
+        hiddenAt = null;
+        replaySplash();
+      } else {
+        hiddenAt = null;
+      }
+    };
+    window.addEventListener('pageshow', onPageShow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
 
   useEffect(() => {
     const isDark = theme === 'dark';
@@ -149,7 +178,7 @@ export function App() {
 
   if (authLoading) {
     return showSplash ? (
-      <CinematicSplash onDone={handleSplashDone} />
+      <CinematicSplash key={splashKey} onDone={handleSplashDone} />
     ) : (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4">
         <div className="w-16 h-16 rounded-3xl overflow-hidden shadow-lg border-2 border-amber-400">
@@ -163,7 +192,7 @@ export function App() {
   if (!careUser) {
     return (
       <>
-        {showSplash && <CinematicSplash onDone={handleSplashDone} />}
+        {showSplash && <CinematicSplash key={splashKey} onDone={handleSplashDone} />}
         <AuthScreen
           onInstallClick={pwa.canInstall ? pwa.triggerInstall : undefined}
           theme={theme}
@@ -264,7 +293,7 @@ export function App() {
 
   return (
     <div className="min-h-screen pb-24 lg:pb-8">
-      {showSplash && <CinematicSplash onDone={handleSplashDone} />}
+      {showSplash && <CinematicSplash key={splashKey} onDone={handleSplashDone} />}
       {/* Top Royal Header (scrolls away cleanly so table header owns the top!) */}
       <header className="relative z-30 care-header">
         <div className="w-full px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">

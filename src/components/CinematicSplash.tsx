@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Volume2 } from 'lucide-react';
+import { playCinemaIntroSound, type CinemaSoundHandle } from '../utils/cinemaSound';
 
 interface CinematicSplashProps {
   onDone: () => void;
@@ -21,43 +23,96 @@ const SPARKS = [
 ];
 
 /**
- * Pure GPU-accelerated cinematic movie-title intro (~2.8s total, 0 kB video download).
- * The real app renders & hydrates underneath immediately so when the curtain fades,
- * the live dashboard is already ready with zero spinner!
+ * Pure GPU-accelerated cinematic movie-title intro with royal Web Audio sound (~3.0s, 0 kB download).
+ * Plays every single time the app is opened or reopened.
  */
 export const CinematicSplash: React.FC<CinematicSplashProps> = ({ onDone }) => {
   const [exiting, setExiting] = useState(false);
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  const [soundPlaying, setSoundPlaying] = useState(false);
+  const [animKey, setAnimKey] = useState(0);
+  const soundRef = useRef<CinemaSoundHandle | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  const clearTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  };
+
+  const scheduleFinish = (reduced: boolean) => {
+    clearTimers();
+    if (reduced) {
+      timersRef.current.push(window.setTimeout(onDone, 700));
+      return;
+    }
+    timersRef.current.push(window.setTimeout(() => setExiting(true), 2550));
+    timersRef.current.push(window.setTimeout(onDone, 3100));
+  };
 
   useEffect(() => {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    if (reduced) {
-      const t = window.setTimeout(onDone, 650);
-      return () => window.clearTimeout(t);
-    }
+    const handle = playCinemaIntroSound();
+    soundRef.current = handle;
 
-    const tExit = window.setTimeout(() => setExiting(true), 2350);
-    const tEnd = window.setTimeout(onDone, 2900);
+    let mounted = true;
+    void handle.started.then((ok) => {
+      if (!mounted) return;
+      setSoundPlaying(ok);
+      setSoundBlocked(!ok);
+    });
+
+    scheduleFinish(reduced);
+
     return () => {
-      window.clearTimeout(tExit);
-      window.clearTimeout(tEnd);
+      mounted = false;
+      clearTimers();
+      handle.stop();
+      soundRef.current = null;
     };
-  }, [onDone]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleEnableSound = async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const handle = soundRef.current;
+    if (!handle) return;
+    const ok = await handle.unlockAndPlay();
+    if (ok) {
+      setSoundBlocked(false);
+      setSoundPlaying(true);
+      setExiting(false);
+      // Restart visual timeline in sync with the audio from 0.0s!
+      setAnimKey((k) => k + 1);
+      scheduleFinish(false);
+    }
+  };
+
+  const handleOverlayTap = () => {
+    if (soundBlocked) {
+      void handleEnableSound();
+      return;
+    }
+    handleSkip();
+  };
 
   const handleSkip = () => {
     if (exiting) return;
+    clearTimers();
+    soundRef.current?.stop();
     setExiting(true);
-    window.setTimeout(onDone, 260);
+    timersRef.current.push(window.setTimeout(onDone, 260));
   };
 
   if (typeof document === 'undefined') return null;
 
   return createPortal(
     <div
+      key={animKey}
       role="presentation"
-      onClick={handleSkip}
+      onClick={handleOverlayTap}
       className={`care-cinema-overlay fixed inset-0 z-[20000] flex items-center justify-center overflow-hidden select-none ${
         exiting ? 'care-cinema-exit' : ''
       }`}
@@ -120,6 +175,23 @@ export const CinematicSplash: React.FC<CinematicSplashProps> = ({ onDone }) => {
           Feed My Lamb &amp; Take Care of My Sheep
         </p>
       </div>
+
+      {/* Sound indicator / Autoplay unlock pill (bottom-left) */}
+      {soundBlocked ? (
+        <button
+          type="button"
+          onClick={handleEnableSound}
+          className="absolute bottom-7 left-6 sm:bottom-9 sm:left-8 z-20 px-3.5 py-1.5 rounded-full bg-amber-400/25 hover:bg-amber-400/40 border border-amber-300 text-[11px] font-extrabold tracking-wider uppercase text-amber-100 flex items-center gap-1.5 cursor-pointer transition-colors animate-pulse"
+        >
+          <Volume2 className="w-3.5 h-3.5 text-amber-200" />
+          Tap for Sound
+        </button>
+      ) : soundPlaying ? (
+        <span className="absolute bottom-7 left-6 sm:bottom-9 sm:left-8 z-20 px-3 py-1.5 rounded-full bg-white/10 border border-amber-300/35 text-[10px] font-bold tracking-widest uppercase text-amber-100/80 flex items-center gap-1.5 pointer-events-none">
+          <Volume2 className="w-3 h-3 text-amber-300" />
+          Audio On
+        </span>
+      ) : null}
 
       {/* Subtle Skip Pill */}
       <button

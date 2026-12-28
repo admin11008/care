@@ -1,7 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import {
   batchAssignMemberOrders,
+  batchPatchMembers,
   createMember,
   shiftMembersToUnit,
   softDeleteMembers,
@@ -36,13 +37,22 @@ import {
   Pin,
   PinOff,
   Plus,
+  Redo2,
+  RotateCcw,
   Search,
   ShieldAlert,
   Trash2,
+  Undo2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
+
+interface MemberHistoryEntry {
+  label: string;
+  before: { id: string; patch: Record<string, unknown> }[];
+  after: { id: string; patch: Record<string, unknown> }[];
+}
 
 type MemberColKey =
   | 'member'
@@ -143,8 +153,79 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const [colSort, setColSort] = useState<{ key: SortableColKey; dir: SortDir } | null>(null);
   const [colFilters, setColFilters] = useState<ColumnFilters>(EMPTY_COL_FILTERS);
   const [autoNumbering, setAutoNumbering] = useState(false);
+  const [undoStack, setUndoStack] = useState<MemberHistoryEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<MemberHistoryEntry[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyNotice, setHistoryNotice] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [showAdd, setShowAdd] = useState(false);
+
+  const showNotice = useCallback((msg: string) => {
+    setHistoryNotice(msg);
+    window.setTimeout(() => {
+      setHistoryNotice((cur) => (cur === msg ? null : cur));
+    }, 2800);
+  }, []);
+
+  const pushHistory = useCallback((entry: MemberHistoryEntry) => {
+    setUndoStack((prev) => [...prev.slice(-29), entry]);
+    setRedoStack([]);
+  }, []);
+
+  const handleUndo = useCallback(async () => {
+    if (historyBusy || undoStack.length === 0) return;
+    const last = undoStack[undoStack.length - 1];
+    setHistoryBusy(true);
+    try {
+      await batchPatchMembers(last.before);
+      setUndoStack((prev) => prev.slice(0, -1));
+      setRedoStack((prev) => [...prev.slice(-29), last]);
+      showNotice(`Undid: ${last.label}`);
+    } finally {
+      setHistoryBusy(false);
+    }
+  }, [historyBusy, undoStack, showNotice]);
+
+  const handleRedo = useCallback(async () => {
+    if (historyBusy || redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setHistoryBusy(true);
+    try {
+      await batchPatchMembers(next.after);
+      setRedoStack((prev) => prev.slice(0, -1));
+      setUndoStack((prev) => [...prev.slice(-29), next]);
+      showNotice(`Redid: ${next.label}`);
+    } finally {
+      setHistoryBusy(false);
+    }
+  }, [historyBusy, redoStack, showNotice]);
+
+  // Keyboard shortcuts: Ctrl+Z (Undo), Ctrl+Y / Ctrl+Shift+Z (Redo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (isTyping) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (undoStack.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))
+      ) {
+        if (redoStack.length > 0) {
+          e.preventDefault();
+          handleRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undoStack.length, redoStack.length, handleUndo, handleRedo]);
 
   // Selection for bulk delete / shift
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -539,13 +620,27 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     }
 
     const nextOrder = getNextMemberOrder(fullHierarchy.members, nextUnitId);
-    await updateMember(m.id, {
+    const afterPatch = {
       projectId: nextProjectId,
       areaId: nextAreaId,
       ageId: nextAgeId,
       groupId: nextGroupId,
       unitId: nextUnitId,
       order: nextOrder,
+    };
+    const beforePatch = {
+      projectId: m.projectId,
+      areaId: m.areaId,
+      ageId: m.ageId,
+      groupId: m.groupId,
+      unitId: m.unitId,
+      order: m.order,
+    };
+    await updateMember(m.id, afterPatch);
+    pushHistory({
+      label: `Moved ${m.name}`,
+      before: [{ id: m.id, patch: beforePatch }],
+      after: [{ id: m.id, patch: afterPatch }],
     });
   };
 
@@ -553,10 +648,59 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     if (missingOrderUpdates.length === 0) return;
     setAutoNumbering(true);
     try {
+      const before = missingOrderUpdates.map((u) => {
+        const orig = fullHierarchy.members.find((m) => m.id === u.id);
+        return { id: u.id, patch: { order: orig?.order } };
+      });
+      const after = missingOrderUpdates.map((u) => ({
+        id: u.id,
+        patch: { order: u.order },
+      }));
       await batchAssignMemberOrders(missingOrderUpdates);
+      pushHistory({
+        label: `Auto-numbered ${missingOrderUpdates.length} members`,
+        before,
+        after,
+      });
+      showNotice(`Saved Order # for ${missingOrderUpdates.length} members`);
     } finally {
       setAutoNumbering(false);
     }
+  };
+
+  const handleResetOrdersToHistory = () => {
+    const scopeMembers = filterMembersByScope(scopedHierarchy.members, scope).filter((m) => !m.deleted);
+    if (scopeMembers.length === 0) return;
+    setConfirmState({
+      open: true,
+      message: `Reset Order # for all ${scopeMembers.length} member(s) in this view back to original creation history order (1, 2, 3... per Unit)? You can Undo anytime.`,
+      onConfirm: async () => {
+        setConfirmState((p) => ({ ...p, open: false }));
+        const byUnit = new Map<string, Member[]>();
+        scopeMembers.forEach((m) => {
+          const arr = byUnit.get(m.unitId) || [];
+          arr.push(m);
+          byUnit.set(m.unitId, arr);
+        });
+        const before: { id: string; patch: Record<string, unknown> }[] = [];
+        const after: { id: string; patch: Record<string, unknown> }[] = [];
+        byUnit.forEach((list) => {
+          const sorted = [...list].sort((a, b) => {
+            const cDiff = (a.createdAt ?? 0) - (b.createdAt ?? 0);
+            if (cDiff !== 0) return cDiff;
+            return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+          });
+          sorted.forEach((m, idx) => {
+            const nextOrd = idx + 1;
+            before.push({ id: m.id, patch: { order: m.order } });
+            after.push({ id: m.id, patch: { order: nextOrd } });
+          });
+        });
+        await batchPatchMembers(after);
+        pushHistory({ label: `Reset Order # (${after.length} members)`, before, after });
+        showNotice(`Order # reset to creation history (${after.length} members)`);
+      },
+    });
   };
 
   const unitCounts = useMemo(() => {
@@ -593,7 +737,13 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       message: `Move ${label} to Trash? You can restore anytime from Admin → Trash.`,
       onConfirm: async () => {
         setConfirmState((p) => ({ ...p, open: false }));
+        const before = ids.map((id) => {
+          const orig = fullHierarchy.members.find((m) => m.id === id);
+          return { id, patch: { deleted: orig?.deleted ?? false } };
+        });
+        const after = ids.map((id) => ({ id, patch: { deleted: true } }));
         await softDeleteMembers(ids, careUser.uid);
+        pushHistory({ label: `Deleted ${label}`, before, after });
         setSelectedIds((prev) => {
           const next = new Set(prev);
           ids.forEach((id) => next.delete(id));
@@ -716,7 +866,22 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         patch.order = getNextMemberOrder(fullHierarchy.members, targetUnit.id);
       }
     }
+    const beforePatch: Record<string, unknown> = {
+      name: m.name,
+      phone: m.phone || '',
+      order: m.order,
+      projectId: m.projectId,
+      areaId: m.areaId,
+      ageId: m.ageId,
+      groupId: m.groupId,
+      unitId: m.unitId,
+    };
     await updateMember(m.id, patch);
+    pushHistory({
+      label: `Edited ${patch.name || m.name}`,
+      before: [{ id: m.id, patch: beforePatch }],
+      after: [{ id: m.id, patch: { ...patch } }],
+    });
     setEditingId(null);
   };
 
@@ -747,6 +912,48 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               className="w-full sm:w-44 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
             />
           </div>
+          {canManage && (
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-amber-50/80 border border-amber-400/70">
+              <button
+                type="button"
+                disabled={undoStack.length === 0 || historyBusy}
+                onClick={handleUndo}
+                title={
+                  undoStack.length > 0
+                    ? `Undo: ${undoStack[undoStack.length - 1].label} (Ctrl+Z)`
+                    : 'Nothing to undo'
+                }
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 text-indigo-950 hover:bg-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span>Undo</span>
+                {undoStack.length > 0 && (
+                  <span className="px-1.5 rounded-full bg-indigo-900 text-amber-200 text-[9px]">
+                    {undoStack.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={redoStack.length === 0 || historyBusy}
+                onClick={handleRedo}
+                title={
+                  redoStack.length > 0
+                    ? `Redo: ${redoStack[redoStack.length - 1].label} (Ctrl+Y)`
+                    : 'Nothing to redo'
+                }
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 text-indigo-950 hover:bg-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+                <span>Redo</span>
+                {redoStack.length > 0 && (
+                  <span className="px-1.5 rounded-full bg-indigo-900 text-amber-200 text-[9px]">
+                    {redoStack.length}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
           {canManage && missingOrderUpdates.length > 0 && (
             <button
               type="button"
@@ -757,6 +964,17 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             >
               <Hash className="w-3.5 h-3.5" />
               {autoNumbering ? 'Saving...' : `Save Order # (${missingOrderUpdates.length})`}
+            </button>
+          )}
+          {canManage && baseScopedMembers.length > 0 && (
+            <button
+              type="button"
+              onClick={handleResetOrdersToHistory}
+              className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-400 text-amber-900 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+              title="Re-number all members in this view sequentially (1, 2, 3...) by original creation history"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Order #
             </button>
           )}
           {(hasActiveColFilters || colSort || search.trim()) && (
@@ -1551,7 +1769,13 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 value={shownOrder}
                                 isSaved={typeof m.order === 'number' && m.order > 0}
                                 onSave={async (nextNum) => {
+                                  if (nextNum === m.order) return;
                                   await updateMember(m.id, { order: nextNum });
+                                  pushHistory({
+                                    label: `Order #${nextNum} for ${m.name}`,
+                                    before: [{ id: m.id, patch: { order: m.order } }],
+                                    after: [{ id: m.id, patch: { order: nextNum } }],
+                                  });
                                 }}
                               />
                             ) : (
@@ -1870,7 +2094,35 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         hierarchy={careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy}
         onConfirm={async (targetUnit: UnitNode) => {
           const ids = shiftTargets.map((m) => m.id);
+          let nextOrd = getNextMemberOrder(fullHierarchy.members, targetUnit.id);
+          const before = shiftTargets.map((m) => ({
+            id: m.id,
+            patch: {
+              projectId: m.projectId,
+              areaId: m.areaId,
+              ageId: m.ageId,
+              groupId: m.groupId,
+              unitId: m.unitId,
+              order: m.order,
+            },
+          }));
+          const after = shiftTargets.map((m) => ({
+            id: m.id,
+            patch: {
+              projectId: targetUnit.projectId,
+              areaId: targetUnit.areaId,
+              ageId: targetUnit.ageId,
+              groupId: targetUnit.groupId,
+              unitId: targetUnit.id,
+              order: nextOrd++,
+            },
+          }));
           await shiftMembersToUnit(ids, targetUnit, fullHierarchy.members);
+          pushHistory({
+            label: `Shifted ${shiftTargets.length} member(s)`,
+            before,
+            after,
+          });
           setShiftTargets([]);
           setSelectedIds((prev) => {
             const next = new Set(prev);
@@ -1885,10 +2137,16 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         open={confirmState.open}
         title="Confirm?"
         message={confirmState.message}
-        confirmLabel="Move to Trash"
+        confirmLabel="Confirm"
         onConfirm={confirmState.onConfirm}
         onCancel={() => setConfirmState((p) => ({ ...p, open: false }))}
       />
+
+      {historyNotice && (
+        <div className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-indigo-950 border-2 border-amber-400 text-amber-50 text-xs font-extrabold shadow-xl animate-pop whitespace-nowrap">
+          {historyNotice}
+        </div>
+      )}
     </div>
   );
 };

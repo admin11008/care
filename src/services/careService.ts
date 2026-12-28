@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   setDoc,
@@ -289,6 +290,22 @@ export async function batchAssignMemberOrders(
     const batch = writeBatch(db);
     updates.slice(i, i + 400).forEach((u) => {
       batch.update(doc(db, 'members', u.id), { order: u.order });
+    });
+    await batch.commit();
+  }
+}
+
+export async function batchPatchMembers(
+  updates: { id: string; patch: Record<string, unknown> }[]
+): Promise<void> {
+  for (let i = 0; i < updates.length; i += 400) {
+    const batch = writeBatch(db);
+    updates.slice(i, i + 400).forEach((u) => {
+      const firestorePatch: Record<string, unknown> = {};
+      Object.entries(u.patch).forEach(([k, v]) => {
+        firestorePatch[k] = v === undefined ? deleteField() : v;
+      });
+      batch.update(doc(db, 'members', u.id), firestorePatch);
     });
     await batch.commit();
   }

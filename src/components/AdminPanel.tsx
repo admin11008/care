@@ -24,7 +24,6 @@ import {
 } from '../types/care';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ShiftMembersModal } from './ShiftMembersModal';
-import { AdminStructureTable } from './AdminStructureTable';
 import {
   CANONICAL_AGES,
   getAgeOrderIndex,
@@ -46,13 +45,10 @@ import {
   Crown,
   Edit3,
   FolderTree,
-  LayoutGrid,
-  Columns3,
   Plus,
   RotateCcw,
   Shield,
   Sparkles,
-  Table2,
   Trash2,
   UserCheck,
   UserMinus,
@@ -86,21 +82,6 @@ export const AdminPanel: React.FC = () => {
     setSubTabState(next);
     try {
       localStorage.setItem('care_admin_subtab', next);
-    } catch {}
-  };
-
-  // Structure view mode: default 'table' (open full-width table!)
-  const [structView, setStructViewState] = useState<'table' | 'columns' | 'cards'>(() => {
-    try {
-      const saved = localStorage.getItem('care_admin_struct_view');
-      if (saved === 'table' || saved === 'columns' || saved === 'cards') return saved;
-    } catch {}
-    return 'table';
-  });
-  const setStructView = (next: 'table' | 'columns' | 'cards') => {
-    setStructViewState(next);
-    try {
-      localStorage.setItem('care_admin_struct_view', next);
     } catch {}
   };
 
@@ -554,120 +535,6 @@ export const AdminPanel: React.FC = () => {
             </div>
           )}
 
-          {/* Structure View Switcher: Table (Default) / Columns / Cards */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-extrabold text-slate-600">
-              Structure View:{' '}
-              <span className="text-violet-700 capitalize">{structView}</span>
-              <span className="text-slate-400 font-semibold ml-2">
-                ({activeProjects.length} Main Zions · {activeAreas.length} Zions · {activeMembers.length} Members)
-              </span>
-            </p>
-            <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-purple-50 border border-purple-200">
-              {(
-                [
-                  { id: 'table', label: 'Table', icon: <Table2 className="w-3.5 h-3.5" /> },
-                  { id: 'columns', label: 'Columns', icon: <Columns3 className="w-3.5 h-3.5" /> },
-                  { id: 'cards', label: 'Cards', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
-                ] as const
-              ).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setStructView(v.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                    structView === v.id
-                      ? 'bg-gradient-to-r from-indigo-950 to-purple-800 text-amber-100 shadow-sm'
-                      : 'text-slate-600 hover:text-indigo-950'
-                  }`}
-                >
-                  {v.icon}
-                  {v.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {structView === 'table' && (
-            <AdminStructureTable
-              hierarchy={fullHierarchy}
-              onAddNode={async (level, payload) => {
-                await createHierarchyNode(level, payload, careUser.uid);
-              }}
-              onRenameNode={async (level, id, name, identity) => {
-                await renameHierarchyNode(level, id, name, identity);
-              }}
-              onDeleteNodes={(items) => {
-                if (items.length === 0) return;
-                const msg =
-                  items.length === 1
-                    ? `Move "${items[0].name}" to Trash? (Members will NOT be deleted.)`
-                    : `Move ${items.length} selected structure item(s) to Trash? (Members will NOT be deleted.)`;
-                askConfirm('Confirm?', msg, 'Move to Trash', async () => {
-                  for (const it of items) {
-                    await softDeleteHierarchyNode(it.level, it.id, careUser.uid);
-                  }
-                });
-              }}
-            />
-          )}
-
-          {structView === 'cards' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {activeAreas.map((area) => {
-                const proj = activeProjects.find((p) => p.id === area.projectId);
-                const agesCount = activeAges.filter((ag) => ag.areaId === area.id).length;
-                const grpCount = activeGroups.filter((g) => g.areaId === area.id).length;
-                const unitCount = activeUnits.filter((u) => u.areaId === area.id).length;
-                const memCount = activeMembers.filter((m) => m.areaId === area.id).length;
-                return (
-                  <div
-                    key={area.id}
-                    className="care-card rounded-2xl p-4 space-y-2.5 hover:border-amber-500 transition-all"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="px-2 py-0.5 rounded bg-pink-50 border border-pink-300 text-pink-800 text-[10px] font-extrabold">
-                          {proj?.name || '—'}
-                        </span>
-                        <h3 className="text-base font-extrabold text-slate-900 mt-1">{area.name}</h3>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-xl bg-indigo-950 text-amber-200 text-xs font-extrabold shrink-0">
-                        {memCount}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] font-extrabold">
-                      <div className="rounded-xl bg-sky-50 border border-sky-200 py-1.5 text-sky-900">
-                        {agesCount}
-                        <div className="text-[9px] font-bold opacity-75">Ages</div>
-                      </div>
-                      <div className="rounded-xl bg-amber-50 border border-amber-300 py-1.5 text-amber-900">
-                        {grpCount}
-                        <div className="text-[9px] font-bold opacity-75">Groups</div>
-                      </div>
-                      <div className="rounded-xl bg-emerald-50 border border-emerald-300 py-1.5 text-emerald-900">
-                        {unitCount}
-                        <div className="text-[9px] font-bold opacity-75">Units</div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelProject(area.projectId);
-                        setSelArea(area.id);
-                        setStructView('columns');
-                      }}
-                      className="w-full py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-violet-800 text-xs font-extrabold cursor-pointer"
-                    >
-                      Manage in Columns
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {structView === 'columns' && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4">
             {/* 1. Main Zions */}
             <HierarchyColumn
@@ -1098,7 +965,6 @@ export const AdminPanel: React.FC = () => {
               </div>
             </div>
           </div>
-          )}
         </div>
       )}
 

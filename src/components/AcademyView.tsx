@@ -480,8 +480,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
       ) : (
         /* INPUT / DETAIL VIEW: Member Sidebar (PC) / Horizontal Pills (Phone) + Subject/Book Cards */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Member Picker (with Search, Filter, Sort & Multi-Select!) */}
-          <div className="lg:col-span-3 care-card rounded-3xl p-3 space-y-2">
+          {/* Member Picker (sticky on PC while scrolling Subjects/Books!) */}
+          <div className="lg:col-span-3 lg:sticky lg:top-2 lg:self-start z-20 care-card rounded-3xl p-3 space-y-2 shadow-md">
             <div className="flex items-center justify-between gap-1 px-0.5">
               <p className="text-[11px] font-extrabold text-slate-600 uppercase flex items-center gap-1">
                 <User className="w-3.5 h-3.5 text-pink-500" />
@@ -562,7 +562,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                 ]}
               />
             </div>
-            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[60vh] care-scroll pb-1 lg:pb-0">
+            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[calc(100vh-175px)] care-scroll pb-1 lg:pb-0">
               {memberRows.map(({ member, prog }) => {
                 const active = selectedRow?.member.id === member.id;
                 const checked = selectedIds.has(member.id);
@@ -612,8 +612,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
           {/* Selected Member Progress & Subject/Book 5-Slot Boxes */}
           {selectedRow && (
             <div className="lg:col-span-9 space-y-3.5">
-              {/* Selected Member Header + Status Bar */}
-              <div className="care-card rounded-3xl p-4 space-y-3">
+              {/* Selected Member Header + Status Bar (Sticky at top while scrolling subjects!) */}
+              <div className="sticky top-0 z-30 care-card rounded-3xl p-3.5 sm:p-4 space-y-2.5 shadow-lg">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">

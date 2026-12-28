@@ -6,10 +6,11 @@ interface StickyTableScrollProps {
 }
 
 /**
- * Wraps any wide horizontal-scrolling table and adds an ALWAYS-VISIBLE
- * sticky royal-gold horizontal scrollbar pinned to the bottom of the viewport
- * whenever the table overflows horizontally — so users can scroll left/right
- * immediately even while viewing the top rows of a tall table!
+ * Wraps any wide horizontal-scrolling table and adds:
+ * 1) An ALWAYS-VISIBLE sticky royal-gold horizontal scrollbar pinned to the bottom
+ *    of the viewport whenever the table overflows horizontally.
+ * 2) Smooth window-level sticky `<thead>` floating (works cleanly even inside
+ *    `overflow-x-auto` containers on BOTH PC and Mobile, staying 1:1 synced horizontally!).
  */
 export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
   children,
@@ -25,6 +26,36 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
     const main = scrollerRef.current;
     if (!main) return;
 
+    let rafId = 0;
+
+    const updateStickyHeader = () => {
+      rafId = 0;
+      const thead = main.querySelector('thead') as HTMLElement | null;
+      const table = main.querySelector('table') as HTMLElement | null;
+      if (!thead || !table) return;
+
+      const rect = main.getBoundingClientRect();
+      const theadH = thead.offsetHeight || 0;
+      const maxOffset = Math.max(0, table.offsetHeight - theadH);
+      const offset = rect.top < 0 ? Math.min(-rect.top, maxOffset) : 0;
+
+      if (offset > 0.5) {
+        thead.style.position = 'relative';
+        thead.style.zIndex = '35';
+        thead.style.transform = `translate3d(0, ${offset}px, 0)`;
+        thead.style.boxShadow = '0 8px 20px -6px rgba(21, 17, 54, 0.35)';
+      } else {
+        thead.style.transform = '';
+        thead.style.boxShadow = '';
+      }
+    };
+
+    const scheduleHeaderUpdate = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateStickyHeader);
+      }
+    };
+
     const measure = () => {
       const hasOverflow = main.scrollWidth > main.clientWidth + 2;
       setOverflows(hasOverflow);
@@ -34,6 +65,7 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
       if (proxyRef.current && Math.abs(proxyRef.current.scrollLeft - main.scrollLeft) > 1) {
         proxyRef.current.scrollLeft = main.scrollLeft;
       }
+      scheduleHeaderUpdate();
     };
 
     measure();
@@ -45,10 +77,18 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
     mo.observe(main, { childList: true, subtree: true });
 
     window.addEventListener('resize', measure);
+    window.addEventListener('scroll', scheduleHeaderUpdate, { passive: true });
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
       mo.disconnect();
       window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', scheduleHeaderUpdate);
+      const thead = main.querySelector('thead') as HTMLElement | null;
+      if (thead) {
+        thead.style.transform = '';
+        thead.style.boxShadow = '';
+      }
     };
   }, []);
 

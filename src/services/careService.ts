@@ -283,6 +283,24 @@ export async function updateMember(id: string, data: Partial<Member>): Promise<v
   await updateDoc(doc(db, 'members', id), data);
 }
 
+export async function updateMemberLocation(
+  id: string,
+  location: Member['location'] | null
+): Promise<void> {
+  if (!location) {
+    await updateDoc(doc(db, 'members', id), { location: deleteField() });
+  } else {
+    const clean: Record<string, unknown> = {
+      lat: Number(location.lat),
+      lng: Number(location.lng),
+    };
+    if (location.label && location.label.trim()) {
+      clean.label = location.label.trim().slice(0, 200);
+    }
+    await updateDoc(doc(db, 'members', id), { location: clean });
+  }
+}
+
 export async function batchAssignMemberOrders(
   updates: { id: string; order: number }[]
 ): Promise<void> {

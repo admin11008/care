@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCare } from '../context/CareContext';
+import type { Member, MemberLocation, UnitNode } from '../types/care';
 import {
   batchAssignMemberOrders,
   batchPatchMembers,
@@ -7,8 +8,8 @@ import {
   shiftMembersToUnit,
   softDeleteMembers,
   updateMember,
+  updateMemberLocation,
 } from '../services/careService';
-import type { Member, UnitNode } from '../types/care';
 import {
   computeHistoricalOrderMap,
   formatNodeWithIdentity,
@@ -25,6 +26,7 @@ import {
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CuteSelect } from './CuteSelect';
+import { LocationPickerModal } from './LocationPickerModal';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ShiftMembersModal } from './ShiftMembersModal';
@@ -37,6 +39,7 @@ import {
   Check,
   Edit3,
   Hash,
+  MapPin,
   Phone,
   Pin,
   PinOff,
@@ -67,6 +70,7 @@ type MemberColKey =
   | 'unit'
   | 'order'
   | 'phone'
+  | 'location'
   | 'action';
 
 interface MemberColMeta {
@@ -86,6 +90,7 @@ const ALL_MEMBER_COLS: MemberColMeta[] = [
   { key: 'unit', label: 'Unit', align: 'center', headerBg: 'bg-emerald-950', defaultW: 64 },
   { key: 'order', label: 'Order', align: 'center', headerBg: 'bg-sky-950', defaultW: 66 },
   { key: 'phone', label: 'Phone', align: 'left', headerBg: 'bg-slate-900', defaultW: 136 },
+  { key: 'location', label: 'Location', align: 'center', headerBg: 'bg-rose-900', defaultW: 108 },
   { key: 'action', label: 'Action', align: 'center', headerBg: 'bg-rose-950', defaultW: 96 },
 ];
 
@@ -101,6 +106,7 @@ interface ColumnFilters {
   unit: string;
   order: string;
   phone: string;
+  location: string;
 }
 
 const EMPTY_COL_FILTERS: ColumnFilters = {
@@ -112,6 +118,7 @@ const EMPTY_COL_FILTERS: ColumnFilters = {
   unit: '',
   order: '',
   phone: '',
+  location: '',
 };
 
 const PINNED_STORAGE_KEY = 'care_members_pinned_cols';
@@ -242,6 +249,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
   // Inline edit state (including direct Group / Unit / Order edit in table!)
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [locationTarget, setLocationTarget] = useState<Member | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editOrder, setEditOrder] = useState<string>('');
@@ -458,6 +466,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         ) {
           return false;
         }
+        if (colFilters.location === 'pinned' && !m.location) return false;
+        if (colFilters.location === 'none' && Boolean(m.location)) return false;
         return true;
       });
     }
@@ -490,6 +500,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           cmp = (displayOrderById[a.id] ?? 99999) - (displayOrderById[b.id] ?? 99999);
         } else if (colSort.key === 'phone') {
           cmp = (a.phone || '').localeCompare(b.phone || '', undefined, { numeric: true });
+        } else if (colSort.key === 'location') {
+          cmp = (a.location ? 1 : 0) - (b.location ? 1 : 0);
         }
         return cmp * mult;
       });
@@ -1547,6 +1559,22 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               className={inputCls}
                             />
                           )}
+                          {col.key === 'location' && (
+                            <CuteSelect
+                              value={colFilters.location}
+                              onChange={(v) => setColFilter('location', v)}
+                              tone="pink"
+                              size="xs"
+                              align="center"
+                              menuTitle="Filter Location"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                { value: 'pinned', label: 'Pinned' },
+                                { value: 'none', label: 'No Pin' },
+                              ]}
+                            />
+                          )}
                           {col.key === 'action' && hasActiveColFilters && (
                             <button
                               type="button"
@@ -1818,6 +1846,44 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 <Phone className="w-3 h-3 shrink-0" />
                                 <span className="truncate">{m.phone}</span>
                               </a>
+                            ) : (
+                              <span className="text-slate-500 font-bold">—</span>
+                            );
+                          } else if (col.key === 'location') {
+                            const loc = m.location;
+                            content = loc ? (
+                              <div className="inline-flex items-center gap-1 max-w-full">
+                                <a
+                                  href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={loc.label ? `Open Map: ${loc.label}` : `Open Map (${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)})`}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-100 border border-sky-500 text-sky-900 font-extrabold text-[11px] hover:bg-sky-200 transition-colors"
+                                >
+                                  <MapPin className="w-3 h-3 text-rose-600 shrink-0" />
+                                  <span className="truncate max-w-[54px]">{loc.label || 'Map'}</span>
+                                </a>
+                                {canManage && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLocationTarget(m)}
+                                    title="Edit pinned location on map"
+                                    className="p-1 rounded-md text-slate-600 hover:text-violet-700 hover:bg-violet-50 cursor-pointer shrink-0"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            ) : canManage ? (
+                              <button
+                                type="button"
+                                onClick={() => setLocationTarget(m)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-400 text-rose-800 font-extrabold text-[10px] cursor-pointer transition-all"
+                                title="Open full-screen map to pin location"
+                              >
+                                <MapPin className="w-3 h-3" />
+                                Add Pin
+                              </button>
                             ) : (
                               <span className="text-slate-500 font-bold">—</span>
                             );
@@ -2165,6 +2231,18 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         confirmLabel="Confirm"
         onConfirm={confirmState.onConfirm}
         onCancel={() => setConfirmState((p) => ({ ...p, open: false }))}
+      />
+
+      <LocationPickerModal
+        open={Boolean(locationTarget)}
+        memberName={locationTarget?.name || ''}
+        initialLocation={locationTarget?.location}
+        onSave={async (loc: MemberLocation | null) => {
+          if (!locationTarget) return;
+          await updateMemberLocation(locationTarget.id, loc);
+          showNotice(loc ? `Saved location for ${locationTarget.name}` : `Removed location for ${locationTarget.name}`);
+        }}
+        onClose={() => setLocationTarget(null)}
       />
 
       {historyNotice && (

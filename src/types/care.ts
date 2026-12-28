@@ -83,6 +83,12 @@ export interface UnitNode {
   createdBy?: string;
 }
 
+export interface MemberLocation {
+  lat: number;
+  lng: number;
+  label?: string;
+}
+
 export interface Member {
   id: string;
   projectId: string;
@@ -93,6 +99,7 @@ export interface Member {
   name: string;
   order?: number; // Numeric order within Unit (1, 2, 3...)
   phone?: string;
+  location?: MemberLocation;
   notes?: string;
   active?: boolean;
   deleted?: boolean;

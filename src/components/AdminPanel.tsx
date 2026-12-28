@@ -12,6 +12,7 @@ import {
   softDeleteHierarchyNode,
   softDeleteMembers,
   updateMember,
+  updateMemberLocation,
   updateUserAccess,
 } from '../services/careService';
 import {
@@ -617,6 +618,9 @@ export const AdminPanel: React.FC = () => {
               }
               onSaveMemberInline={async (id, patch) => {
                 await updateMember(id, patch);
+              }}
+              onSaveMemberLocation={async (id, loc) => {
+                await updateMemberLocation(id, loc);
               }}
             />
           )}

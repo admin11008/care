@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { HierarchyState, Member, UnitNode } from '../types/care';
+import type { HierarchyState, Member, MemberLocation, UnitNode } from '../types/care';
 import {
   computeHistoricalOrderMap,
   getAgeOrderIndex,
@@ -10,6 +10,7 @@ import {
   stripPrefixNum,
 } from '../utils/ordering';
 import { CuteSelect } from './CuteSelect';
+import { LocationPickerModal } from './LocationPickerModal';
 import { StickyTableScroll } from './StickyTableScroll';
 import {
   ArrowDown,
@@ -18,6 +19,7 @@ import {
   ArrowUpDown,
   Check,
   Edit3,
+  MapPin,
   Phone,
   Pin,
   PinOff,
@@ -26,7 +28,7 @@ import {
   X,
 } from 'lucide-react';
 
-type ColKey = 'project' | 'area' | 'age' | 'group' | 'unit' | 'order' | 'member' | 'phone' | 'action';
+type ColKey = 'project' | 'area' | 'age' | 'group' | 'unit' | 'order' | 'member' | 'phone' | 'location' | 'action';
 type SortableColKey = Exclude<ColKey, 'action'>;
 
 interface ColMeta {
@@ -46,6 +48,7 @@ const ALL_COLS: ColMeta[] = [
   { key: 'order', label: 'Order', align: 'center', headerBg: 'bg-sky-950', defaultW: 62 },
   { key: 'member', label: 'Member Name', align: 'left', headerBg: 'bg-indigo-950', defaultW: 228 },
   { key: 'phone', label: 'Phone', align: 'left', headerBg: 'bg-slate-900', defaultW: 128 },
+  { key: 'location', label: 'Location', align: 'center', headerBg: 'bg-rose-900', defaultW: 108 },
   { key: 'action', label: 'Action', align: 'center', headerBg: 'bg-rose-950', defaultW: 102 },
 ];
 
@@ -87,6 +90,7 @@ interface AdminStructureTableProps {
   onShiftOne: (member: Member) => void;
   onDeleteOne: (member: Member) => void;
   onSaveMemberInline: (id: string, patch: { name: string; order?: number; phone: string }) => Promise<void>;
+  onSaveMemberLocation: (id: string, loc: MemberLocation | null) => Promise<void>;
 }
 
 export const AdminStructureTable: React.FC<AdminStructureTableProps> = ({
@@ -99,6 +103,7 @@ export const AdminStructureTable: React.FC<AdminStructureTableProps> = ({
   onShiftOne,
   onDeleteOne,
   onSaveMemberInline,
+  onSaveMemberLocation,
 }) => {
   const [globalSearch, setGlobalSearch] = useState('');
   const [showEmptyUnits, setShowEmptyUnits] = useState(false);
@@ -112,6 +117,8 @@ export const AdminStructureTable: React.FC<AdminStructureTableProps> = ({
   const [fOrder, setFOrder] = useState('');
   const [fMember, setFMember] = useState('');
   const [fPhone, setFPhone] = useState('');
+  const [fLocation, setFLocation] = useState('');
+  const [locTarget, setLocTarget] = useState<Member | null>(null);
 
   // Pin & session-only column resize (resets cleanly to defaults on refresh/reopen!)
   const [pinnedCols, setPinnedCols] = useState<ColKey[]>(['member']);
@@ -291,6 +298,8 @@ export const AdminStructureTable: React.FC<AdminStructureTableProps> = ({
       const q = fPhone.trim().toLowerCase();
       list = list.filter((r) => r.phone.toLowerCase().includes(q));
     }
+    if (fLocation === 'pinned') list = list.filter((r) => Boolean(r.member?.location));
+    if (fLocation === 'none') list = list.filter((r) => r.kind === 'member' && !r.member?.location);
 
     if (!colSort) return list;
     const mult = colSort.dir === 'asc' ? 1 : -1;
@@ -304,9 +313,10 @@ export const AdminStructureTable: React.FC<AdminStructureTableProps> = ({
       else if (colSort.key === 'order') cmp = (a.orderNum || 99999) - (b.orderNum || 99999);
       else if (colSort.key === 'member') cmp = a.memberName.localeCompare(b.memberName, undefined, { numeric: true });
       else if (colSort.key === 'phone') cmp = a.phone.localeCompare(b.phone, undefined, { numeric: true });
+      else if (colSort.key === 'location') cmp = (a.member?.location ? 1 : 0) - (b.member?.location ? 1 : 0);
       return cmp * mult;
     });
-  }, [allRows, globalSearch, fProject, fArea, fAge, fGroup, fUnit, fOrder, fMember, fPhone, colSort]);
+  }, [allRows, globalSearch, fProject, fArea, fAge, fGroup, fUnit, fOrder, fMember, fPhone, fLocation, colSort]);
 
   const memberRowsVisible = useMemo(
     () => visibleRows.filter((r) => r.kind === 'member' && r.member).map((r) => r.member as Member),
@@ -682,6 +692,22 @@ export const AdminStructureTable: React.FC<AdminStructureTableProps> = ({
                           className={inputCls}
                         />
                       )}
+                      {col.key === 'location' && (
+                        <CuteSelect
+                          value={fLocation}
+                          onChange={setFLocation}
+                          tone="pink"
+                          size="xs"
+                          align="center"
+                          menuTitle="Location"
+                          className="w-full"
+                          options={[
+                            { value: '', label: 'All' },
+                            { value: 'pinned', label: 'Pinned' },
+                            { value: 'none', label: 'No Pin' },
+                          ]}
+                        />
+                      )}
                       {col.key === 'action' && hasFilters && (
                         <button
                           type="button"
@@ -832,6 +858,39 @@ export const AdminStructureTable: React.FC<AdminStructureTableProps> = ({
                           ) : (
                             <span className="text-slate-400 font-bold">—</span>
                           );
+                        } else if (col.key === 'location' && m) {
+                          const loc = m.location;
+                          cell = loc ? (
+                            <div className="inline-flex items-center gap-1">
+                              <a
+                                href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-100 border border-sky-500 text-sky-900 font-extrabold text-[11px]"
+                                title={loc.label || `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`}
+                              >
+                                <MapPin className="w-3 h-3 text-rose-600 shrink-0" />
+                                <span className="truncate max-w-[54px]">{loc.label || 'Map'}</span>
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => setLocTarget(m)}
+                                className="p-1 rounded text-slate-600 hover:text-violet-700 hover:bg-violet-50 cursor-pointer"
+                                title="Edit pin"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setLocTarget(m)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-400 text-rose-800 font-extrabold text-[10px] cursor-pointer"
+                            >
+                              <MapPin className="w-3 h-3" />
+                              Add Pin
+                            </button>
+                          );
                         } else if (col.key === 'action' && m) {
                           cell = isEditing ? (
                             <div className="inline-flex items-center gap-1">
@@ -917,6 +976,17 @@ export const AdminStructureTable: React.FC<AdminStructureTableProps> = ({
           </table>
         </StickyTableScroll>
       </div>
+
+      <LocationPickerModal
+        open={Boolean(locTarget)}
+        memberName={locTarget?.name || ''}
+        initialLocation={locTarget?.location}
+        onSave={async (loc) => {
+          if (!locTarget) return;
+          await onSaveMemberLocation(locTarget.id, loc);
+        }}
+        onClose={() => setLocTarget(null)}
+      />
     </div>
   );
 };

@@ -106,6 +106,7 @@ rules_version = '2';
 //   - name: string (required, 1..120)
 //   - order: int (optional, >= 0)
 //   - phone: string (optional, 0..40)
+//   - location: map | null (optional, { lat: number [-90..90], lng: number [-180..180], label?: string [0..200] })
 //   - notes: string (optional, 0..1000)
 //   - active: bool (optional)
 //   - deleted: bool (optional)
@@ -281,6 +282,17 @@ service cloud.firestore {
     function isValidOptionalMap(data, field, maxSize) {
       return !(field in data) ||
         (data[field] is map && data[field].size() <= maxSize);
+    }
+
+    function isValidLocation(loc) {
+      return loc == null || (
+        loc is map &&
+        loc.keys().hasOnly(['lat', 'lng', 'label']) &&
+        loc.keys().hasAll(['lat', 'lng']) &&
+        loc.lat is number && loc.lat >= -90 && loc.lat <= 90 &&
+        loc.lng is number && loc.lng >= -180 && loc.lng <= 180 &&
+        (!('label' in loc) || (loc.label is string && loc.label.size() <= 200))
+      );
     }
 
     function createdByMatchesAuthOnCreate(data) {
@@ -484,6 +496,7 @@ service cloud.firestore {
                'name',
                'order',
                'phone',
+               'location',
                'notes',
                'active',
                'deleted',
@@ -508,6 +521,7 @@ service cloud.firestore {
              isNonEmptyString(data.name, 120) &&
              isValidOptionalInt(data, 'order', 0) &&
              isValidOptionalString(data, 'phone', 0, 40) &&
+             (!('location' in data) || isValidLocation(data.location)) &&
              isValidOptionalString(data, 'notes', 0, 1000) &&
              isValidOptionalBool(data, 'active') &&
              isValidSoftDeleteFields(data) &&
@@ -737,7 +751,7 @@ service cloud.firestore {
         deletedByMatchesAuthOnCreate(request.resource.data);
       // Updates:
       // - Active admins may update any allowed member field (moving units, soft-deleting, notes, etc.).
-      // - Non-admin leaders with canAddMembers may ONLY change name, order, and phone.
+      // - Non-admin leaders with canAddMembers may ONLY change name, order, phone, and location.
       allow update: if canManageMembers() &&
         isValidMember(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
@@ -747,7 +761,8 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'name',
             'order',
-            'phone'
+            'phone',
+            'location'
           ])
         );
       allow delete: if isActiveAdmin();

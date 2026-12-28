@@ -118,12 +118,12 @@ export const InstallPopup: React.FC<{
 
   return (
     <div className="fixed inset-x-3 bottom-20 lg:bottom-6 lg:left-auto lg:right-6 lg:max-w-sm z-50 animate-pop">
-      <div className="rounded-3xl bg-white/95 backdrop-blur-xl border-2 border-pink-200 shadow-2xl shadow-pink-200/50 p-4 space-y-3">
+      <div className="rounded-3xl bg-white/95 backdrop-blur-xl border-2 border-amber-400 shadow-2xl shadow-indigo-950/35 p-4 space-y-3">
         <div className="flex items-start gap-3">
           <img
-            src="/icon-192.png"
+            src="/icon-192.png?v=3"
             alt="Care App Icon"
-            className="w-13 h-13 rounded-2xl shadow-md border-2 border-white shrink-0"
+            className="w-14 h-14 rounded-2xl shadow-md border-2 border-amber-400 shrink-0 object-cover"
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">

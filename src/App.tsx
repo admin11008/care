@@ -120,7 +120,7 @@ export function App() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4">
         <div className="w-16 h-16 rounded-3xl overflow-hidden shadow-lg animate-bounce">
-          <img src="/care-icon.svg" alt="Care" className="w-full h-full" />
+          <img src="/care-icon.svg?v=3" alt="Care" className="w-full h-full" />
         </div>
         <p className="text-sm font-extrabold care-gradient-text">Loading Care...</p>
       </div>
@@ -153,7 +153,7 @@ export function App() {
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="max-w-md w-full care-card rounded-3xl p-8 text-center space-y-4 animate-pop">
           <div className="w-16 h-16 rounded-3xl mx-auto overflow-hidden shadow-md border-2 border-white">
-            <img src="/care-icon.svg" alt="Care" className="w-full h-full" />
+            <img src="/care-icon.svg?v=3" alt="Care" className="w-full h-full" />
           </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-extrabold">
             <Clock className="w-3.5 h-3.5" />
@@ -236,7 +236,7 @@ export function App() {
           {/* Brand */}
           <div className="flex items-center gap-2.5">
             <img
-              src="/care-icon.svg"
+              src="/care-icon.svg?v=3"
               alt="Care"
               className="w-10 h-10 rounded-2xl shadow-md border-2 border-amber-400/70"
             />

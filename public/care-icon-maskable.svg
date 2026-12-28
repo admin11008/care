@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="royalBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="50%" stop-color="#3B0764"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="256" cy="248" r="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#D4AF37" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldFrame" x1="40" y1="40" x2="472" y2="472" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="45%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#9A6D12"/>
+    </linearGradient>
+    <linearGradient id="woolGrad" x1="160" y1="120" x2="350" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#F8F3E8"/>
+      <stop offset="100%" stop-color="#E7DBC2"/>
+    </linearGradient>
+    <linearGradient id="faceGrad" x1="200" y1="200" x2="312" y2="335" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5EA"/>
+      <stop offset="100%" stop-color="#F2D7BE"/>
+    </linearGradient>
+    <linearGradient id="crownGrad" x1="210" y1="90" x2="302" y2="155" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="45%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#D4AF37"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0B0820" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Full-bleed opaque royal background (zero white/black corners on Android/iOS icons) -->
+  <rect x="0" y="0" width="512" height="512" fill="url(#royalBg)"/>
+  <circle cx="256" cy="248" r="230" fill="url(#halo)"/>
+
+  <!-- Inner gold ring & Lamb scaled safely inside maskable safe-zone -->
+  <g transform="translate(46 46) scale(0.82)">
+    <rect x="28" y="28" width="456" height="456" rx="108" stroke="url(#goldFrame)" stroke-width="11" fill="none"/>
+    <rect x="45" y="45" width="422" height="422" rx="92" stroke="#FDE68A" stroke-width="2" fill="none" opacity="0.38"/>
+
+    <!-- Cute Gold Sparkles -->
+    <path d="M404 128 L410 142 L424 148 L410 154 L404 168 L398 154 L384 148 L398 142 Z" fill="#FDE68A" opacity="0.92"/>
+    <path d="M108 148 L113 159 L124 164 L113 169 L108 180 L103 169 L92 164 L103 159 Z" fill="#FDE68A" opacity="0.8"/>
+    <path d="M412 346 L416 355 L425 359 L416 363 L412 372 L408 363 L399 359 L408 355 Z" fill="#D4AF37" opacity="0.85"/>
+
+    <!-- Cute Lamb Illustration -->
+    <g filter="url(#softShadow)">
+      <rect x="194" y="388" width="32" height="28" rx="14" fill="#6D4C41"/>
+      <rect x="286" y="388" width="32" height="28" rx="14" fill="#6D4C41"/>
+
+      <g fill="url(#woolGrad)" stroke="#D4AF37" stroke-width="3">
+        <circle cx="204" cy="348" r="56"/>
+        <circle cx="308" cy="348" r="56"/>
+        <circle cx="256" cy="364" r="62"/>
+        <circle cx="176" cy="336" r="36"/>
+        <circle cx="336" cy="336" r="36"/>
+        <circle cx="256" cy="322" r="66"/>
+      </g>
+      <g fill="url(#woolGrad)">
+        <circle cx="204" cy="348" r="54"/>
+        <circle cx="308" cy="348" r="54"/>
+        <circle cx="256" cy="364" r="60"/>
+        <circle cx="176" cy="336" r="34"/>
+        <circle cx="336" cy="336" r="34"/>
+        <circle cx="256" cy="322" r="64"/>
+      </g>
+
+      <g transform="rotate(-24 148 232)">
+        <ellipse cx="148" cy="232" rx="46" ry="26" fill="#F2D7BE" stroke="#C69A2F" stroke-width="3.5"/>
+        <ellipse cx="148" cy="234" rx="30" ry="13" fill="#F5A3B7" opacity="0.8"/>
+      </g>
+      <g transform="rotate(24 364 232)">
+        <ellipse cx="364" cy="232" rx="46" ry="26" fill="#F2D7BE" stroke="#C69A2F" stroke-width="3.5"/>
+        <ellipse cx="364" cy="234" rx="30" ry="13" fill="#F5A3B7" opacity="0.8"/>
+      </g>
+
+      <ellipse cx="256" cy="252" rx="88" ry="80" fill="url(#faceGrad)" stroke="#C69A2F" stroke-width="4"/>
+
+      <g fill="url(#woolGrad)" stroke="#D4AF37" stroke-width="3.5">
+        <circle cx="204" cy="186" r="34"/>
+        <circle cx="308" cy="186" r="34"/>
+        <circle cx="236" cy="166" r="36"/>
+        <circle cx="276" cy="166" r="36"/>
+        <circle cx="256" cy="182" r="40"/>
+        <circle cx="176" cy="212" r="24"/>
+        <circle cx="336" cy="212" r="24"/>
+      </g>
+      <g fill="url(#woolGrad)">
+        <circle cx="204" cy="186" r="32"/>
+        <circle cx="308" cy="186" r="32"/>
+        <circle cx="236" cy="166" r="34"/>
+        <circle cx="276" cy="166" r="34"/>
+        <circle cx="256" cy="182" r="38"/>
+        <circle cx="176" cy="212" r="22"/>
+        <circle cx="336" cy="212" r="22"/>
+      </g>
+
+      <path d="M236 202 C244 218 268 218 276 202" stroke="#DFC9A4" stroke-width="4" stroke-linecap="round" fill="none"/>
+
+      <g>
+        <path d="M222 138 L216 96 L242 118 L256 84 L270 118 L296 96 L290 138 Z" fill="url(#crownGrad)" stroke="#9A6D12" stroke-width="3.5" stroke-linejoin="round"/>
+        <rect x="220" y="132" width="72" height="10" rx="5" fill="#D4AF37" stroke="#9A6D12" stroke-width="2.5"/>
+        <circle cx="256" cy="84" r="5" fill="#FFFBEB" stroke="#9A6D12" stroke-width="2"/>
+        <circle cx="216" cy="96" r="4.5" fill="#FFFBEB" stroke="#9A6D12" stroke-width="2"/>
+        <circle cx="296" cy="96" r="4.5" fill="#FFFBEB" stroke="#9A6D12" stroke-width="2"/>
+        <circle cx="256" cy="126" r="4.5" fill="#E11D48"/>
+      </g>
+
+      <circle cx="220" cy="248" r="14" fill="#1E1B4B"/>
+      <circle cx="215" cy="243" r="5.5" fill="#FFFFFF"/>
+      <circle cx="224" cy="252" r="2.3" fill="#FFFFFF" opacity="0.85"/>
+
+      <circle cx="292" cy="248" r="14" fill="#1E1B4B"/>
+      <circle cx="287" cy="243" r="5.5" fill="#FFFFFF"/>
+      <circle cx="296" cy="252" r="2.3" fill="#FFFFFF" opacity="0.85"/>
+
+      <ellipse cx="196" cy="272" rx="16" ry="10" fill="#FB7185" opacity="0.45"/>
+      <ellipse cx="316" cy="272" rx="16" ry="10" fill="#FB7185" opacity="0.45"/>
+
+      <path d="M256 276 C250 270 242 271 245 278 C247 283 253 287 256 289 C259 287 265 283 267 278 C270 271 262 270 256 276 Z" fill="#E1748E"/>
+      <path d="M242 296 C248 304 254 302 256 293 C258 302 264 304 270 296" stroke="#5A3936" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+      <path d="M256 368 C252 365 240 356 240 347 C240 340 246 336 251 339 C253.5 340.5 255 342.5 256 344 C257 342.5 258.5 340.5 261 339 C266 336 272 340 272 347 C272 356 260 365 256 368 Z" fill="url(#crownGrad)" stroke="#9A6D12" stroke-width="2.5"/>
+    </g>
+  </g>
+</svg>

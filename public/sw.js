@@ -1,5 +1,17 @@
-const CACHE_NAME = 'care-pwa-v2';
-const APP_SHELL = ['/', '/index.html', '/care-icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'];
+const CACHE_NAME = 'care-pwa-v3';
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/care-icon.svg?v=3',
+  '/favicon.svg?v=3',
+  '/favicon-32.png?v=3',
+  '/icon-192.png?v=3',
+  '/icon-512.png?v=3',
+  '/icon-maskable-192.png?v=3',
+  '/icon-maskable-512.png?v=3',
+  '/apple-touch-icon.png?v=3',
+  '/manifest.webmanifest?v=3',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

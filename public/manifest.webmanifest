@@ -1,30 +1,43 @@
 {
-  "name": "Care — Fellowship & Ministry Tracker",
+  "name": "Care — Royal Fellowship & Ministry Care Portal",
   "short_name": "Care",
-  "description": "Care community attendance, tithe, preaching, and mission tracker.",
+  "description": "Feed My Lamb & Take Care of My Sheep — Worship, Tithe, Preaching, Visit, Academies & Mission Tracker.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FAF7F2",
+  "background_color": "#1E1B4B",
   "theme_color": "#2E1065",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/icon-192.png?v=3",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/icon-512.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/care-icon.svg",
+      "src": "/icon-maskable-192.png?v=3",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-maskable-512.png?v=3",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/care-icon.svg?v=3",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

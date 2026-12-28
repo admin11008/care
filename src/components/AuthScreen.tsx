@@ -83,7 +83,7 @@ export const AuthScreen: React.FC<{
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center mb-7">
           <div className="w-20 h-20 rounded-3xl shadow-xl shadow-indigo-950/25 overflow-hidden mb-4 border-2 border-amber-400/80">
-            <img src="/care-icon.svg" alt="Care Icon" className="w-full h-full object-cover" />
+            <img src="/care-icon.svg?v=3" alt="Care Icon" className="w-full h-full object-cover" />
           </div>
           <h1 className="text-3xl font-extrabold care-gradient-text tracking-widest">CARE</h1>
           <p className="text-sm text-slate-500 mt-1 flex items-center gap-1.5">

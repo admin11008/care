@@ -779,6 +779,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           }
         />
         <RingKpiCard
+          title="0 W"
+          value={kpi.zeroW}
+          pct={kpi.zeroWPct}
+          delta={kpi.zeroW - prevKpi.zeroW}
+          invertGood
+          subtitle="Tap to view"
+          color="#F43F5E"
+          track="#FFE4E6"
+          icon={<HeartHandshake className="w-3.5 h-3.5 text-rose-500" />}
+          onClick={() =>
+            openDetails(
+              '0 W (Need Care)',
+              `${kpi.zeroW} members with 0 attendance`,
+              'from-rose-500 to-pink-500',
+              memberStats.filter((x) => x.stats.attendanceTotal === 0)
+            )
+          }
+        />
+        <RingKpiCard
           title="1 W"
           value={kpi.oneW}
           pct={kpi.oneWPct}
@@ -811,25 +830,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               `${kpi.fourW} members (${kpi.fourWPct}%) with 4+ worships`,
               'from-violet-500 to-purple-600',
               memberStats.filter((x) => x.stats.is4W)
-            )
-          }
-        />
-        <RingKpiCard
-          title="0 W"
-          value={kpi.zeroW}
-          pct={kpi.zeroWPct}
-          delta={kpi.zeroW - prevKpi.zeroW}
-          invertGood
-          subtitle="Tap to view"
-          color="#F43F5E"
-          track="#FFE4E6"
-          icon={<HeartHandshake className="w-3.5 h-3.5 text-rose-500" />}
-          onClick={() =>
-            openDetails(
-              '0 W (Need Care)',
-              `${kpi.zeroW} members with 0 attendance`,
-              'from-rose-500 to-pink-500',
-              memberStats.filter((x) => x.stats.attendanceTotal === 0)
             )
           }
         />

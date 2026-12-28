@@ -59,10 +59,10 @@ export const AuthScreen: React.FC<{
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Royal ambient glow blobs */}
-      <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-amber-300/25 blur-3xl" />
-      <div className="pointer-events-none absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-indigo-400/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-purple-400/20 blur-3xl" />
+      {/* Lightweight royal ambient tint (no heavy blur-3xl GPU compositing!) */}
+      <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-amber-300/15" />
+      <div className="pointer-events-none absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-indigo-400/12" />
+      <div className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-purple-400/12" />
 
       <div className="w-full max-w-md care-card rounded-3xl p-7 sm:p-9 relative z-10 animate-pop">
         {onToggleTheme && (

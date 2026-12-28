@@ -8,6 +8,7 @@ import type {
 } from '../types/care';
 import { getMemberHierarchyFields } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
 import { CuteSelect } from './CuteSelect';
@@ -250,6 +251,9 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
     return list;
   }, [scopedMembers, academiesByMember, mode, sections, search, filterAge, filterGroup, filterUnit, sortBy, fullHierarchy]);
 
+  const acadResetKey = `${mode}|${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filterAge}|${filterGroup}|${filterUnit}|${sortBy}`;
+  const pagination = usePagination(memberRows, 50, acadResetKey);
+
   const allSelected = memberRows.length > 0 && memberRows.every((r) => selectedIds.has(r.member.id));
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -423,7 +427,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                 </tr>
               </thead>
               <tbody>
-                {memberRows.map(({ member, prog }) => {
+                {pagination.pageItems.map(({ member, prog }) => {
                   const f = getMemberHierarchyFields(member, fullHierarchy);
                   return (
                     <tr
@@ -476,6 +480,17 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
               </tbody>
             </table>
           </StickyTableScroll>
+          <PaginationBar
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            totalItems={pagination.totalItems}
+            totalPages={pagination.totalPages}
+            startIdx={pagination.startIdx}
+            endIdx={pagination.endIdx}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            className="m-2"
+          />
         </div>
       ) : (
         /* INPUT / DETAIL VIEW: Member Sidebar (PC) / Horizontal Pills (Phone) + Subject/Book Cards */
@@ -563,7 +578,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
               />
             </div>
             <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[calc(100vh-175px)] care-scroll pb-1 lg:pb-0">
-              {memberRows.map(({ member, prog }) => {
+              {pagination.pageItems.map(({ member, prog }) => {
                 const active = selectedRow?.member.id === member.id;
                 const checked = selectedIds.has(member.id);
                 return (
@@ -607,6 +622,29 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                 );
               })}
             </div>
+            {pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between gap-1 pt-1 border-t border-purple-100 text-[10px] font-extrabold">
+                <button
+                  type="button"
+                  disabled={pagination.page <= 1}
+                  onClick={() => pagination.setPage(pagination.page - 1)}
+                  className="px-2 py-1 rounded-lg bg-white border border-amber-300 text-indigo-950 disabled:opacity-35 cursor-pointer"
+                >
+                  Prev
+                </button>
+                <span className="text-slate-600 tabular-nums">
+                  {pagination.startIdx + 1}–{pagination.endIdx} / {pagination.totalItems}
+                </span>
+                <button
+                  type="button"
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => pagination.setPage(pagination.page + 1)}
+                  className="px-2 py-1 rounded-lg bg-white border border-amber-300 text-indigo-950 disabled:opacity-35 cursor-pointer"
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Selected Member Progress & Subject/Book 5-Slot Boxes */}

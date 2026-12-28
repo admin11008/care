@@ -9,6 +9,7 @@ import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import { PaginationBar, usePagination } from './PaginationBar';
 import { ArrowUpDown, Check, Compass, Phone, Search, Sparkles, X } from 'lucide-react';
 
 interface MissionViewProps {
@@ -202,6 +203,9 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
     );
   }, [memberStats, activeBucket, search, filterAge, filterGroup, filterUnit, filterOrder, sortOrder, fullHierarchy, displayOrderById]);
 
+  const missionResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${selectedBucketId}|${search}|${filterAge}|${filterGroup}|${filterUnit}|${filterOrder}|${sortOrder}`;
+  const pagination = usePagination(activeList, 50, missionResetKey);
+
   const bucketFilterOptions = useMemo(() => {
     const base = memberStats.filter((x) => activeBucket.match(x.stats, x.academy));
     const ages = new Set<string>();
@@ -372,7 +376,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
             </div>
           ) : viewMode === 'grid' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-              {activeList.map(({ member, stats, academy }) => (
+              {pagination.pageItems.map(({ member, stats, academy }) => (
                 <div
                   key={member.id}
                   className="rounded-2xl bg-white border border-purple-100 p-3.5 flex items-start justify-between gap-2 hover:border-pink-200 transition-all"
@@ -427,7 +431,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
             </div>
           ) : viewMode === 'list' ? (
             <div className="divide-y divide-purple-50 rounded-2xl bg-white border border-purple-100 overflow-hidden">
-              {activeList.map(({ member, stats }) => (
+              {pagination.pageItems.map(({ member, stats }) => (
                 <div
                   key={member.id}
                   className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-pink-50/40"
@@ -596,7 +600,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                   </tr>
                 </thead>
                 <tbody>
-                  {activeList.map(({ member, stats, academy }) => {
+                  {pagination.pageItems.map(({ member, stats, academy }) => {
                     const f = getMemberHierarchyFields(member, fullHierarchy);
                     const checked = selectedIds.has(member.id);
                     const shownOrder = displayOrderById[member.id];
@@ -697,6 +701,18 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
             </StickyTableScroll>
           )}
         </div>
+      )}
+      {viewMode !== 'summary' && (
+        <PaginationBar
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIdx={pagination.startIdx}
+          endIdx={pagination.endIdx}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       )}
     </div>
   );

@@ -16,6 +16,7 @@ import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import { PaginationBar, usePagination } from './PaginationBar';
 import {
   ArrowUpDown,
   Check,
@@ -148,6 +149,9 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
       return b.stats.preachingTotalSessions - a.stats.preachingTotalSessions;
     });
   }, [scopedMembers, recordsByMember, weeks, daysInMonth, search, filter, sortBy, miniFilter, fullHierarchy]);
+
+  const preachResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filter}|${sortBy}|${miniFilter.age}|${miniFilter.group}|${miniFilter.unit}`;
+  const pagination = usePagination(rows, 25, preachResetKey);
 
   const allSelected = rows.length > 0 && rows.every((r) => selectedIds.has(r.member.id));
   const toggleSelect = (id: string) => {
@@ -372,7 +376,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                     </td>
                   </tr>
                 ) : (
-                  rows.map(({ member, record, stats }) => {
+                  pagination.pageItems.map(({ member, record, stats }) => {
                     const sessionRows: {
                       slot: 'M' | 'A' | 'E';
                       shortLabel: string;
@@ -525,7 +529,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
       {/* VIEW 2: GRID VIEW */}
       {viewMode === 'grid' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-          {rows.map(({ member, stats }) => (
+          {pagination.pageItems.map(({ member, stats }) => (
             <div key={member.id} className="care-card rounded-2xl p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -569,7 +573,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
       {/* VIEW 3: LIST VIEW */}
       {viewMode === 'list' && (
         <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
-          {rows.map(({ member, stats }) => (
+          {pagination.pageItems.map(({ member, stats }) => (
             <div
               key={member.id}
               className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-sky-50/40 transition-colors"
@@ -616,6 +620,19 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
             ))}
           </div>
         </div>
+      )}
+      {viewMode !== 'summary' && (
+        <PaginationBar
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIdx={pagination.startIdx}
+          endIdx={pagination.endIdx}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          sizeOptions={[15, 25, 50]}
+        />
       )}
     </div>
   );

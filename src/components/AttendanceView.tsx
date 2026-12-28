@@ -11,6 +11,7 @@ import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import { PaginationBar, usePagination } from './PaginationBar';
 import {
   ArrowUpDown,
   CalendarCheck2,
@@ -111,6 +112,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
       return a.stats.attendanceTotal - b.stats.attendanceTotal;
     });
   }, [rows, search, hFilter, filter, sortBy, fullHierarchy]);
+
+  const attResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filter}|${sortBy}|${hFilter.age}|${hFilter.group}|${hFilter.unit}`;
+  const pagination = usePagination(filteredRows, 50, attResetKey);
 
   const allSelected =
     filteredRows.length > 0 && filteredRows.every((r) => selectedIds.has(r.member.id));
@@ -380,7 +384,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                     </td>
                   </tr>
                 ) : (
-                  filteredRows.map(({ member, record, stats }) => (
+                  pagination.pageItems.map(({ member, record, stats }) => (
                     <tr
                       key={member.id}
                       className="hover:bg-pink-50/40 transition-colors border-b border-purple-50"
@@ -624,7 +628,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           {filteredRows.length === 0 ? (
             <EmptyCard />
           ) : (
-            filteredRows.map(({ member, stats }) => (
+            pagination.pageItems.map(({ member, stats }) => (
               <div
                 key={member.id}
                 className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-pink-50/40 transition-colors"
@@ -693,6 +697,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
             </div>
           ))}
         </div>
+      )}
+      {viewMode !== 'summary' && (
+        <PaginationBar
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIdx={pagination.startIdx}
+          endIdx={pagination.endIdx}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       )}
     </div>
   );

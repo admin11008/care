@@ -11,6 +11,7 @@ import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import { PaginationBar, usePagination } from './PaginationBar';
 import { ArrowUpDown, Check, Coins, Filter, Search, X } from 'lucide-react';
 
 interface TitheViewProps {
@@ -98,6 +99,9 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
       return a.stats.titheWeeksPaid - b.stats.titheWeeksPaid;
     });
   }, [scopedMembers, recordsByMember, weeks, daysInMonth, search, hFilter, filter, sortBy, fullHierarchy]);
+
+  const titheResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filter}|${sortBy}|${hFilter.age}|${hFilter.group}|${hFilter.unit}`;
+  const pagination = usePagination(rows, 50, titheResetKey);
 
   const allSelected = rows.length > 0 && rows.every((r) => selectedIds.has(r.member.id));
   const toggleSelect = (id: string) => {
@@ -247,7 +251,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                     </td>
                   </tr>
                 ) : (
-                  rows.map(({ member, record, stats }) => (
+                  pagination.pageItems.map(({ member, record, stats }) => (
                     <tr
                       key={member.id}
                       className="border-b border-purple-50 hover:bg-amber-50/40 transition-colors"
@@ -342,7 +346,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
       {/* VIEW 2: GRID VIEW */}
       {viewMode === 'grid' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-          {rows.map(({ member, record, stats }) => (
+          {pagination.pageItems.map(({ member, record, stats }) => (
             <div key={member.id} className="care-card rounded-2xl p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -380,7 +384,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
       {/* VIEW 3: LIST VIEW */}
       {viewMode === 'list' && (
         <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
-          {rows.map(({ member, stats }) => (
+          {pagination.pageItems.map(({ member, stats }) => (
             <div
               key={member.id}
               className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-amber-50/40 transition-colors"
@@ -429,6 +433,18 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
             ))}
           </div>
         </div>
+      )}
+      {viewMode !== 'summary' && (
+        <PaginationBar
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIdx={pagination.startIdx}
+          endIdx={pagination.endIdx}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       )}
     </div>
   );

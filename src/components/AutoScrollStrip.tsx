@@ -118,6 +118,10 @@ export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
         measure();
       }
     };
+    const onWindowScroll = () => {
+      pauseBriefly();
+    };
+    window.addEventListener('scroll', onWindowScroll, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
@@ -125,12 +129,13 @@ export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
       startLoopRef.current = null;
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
+      window.removeEventListener('scroll', onWindowScroll);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [speedPxPerSec]);
 
   const pauseBriefly = () => {
-    pausedUntilRef.current = performance.now() + 2400;
+    pausedUntilRef.current = performance.now() + 1800;
   };
 
   return (

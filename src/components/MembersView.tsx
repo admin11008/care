@@ -33,6 +33,7 @@ const LocationPickerModal = React.lazy(() =>
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ShiftMembersModal } from './ShiftMembersModal';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
+import { PaginationBar, usePagination } from './PaginationBar';
 import {
   ArrowDown,
   ArrowRightLeft,
@@ -678,14 +679,25 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     });
   };
 
+  const membersResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${sortOrder}|${colSort?.key || ''}|${colSort?.dir || ''}|${colFilters.member}|${colFilters.project}|${colFilters.area}|${colFilters.age}|${colFilters.group}|${colFilters.unit}|${colFilters.order}|${colFilters.phone}|${colFilters.location}`;
+  const pagination = usePagination(members, 50, membersResetKey);
+
+  // Only compute unitCounts in Summary view & use O(1) Map lookups (kills 11M-iteration render freeze!)
   const unitCounts = useMemo(() => {
-    return availableUnits.map((u) => ({
-      unit: u,
-      count: members.filter((m) => m.unitId === u.id).length,
-      area: fullHierarchy.areas.find((a) => a.id === u.areaId)?.name || '—',
-      group: fullHierarchy.groups.find((g) => g.id === u.groupId)?.name || '—',
-    }));
-  }, [availableUnits, members, fullHierarchy]);
+    if (viewMode !== 'summary') return [];
+    const countsByUnit = new Map<string, number>();
+    for (const m of members) {
+      countsByUnit.set(m.unitId, (countsByUnit.get(m.unitId) || 0) + 1);
+    }
+    return availableUnits
+      .filter((u) => (countsByUnit.get(u.id) || 0) > 0 || availableUnits.length <= 60)
+      .map((u) => ({
+        unit: u,
+        count: countsByUnit.get(u.id) || 0,
+        area: hIndex.areas.get(u.areaId)?.name || '—',
+        group: hIndex.groups.get(u.groupId)?.name || '—',
+      }));
+  }, [viewMode, availableUnits, members, hIndex]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -1607,7 +1619,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       </td>
                     </tr>
                   ) : null}
-                  {members.map((m, rowIdx) => {
+                  {pagination.pageItems.map((m, rowIdx) => {
                     const f = getMemberHierarchyFields(m, fullHierarchy);
                     const isEditing = editingId === m.id;
                     const checked = selectedIds.has(m.id);
@@ -1646,7 +1658,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400' : 'border-r border-purple-100'
                           }`}
                         >
-                          {rowIdx + 1}
+                          {pagination.startIdx + rowIdx + 1}
                         </td>
                         {orderedCols.map((col) => {
                           const isPinned = visiblePinnedCols.includes(col.key);
@@ -1960,7 +1972,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-          {members.map((m, idx) => {
+          {pagination.pageItems.map((m, idx) => {
             const avatarColors = [
               'from-pink-500 to-rose-400',
               'from-violet-500 to-purple-400',
@@ -2087,7 +2099,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         </div>
       ) : viewMode === 'list' ? (
         <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
-          {members.map((m) => {
+          {pagination.pageItems.map((m) => {
             const checked = selectedIds.has(m.id);
             return (
               <div
@@ -2171,6 +2183,19 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             </div>
           ))}
         </div>
+      )}
+
+      {viewMode !== 'summary' && (
+        <PaginationBar
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIdx={pagination.startIdx}
+          endIdx={pagination.endIdx}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       )}
 
       <ShiftMembersModal

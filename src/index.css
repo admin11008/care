@@ -686,8 +686,7 @@ html.dark .care-scroll::-webkit-scrollbar-track {
 
 /* Always-visible sticky royal horizontal scrollbar bar under wide tables */
 .care-sticky-hbar {
-  background: rgba(255, 253, 246, 0.94);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 253, 246, 0.97);
   border-top: 1.5px solid #c69a2f;
   box-shadow: 0 -4px 12px -4px rgba(21, 17, 54, 0.18);
 }

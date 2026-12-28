@@ -41,9 +41,11 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
       if (offset > 0) {
         thead.style.position = 'relative';
         thead.style.zIndex = '35';
+        thead.style.willChange = 'transform';
         thead.style.transform = `translate3d(0, ${offset}px, 0)`;
         thead.style.boxShadow = '0 8px 20px -6px rgba(21, 17, 54, 0.35)';
       } else {
+        thead.style.willChange = '';
         thead.style.transform = '';
         thead.style.boxShadow = '';
       }

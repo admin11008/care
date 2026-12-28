@@ -20,6 +20,7 @@ import type {
   Member,
   VisitWeekEntry,
 } from '../types/care';
+import { emitHierarchyRefresh } from '../utils/fastCache';
 
 export async function ensureUserProfile(firebaseUser: {
   uid: string;
@@ -213,6 +214,7 @@ export async function createHierarchyNode(
     await commitSetOps(ops);
   }
 
+  emitHierarchyRefresh();
   return docRef.id;
 }
 
@@ -228,6 +230,9 @@ export async function renameHierarchyNode(
     patch.orderIndex = identity.orderIndex;
   }
   await updateDoc(doc(db, collectionForLevel(level), id), patch);
+  if (level === 'group' || level === 'unit') {
+    emitHierarchyRefresh();
+  }
 }
 
 /**
@@ -245,6 +250,9 @@ export async function softDeleteHierarchyNode(
     deletedAt: Date.now(),
     deletedBy: uid,
   });
+  if (level === 'group' || level === 'unit') {
+    emitHierarchyRefresh();
+  }
 }
 
 export async function restoreFromTrash(
@@ -254,6 +262,9 @@ export async function restoreFromTrash(
   await updateDoc(doc(db, collectionForLevel(level), id), {
     deleted: false,
   });
+  if (level === 'group' || level === 'unit') {
+    emitHierarchyRefresh();
+  }
 }
 
 export async function permanentDeleteFromTrash(
@@ -261,6 +272,9 @@ export async function permanentDeleteFromTrash(
   id: string
 ): Promise<void> {
   await deleteDoc(doc(db, collectionForLevel(level), id));
+  if (level === 'group' || level === 'unit') {
+    emitHierarchyRefresh();
+  }
 }
 
 export async function softDeleteMembers(ids: string[], uid: string): Promise<void> {

@@ -259,7 +259,7 @@ export function App() {
   return (
     <div className="min-h-screen pb-24 lg:pb-8">
       {/* Top Royal Header (scrolls away cleanly so table header owns the top!) */}
-      <header className="relative z-30 care-header backdrop-blur-xl">
+      <header className="relative z-30 care-header">
         <div className="w-full px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           {/* Brand */}
           <div className="flex items-center gap-2.5">
@@ -498,7 +498,7 @@ export function App() {
       />
 
       {/* Mobile Bottom Tab Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 care-bottom-nav backdrop-blur-xl px-1.5 py-1.5">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 care-bottom-nav px-1.5 py-1.5">
         <AutoScrollStrip className="flex items-center justify-around gap-0.5">
           {navItems.map((item) => {
             const active = activeTab === item.id;

@@ -178,10 +178,7 @@ export function createMemberCanonicalComparator(state: HierarchyState) {
     const agOrderA = getAgeOrderIndex(agA);
     const agOrderB = getAgeOrderIndex(agB);
     if (agOrderA !== agOrderB) return agOrderA - agOrderB;
-    const agCmp = (agA?.name || 'zzz').localeCompare(agB?.name || 'zzz', undefined, {
-      numeric: true,
-      sensitivity: 'base',
-    });
+    const agCmp = NATURAL_COLLATOR.compare(agA?.name || 'zzz', agB?.name || 'zzz');
     if (agCmp !== 0) return agCmp;
 
     // 4. Group (G1 -> G2 -> ... -> G10)
@@ -190,10 +187,7 @@ export function createMemberCanonicalComparator(state: HierarchyState) {
     const gOrderA = getGroupOrderIndex(gA);
     const gOrderB = getGroupOrderIndex(gB);
     if (gOrderA !== gOrderB) return gOrderA - gOrderB;
-    const gCmp = (gA?.name || 'zzz').localeCompare(gB?.name || 'zzz', undefined, {
-      numeric: true,
-      sensitivity: 'base',
-    });
+    const gCmp = NATURAL_COLLATOR.compare(gA?.name || 'zzz', gB?.name || 'zzz');
     if (gCmp !== 0) return gCmp;
 
     // 5. Unit (U1 -> U2 -> U3)
@@ -202,10 +196,7 @@ export function createMemberCanonicalComparator(state: HierarchyState) {
     const uOrderA = getUnitOrderIndex(uA);
     const uOrderB = getUnitOrderIndex(uB);
     if (uOrderA !== uOrderB) return uOrderA - uOrderB;
-    const uCmp = (uA?.name || 'zzz').localeCompare(uB?.name || 'zzz', undefined, {
-      numeric: true,
-      sensitivity: 'base',
-    });
+    const uCmp = NATURAL_COLLATOR.compare(uA?.name || 'zzz', uB?.name || 'zzz');
     if (uCmp !== 0) return uCmp;
 
     // 6. Member Order Number (1, 2, 3, ...; unnumbered members go after numbered ones)
@@ -218,7 +209,7 @@ export function createMemberCanonicalComparator(state: HierarchyState) {
     // 7. Tie-break by createdAt then Name
     const cCmp = (a.createdAt ?? 0) - (b.createdAt ?? 0);
     if (cCmp !== 0) return cCmp;
-    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    return NATURAL_COLLATOR.compare(a.name, b.name);
   };
 }
 
@@ -330,7 +321,7 @@ export function computeHistoricalOrderMap(members: Member[]): {
     const byCreation = [...list].sort((a, b) => {
       const cDiff = (a.createdAt ?? 0) - (b.createdAt ?? 0);
       if (cDiff !== 0) return cDiff;
-      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+      return NATURAL_COLLATOR.compare(a.name, b.name);
     });
 
     byCreation.forEach((m, idx) => {

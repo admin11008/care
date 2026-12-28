@@ -90,6 +90,8 @@ interface MemberWithStats {
   academy: AcademySummary;
 }
 
+const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
   scope,
   onScopeChange,
@@ -378,14 +380,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const sortRows = (rows: ReturnType<typeof computeRow>[]) => {
       return [...rows].sort((a, b) => {
         if (breakdownSort === 'name') {
-          const pCmp = (a.meta.projectName || a.name).localeCompare(b.meta.projectName || b.name, undefined, { numeric: true });
+          const pCmp = NATURAL_COLLATOR.compare(
+            a.meta.projectName || a.name,
+            b.meta.projectName || b.name
+          );
           if (pCmp !== 0) return pCmp;
-          const arCmp = (a.meta.areaName || '').localeCompare(b.meta.areaName || '', undefined, { numeric: true });
+          const arCmp = NATURAL_COLLATOR.compare(a.meta.areaName || '', b.meta.areaName || '');
           if (arCmp !== 0) return arCmp;
           if ((a.meta.ageOrder ?? 0) !== (b.meta.ageOrder ?? 0)) return (a.meta.ageOrder ?? 0) - (b.meta.ageOrder ?? 0);
           if ((a.meta.groupOrder ?? 0) !== (b.meta.groupOrder ?? 0)) return (a.meta.groupOrder ?? 0) - (b.meta.groupOrder ?? 0);
           if ((a.meta.unitOrder ?? 0) !== (b.meta.unitOrder ?? 0)) return (a.meta.unitOrder ?? 0) - (b.meta.unitOrder ?? 0);
-          return a.name.localeCompare(b.name, undefined, { numeric: true });
+          return NATURAL_COLLATOR.compare(a.name, b.name);
         }
         if (breakdownSort === 'oneW') return b.oneW - a.oneW;
         if (breakdownSort === 'fourW') return b.fourW - a.fourW;
@@ -403,8 +408,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (scope.groupId !== 'all') {
       const units = scopedHierarchy.units.filter((u) => u.groupId === scope.groupId);
       if (units.length === 0) return null;
+      const activeUnits = units.filter((u) => (byUnit.get(u.id)?.length || 0) > 0);
+      const source = onlyActiveBreakdown && activeUnits.length > 0 ? activeUnits : units;
       const allRows = sortRows(
-        units.map((u) =>
+        source.map((u) =>
           computeRow(u.id, u.name, byUnit.get(u.id) || [], getUnitMeta(u))
         )
       );
@@ -413,7 +420,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         levelKey: 'unitId' as const,
         kind: 'unit' as const,
         allRows,
-        activeCount: allRows.filter((r) => r.total > 0).length,
+        totalCount: units.length,
+        activeCount: activeUnits.length,
       };
     }
 
@@ -426,8 +434,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (visibleGroups.length === 1) {
       const units = scopedHierarchy.units.filter((u) => u.groupId === visibleGroups[0].id);
       if (units.length > 0) {
+        const activeUnits = units.filter((u) => (byUnit.get(u.id)?.length || 0) > 0);
+        const source = onlyActiveBreakdown && activeUnits.length > 0 ? activeUnits : units;
         const allRows = sortRows(
-          units.map((u) =>
+          source.map((u) =>
             computeRow(u.id, u.name, byUnit.get(u.id) || [], getUnitMeta(u))
           )
         );
@@ -436,14 +446,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           levelKey: 'unitId' as const,
           kind: 'unit' as const,
           allRows,
-          activeCount: allRows.filter((r) => r.total > 0).length,
+          totalCount: units.length,
+          activeCount: activeUnits.length,
         };
       }
     }
 
     if (visibleGroups.length > 1 && scope.ageId !== 'all') {
+      const activeGroups = visibleGroups.filter((g) => (byGroup.get(g.id)?.length || 0) > 0);
+      const source =
+        onlyActiveBreakdown && activeGroups.length > 0 ? activeGroups : visibleGroups;
       const allRows = sortRows(
-        visibleGroups.map((g) =>
+        source.map((g) =>
           computeRow(g.id, g.name, byGroup.get(g.id) || [], getGroupMeta(g))
         )
       );
@@ -452,7 +466,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         levelKey: 'groupId' as const,
         kind: 'group' as const,
         allRows,
-        activeCount: allRows.filter((r) => r.total > 0).length,
+        totalCount: visibleGroups.length,
+        activeCount: activeGroups.length,
       };
     }
 
@@ -460,8 +475,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       (a) => scope.projectId === 'all' || a.projectId === scope.projectId
     );
     if (visibleAreas.length > 1 && scope.areaId === 'all') {
+      const activeAreas = visibleAreas.filter((a) => (byArea.get(a.id)?.length || 0) > 0);
+      const source = onlyActiveBreakdown && activeAreas.length > 0 ? activeAreas : visibleAreas;
       const allRows = sortRows(
-        visibleAreas.map((a) =>
+        source.map((a) =>
           computeRow(a.id, a.name, byArea.get(a.id) || [], {
             areaName: a.name,
             projectName: projMap.get(a.projectId)?.name || '—',
@@ -473,7 +490,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         levelKey: 'areaId' as const,
         kind: 'area' as const,
         allRows,
-        activeCount: allRows.filter((r) => r.total > 0).length,
+        totalCount: visibleAreas.length,
+        activeCount: activeAreas.length,
       };
     }
 
@@ -484,8 +502,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         (scope.ageId === 'all' || u.ageId === scope.ageId)
     );
     if (visibleUnits.length > 1) {
+      const activeUnits = visibleUnits.filter((u) => (byUnit.get(u.id)?.length || 0) > 0);
+      const source = onlyActiveBreakdown && activeUnits.length > 0 ? activeUnits : visibleUnits;
       const allRows = sortRows(
-        visibleUnits.map((u) =>
+        source.map((u) =>
           computeRow(u.id, u.name, byUnit.get(u.id) || [], getUnitMeta(u))
         )
       );
@@ -494,20 +514,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         levelKey: 'unitId' as const,
         kind: 'unit' as const,
         allRows,
-        activeCount: allRows.filter((r) => r.total > 0).length,
+        totalCount: visibleUnits.length,
+        activeCount: activeUnits.length,
       };
     }
 
     return null;
-  }, [scope, scopedHierarchy, fullHierarchy, memberStats, breakdownSort]);
+  }, [scope, scopedHierarchy, fullHierarchy, memberStats, breakdownSort, onlyActiveBreakdown]);
 
-  const breakdownRows = useMemo(() => {
-    if (!breakdown) return [];
-    if (onlyActiveBreakdown && breakdown.activeCount > 0) {
-      return breakdown.allRows.filter((r) => r.total > 0);
-    }
-    return breakdown.allRows;
-  }, [breakdown, onlyActiveBreakdown]);
+  const breakdownRows = breakdown ? breakdown.allRows : [];
 
   const openDetails = (
     title: string,
@@ -1416,8 +1431,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 title="Hide empty 0-member rows so only active Units/Groups show"
               >
                 {onlyActiveBreakdown
-                  ? `Active (${breakdown.activeCount}) · Show All (${breakdown.allRows.length})`
-                  : `Showing All (${breakdown.allRows.length}) · Active Only (${breakdown.activeCount})`}
+                  ? `Active (${breakdown.activeCount}) · Show All (${breakdown.totalCount})`
+                  : `Showing All (${breakdown.totalCount}) · Active Only (${breakdown.activeCount})`}
               </button>
             </div>
             <div className="flex items-center gap-1.5">
@@ -1861,7 +1876,7 @@ const RingKpiCard: React.FC<{
   track: string;
   icon: React.ReactNode;
   onClick: () => void;
-}> = ({
+}> = React.memo(({
   title,
   value,
   pct,
@@ -1921,10 +1936,10 @@ const RingKpiCard: React.FC<{
       </div>
     </button>
   );
-};
+});
 
 /* Animated Multi-Segment Worship Donut Circle */
-const WorshipDonut: React.FC<{ total: number; fourW: number; midW: number; zeroW: number }> = ({
+const WorshipDonut: React.FC<{ total: number; fourW: number; midW: number; zeroW: number }> = React.memo(({
   total,
   fourW,
   midW,
@@ -1987,9 +2002,9 @@ const WorshipDonut: React.FC<{ total: number; fourW: number; midW: number; zeroW
       </div>
     </div>
   );
-};
+});
 
-const DeltaPill: React.FC<{ diff: number; invertGood?: boolean; suffix?: string }> = ({
+const DeltaPill: React.FC<{ diff: number; invertGood?: boolean; suffix?: string }> = React.memo(({
   diff,
   invertGood = false,
   suffix = '',
@@ -2018,9 +2033,9 @@ const DeltaPill: React.FC<{ diff: number; invertGood?: boolean; suffix?: string 
       {suffix}
     </span>
   );
-};
+});
 
-const MiniDiff: React.FC<{ diff: number }> = ({ diff }) => {
+const MiniDiff: React.FC<{ diff: number }> = React.memo(({ diff }) => {
   if (diff === 0) return null;
   return (
     <span
@@ -2031,4 +2046,4 @@ const MiniDiff: React.FC<{ diff: number }> = ({ diff }) => {
       ({diff > 0 ? `+${diff}` : diff})
     </span>
   );
-};
+});

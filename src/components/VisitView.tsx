@@ -3,7 +3,7 @@ import { useCare } from '../context/CareContext';
 import { saveVisitWeek } from '../services/careService';
 import type { Member, VisitWeekEntry } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
-import { getMemberPathLabel } from '../utils/scope';
+import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -23,13 +23,13 @@ interface VisitViewProps {
 }
 
 type VisitFilter = 'all' | 'visited' | 'not_visited' | 'unity';
-type SortBy = 'name_asc' | 'name_desc' | 'visits_desc';
+type SortBy = 'format' | 'name_asc' | 'name_desc' | 'visits_desc';
 
 export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
   const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<VisitFilter>('all');
-  const [sortBy, setSortBy] = useState<SortBy>('name_asc');
+  const [sortBy, setSortBy] = useState<SortBy>('format');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
 
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
@@ -60,6 +60,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
     if (filter === 'not_visited') list = list.filter((r) => !r.stats.visitedAny);
     if (filter === 'unity') list = list.filter((r) => r.stats.unityVisitsCount > 0);
 
+    if (sortBy === 'format') return list;
     return [...list].sort((a, b) => {
       if (sortBy === 'name_asc') return a.member.name.localeCompare(b.member.name);
       if (sortBy === 'name_desc') return b.member.name.localeCompare(a.member.name);
@@ -162,6 +163,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
               onChange={(e) => setSortBy(e.target.value as SortBy)}
               className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
             >
+              <option value="format">Format Order</option>
               <option value="name_asc">Name A → Z</option>
               <option value="name_desc">Name Z → A</option>
               <option value="visits_desc">Most Visits</option>
@@ -219,8 +221,12 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                         <p className="font-extrabold text-slate-800 truncate max-w-[130px] sm:max-w-[150px]">
                           {member.name}
                         </p>
-                        <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[130px] sm:max-w-[150px]">
-                          {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                        <p className="text-[10px] font-bold text-slate-500 truncate max-w-[130px] sm:max-w-[150px]">
+                          {(() => {
+                            const f = getMemberHierarchyFields(member, fullHierarchy);
+                            const ord = typeof member.order === 'number' && member.order > 0 ? ` · #${member.order}` : '';
+                            return `${f.age} · ${f.group} · ${f.unit}${ord}`;
+                          })()}
                         </p>
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           <span className="px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-400 text-emerald-800 text-[10px] font-extrabold">

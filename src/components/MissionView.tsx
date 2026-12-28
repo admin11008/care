@@ -133,7 +133,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
   const { monthKey, scopedHierarchy, fullHierarchy, recordsByMember, academiesByMember } = useCare();
   const [selectedBucketId, setSelectedBucketId] = useState<string>(initialBucket || '0w');
   const [search, setSearch] = useState('');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [sortOrder, setSortOrder] = useState<'format' | 'asc' | 'desc'>('format');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
@@ -169,6 +169,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
           getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
       );
     }
+    if (sortOrder === 'format') return list;
     return [...list].sort((a, b) =>
       sortOrder === 'asc'
         ? a.member.name.localeCompare(b.member.name)
@@ -300,11 +301,13 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
               </div>
               <button
                 type="button"
-                onClick={() => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'))}
-                className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-600 flex items-center gap-1 cursor-pointer"
+                onClick={() =>
+                  setSortOrder((s) => (s === 'format' ? 'asc' : s === 'asc' ? 'desc' : 'format'))
+                }
+                className="px-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 flex items-center gap-1 cursor-pointer"
               >
                 <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
-                {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
+                {sortOrder === 'format' ? 'Format' : sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
               </button>
             </div>
           </div>
@@ -424,6 +427,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                     <th className="px-2.5 py-2.5 text-left">Age</th>
                     <th className="px-2.5 py-2.5 text-left">Group</th>
                     <th className="px-2.5 py-2.5 text-left">Unit</th>
+                    <th className="px-2 py-2.5 text-center">Order</th>
                     <th className="px-2 py-2.5 text-center">Worship</th>
                     <th className="px-2 py-2.5 text-center">Tithe</th>
                     <th className="px-2 py-2.5 text-center">Preaching</th>
@@ -452,19 +456,31 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                           </span>
                         </td>
                         <td className="px-2.5 py-2.5 whitespace-nowrap">
-                          <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-bold text-[11px]">
+                          <span
+                            className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 font-extrabold text-[11px]"
+                            title={f.ageFull}
+                          >
                             {f.age}
                           </span>
                         </td>
                         <td className="px-2.5 py-2.5 whitespace-nowrap">
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[11px]">
+                          <span
+                            className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-[11px]"
+                            title={f.groupFull !== f.group ? `${f.groupFull} (${f.group})` : f.groupFull}
+                          >
                             {f.group}
                           </span>
                         </td>
                         <td className="px-2.5 py-2.5 whitespace-nowrap">
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[11px]">
+                          <span
+                            className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-800 font-extrabold text-[11px]"
+                            title={f.unitFull !== f.unit ? `${f.unitFull} (${f.unit})` : f.unitFull}
+                          >
                             {f.unit}
                           </span>
+                        </td>
+                        <td className="px-2 py-2.5 text-center font-extrabold text-sky-800">
+                          {typeof member.order === 'number' && member.order > 0 ? member.order : '—'}
                         </td>
                         <td className="px-2 py-2.5 text-center font-extrabold text-pink-600">
                           {stats.attendanceTotal}

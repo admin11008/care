@@ -16,6 +16,12 @@ import type {
   UnitNode,
 } from '../types/care';
 import { formatMonthKey, shiftMonthKey } from '../utils/calendar';
+import {
+  compareAges,
+  compareGroups,
+  compareUnits,
+  createMemberCanonicalComparator,
+} from '../utils/ordering';
 import { getScopedHierarchy, type ScopedView } from '../utils/scope';
 
 interface CareContextValue {
@@ -157,7 +163,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAges(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<AgeNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+            .sort(compareAges)
         );
       })
     );
@@ -167,7 +173,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setGroups(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<GroupNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+            .sort(compareGroups)
         );
       })
     );
@@ -177,7 +183,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUnits(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<UnitNode, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+            .sort(compareUnits)
         );
       })
     );
@@ -185,9 +191,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     unsubs.push(
       onSnapshot(collection(db, 'members'), (snap) => {
         setMembers(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) }))
-            .sort((a, b) => a.name.localeCompare(b.name))
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) }))
         );
         setDataLoading(false);
       })
@@ -263,10 +267,14 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsub();
   }, [careUser?.role]);
 
-  const fullHierarchy = useMemo<HierarchyState>(
-    () => ({ projects, areas, ages, groups, units, members }),
-    [projects, areas, ages, groups, units, members]
-  );
+  const fullHierarchy = useMemo<HierarchyState>(() => {
+    const base: HierarchyState = { projects, areas, ages, groups, units, members };
+    const cmp = createMemberCanonicalComparator(base);
+    return {
+      ...base,
+      members: [...members].sort(cmp),
+    };
+  }, [projects, areas, ages, groups, units, members]);
 
   const scopedHierarchy = useMemo(
     () => getScopedHierarchy(careUser, fullHierarchy),

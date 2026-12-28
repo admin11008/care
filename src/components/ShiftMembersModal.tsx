@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { HierarchyState, UnitNode } from '../types/care';
+import { formatNodeWithIdentity } from '../utils/ordering';
 import { ArrowRightLeft, X } from 'lucide-react';
 
 interface ShiftMembersModalProps {
@@ -234,7 +235,7 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
                 ) : (
                   groups.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name}
+                      {formatNodeWithIdentity(g, 'group')}
                     </option>
                   ))
                 )}
@@ -255,7 +256,7 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
                 ) : (
                   units.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.name}
+                      {formatNodeWithIdentity(u, 'unit')}
                     </option>
                   ))
                 )}

@@ -5,6 +5,7 @@ import type {
   LeaderAssignment,
   Member,
 } from '../types/care';
+import { getAgeShortCode, getGroupShortCode, getUnitShortCode } from './ordering';
 
 export interface ScopedView {
   projects: HierarchyState['projects'];
@@ -198,25 +199,45 @@ export function getPrimaryTabLevel(user: CareUser | null): HierarchyLevel {
 export interface MemberHierarchyFields {
   project: string;
   area: string;
-  age: string;
-  group: string;
-  unit: string;
+  age: string; // Short code e.g. AM, AF, YM, YF, SM, SF, EL.M, EL.F, PR.M, PR.F
+  group: string; // Short immutable identity code e.g. G1..G10
+  unit: string; // Short immutable identity code e.g. U1..U3
+  ageFull: string;
+  groupFull: string;
+  unitFull: string;
 }
 
 export function getMemberHierarchyFields(
   member: Member,
   state: HierarchyState
 ): MemberHierarchyFields {
+  const ageNode = state.ages.find((a) => a.id === member.ageId);
+  const groupNode = state.groups.find((g) => g.id === member.groupId);
+  const unitNode = state.units.find((u) => u.id === member.unitId);
   return {
     project: state.projects.find((p) => p.id === member.projectId)?.name || '—',
     area: state.areas.find((a) => a.id === member.areaId)?.name || '—',
-    age: state.ages.find((a) => a.id === member.ageId)?.name || '—',
-    group: state.groups.find((g) => g.id === member.groupId)?.name || '—',
-    unit: state.units.find((u) => u.id === member.unitId)?.name || '—',
+    age: getAgeShortCode(ageNode),
+    group: getGroupShortCode(groupNode),
+    unit: getUnitShortCode(unitNode),
+    ageFull: ageNode?.name || '—',
+    groupFull: groupNode?.name || '—',
+    unitFull: unitNode?.name || '—',
   };
 }
 
 export function getMemberPathLabel(member: Member, state: HierarchyState): string {
   const f = getMemberHierarchyFields(member, state);
-  return [f.project, f.area, f.age, f.group, f.unit].filter((v) => v !== '—').join(' ');
+  return [
+    f.project,
+    f.area,
+    f.age,
+    f.ageFull !== f.age ? f.ageFull : '',
+    f.group,
+    f.groupFull !== f.group ? f.groupFull : '',
+    f.unit,
+    f.unitFull !== f.unit ? f.unitFull : '',
+  ]
+    .filter((v) => v && v !== '—')
+    .join(' ');
 }

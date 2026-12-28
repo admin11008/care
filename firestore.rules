@@ -56,6 +56,8 @@ rules_version = '2';
 //   - projectId: string (required, 1..128, immutable)
 //   - areaId: string (required, 1..128, immutable)
 //   - name: string (required, 1..120)
+//   - code: string (optional, 0..24)
+//   - orderIndex: int (optional, >= 0)
 //   - deleted: bool (optional)
 //   - deletedAt: int (optional, >= 0)
 //   - deletedBy: string (optional, 1..128)
@@ -69,6 +71,8 @@ rules_version = '2';
 //   - areaId: string (required, 1..128, immutable)
 //   - ageId: string (required, 1..128, immutable)
 //   - name: string (required, 1..120)
+//   - code: string (optional, 0..24)
+//   - orderIndex: int (optional, >= 0)
 //   - deleted: bool (optional)
 //   - deletedAt: int (optional, >= 0)
 //   - deletedBy: string (optional, 1..128)
@@ -83,6 +87,8 @@ rules_version = '2';
 //   - ageId: string (required, 1..128, immutable)
 //   - groupId: string (required, 1..128, immutable)
 //   - name: string (required, 1..120)
+//   - code: string (optional, 0..24)
+//   - orderIndex: int (optional, >= 0)
 //   - deleted: bool (optional)
 //   - deletedAt: int (optional, >= 0)
 //   - deletedBy: string (optional, 1..128)
@@ -98,6 +104,7 @@ rules_version = '2';
 //   - groupId: string (required, 1..128)
 //   - unitId: string (required, 1..128)
 //   - name: string (required, 1..120)
+//   - order: int (optional, >= 0)
 //   - phone: string (optional, 0..40)
 //   - notes: string (optional, 0..1000)
 //   - active: bool (optional)
@@ -394,6 +401,8 @@ service cloud.firestore {
                'projectId',
                'areaId',
                'name',
+               'code',
+               'orderIndex',
                'deleted',
                'deletedAt',
                'deletedBy',
@@ -404,6 +413,8 @@ service cloud.firestore {
              isNonEmptyString(data.projectId, 128) &&
              isNonEmptyString(data.areaId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidOptionalString(data, 'code', 0, 24) &&
+             isValidOptionalInt(data, 'orderIndex', 0) &&
              isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
@@ -415,6 +426,8 @@ service cloud.firestore {
                'areaId',
                'ageId',
                'name',
+               'code',
+               'orderIndex',
                'deleted',
                'deletedAt',
                'deletedBy',
@@ -426,6 +439,8 @@ service cloud.firestore {
              isNonEmptyString(data.areaId, 128) &&
              isNonEmptyString(data.ageId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidOptionalString(data, 'code', 0, 24) &&
+             isValidOptionalInt(data, 'orderIndex', 0) &&
              isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
@@ -438,6 +453,8 @@ service cloud.firestore {
                'ageId',
                'groupId',
                'name',
+               'code',
+               'orderIndex',
                'deleted',
                'deletedAt',
                'deletedBy',
@@ -450,6 +467,8 @@ service cloud.firestore {
              isNonEmptyString(data.ageId, 128) &&
              isNonEmptyString(data.groupId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidOptionalString(data, 'code', 0, 24) &&
+             isValidOptionalInt(data, 'orderIndex', 0) &&
              isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'createdBy', 1, 128);
@@ -463,6 +482,7 @@ service cloud.firestore {
                'groupId',
                'unitId',
                'name',
+               'order',
                'phone',
                'notes',
                'active',
@@ -486,6 +506,7 @@ service cloud.firestore {
              isNonEmptyString(data.groupId, 128) &&
              isNonEmptyString(data.unitId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidOptionalInt(data, 'order', 0) &&
              isValidOptionalString(data, 'phone', 0, 40) &&
              isValidOptionalString(data, 'notes', 0, 1000) &&
              isValidOptionalBool(data, 'active') &&

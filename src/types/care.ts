@@ -43,6 +43,8 @@ export interface AgeNode {
   projectId: string;
   areaId: string;
   name: string;
+  code?: string; // Immutable identity code e.g. AM, AF, YM, ..., PR.F
+  orderIndex?: number; // Immutable canonical sort index (1..10)
   deleted?: boolean;
   deletedAt?: number;
   deletedBy?: string;
@@ -56,6 +58,8 @@ export interface GroupNode {
   areaId: string;
   ageId: string;
   name: string;
+  code?: string; // Immutable identity code e.g. G1..G10 (stays G1 even if renamed to "Paul")
+  orderIndex?: number; // Immutable canonical sort index (1..10)
   deleted?: boolean;
   deletedAt?: number;
   deletedBy?: string;
@@ -70,6 +74,8 @@ export interface UnitNode {
   ageId: string;
   groupId: string;
   name: string;
+  code?: string; // Immutable identity code e.g. U1..U3 (stays U1 even if renamed to "Raju")
+  orderIndex?: number; // Immutable canonical sort index (1..3)
   deleted?: boolean;
   deletedAt?: number;
   deletedBy?: string;
@@ -85,6 +91,7 @@ export interface Member {
   groupId: string;
   unitId: string;
   name: string;
+  order?: number; // Numeric order within Unit (1, 2, 3...)
   phone?: string;
   notes?: string;
   active?: boolean;

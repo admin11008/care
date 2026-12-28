@@ -24,6 +24,15 @@ import {
 import { ConfirmDialog } from './ConfirmDialog';
 import { ShiftMembersModal } from './ShiftMembersModal';
 import {
+  getAgeOrderIndex,
+  getAgeShortCode,
+  getGroupOrderIndex,
+  getGroupShortCode,
+  getNextMemberOrder,
+  getUnitOrderIndex,
+  getUnitShortCode,
+} from '../utils/ordering';
+import {
   ArrowRightLeft,
   Building2,
   Check,
@@ -203,6 +212,7 @@ export const AdminPanel: React.FC = () => {
   // Member inline edit + multi-select + shift in Admin column 6
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [editingMemberName, setEditingMemberName] = useState('');
+  const [editingMemberOrder, setEditingMemberOrder] = useState('');
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
   const [shiftTargets, setShiftTargets] = useState<Member[]>([]);
 
@@ -558,6 +568,7 @@ export const AdminPanel: React.FC = () => {
               subtitle="Auto-adds 10 Groups (3 Units each)"
               accent="from-blue-500 to-indigo-500"
               items={filteredAges}
+              codeKind="age"
               selectedId={selAge}
               onSelect={(id) => {
                 setSelAge(id);
@@ -570,9 +581,13 @@ export const AdminPanel: React.FC = () => {
               canAdd={Boolean(selArea)}
               onAdd={async () => {
                 if (!selProject || !selArea || !newAgeName.trim()) return;
+                const name = newAgeName.trim();
+                const derivedIdx = getAgeOrderIndex({ name });
+                const orderIndex = derivedIdx < 900 ? derivedIdx : filteredAges.length + 1;
+                const code = getAgeShortCode({ name });
                 const id = await createHierarchyNode(
                   'age',
-                  { name: newAgeName.trim(), projectId: selProject, areaId: selArea },
+                  { name, code, orderIndex, projectId: selProject, areaId: selArea },
                   careUser.uid
                 );
                 setNewAgeName('');
@@ -595,6 +610,7 @@ export const AdminPanel: React.FC = () => {
               subtitle="10 defaults · Auto-adds 3 Units"
               accent="from-amber-500 to-orange-500"
               items={filteredGroups}
+              codeKind="group"
               selectedId={selGroup}
               onSelect={(id) => {
                 setSelGroup(id);
@@ -606,10 +622,16 @@ export const AdminPanel: React.FC = () => {
               canAdd={Boolean(selAge)}
               onAdd={async () => {
                 if (!selProject || !selArea || !selAge || !newGroupName.trim()) return;
+                const name = newGroupName.trim();
+                const maxIdx = filteredGroups.reduce((m, g) => Math.max(m, getGroupOrderIndex(g) < 900 ? getGroupOrderIndex(g) : 0), 0);
+                const nextIdx = maxIdx + 1;
+                const code = `G${nextIdx}`;
                 const id = await createHierarchyNode(
                   'group',
                   {
-                    name: newGroupName.trim(),
+                    name,
+                    code,
+                    orderIndex: nextIdx,
                     projectId: selProject,
                     areaId: selArea,
                     ageId: selAge,
@@ -636,6 +658,7 @@ export const AdminPanel: React.FC = () => {
               subtitle="Unlimited Units"
               accent="from-emerald-500 to-teal-500"
               items={filteredUnits}
+              codeKind="unit"
               selectedId={selUnit}
               onSelect={(id) => {
                 setSelUnit(id);
@@ -647,10 +670,16 @@ export const AdminPanel: React.FC = () => {
               canAdd={Boolean(selGroup)}
               onAdd={async () => {
                 if (!selProject || !selArea || !selAge || !selGroup || !newUnitName.trim()) return;
+                const name = newUnitName.trim();
+                const maxIdx = filteredUnits.reduce((m, u) => Math.max(m, getUnitOrderIndex(u) < 900 ? getUnitOrderIndex(u) : 0), 0);
+                const nextIdx = maxIdx + 1;
+                const code = `U${nextIdx}`;
                 const id = await createHierarchyNode(
                   'unit',
                   {
-                    name: newUnitName.trim(),
+                    name,
+                    code,
+                    orderIndex: nextIdx,
                     projectId: selProject,
                     areaId: selArea,
                     ageId: selAge,
@@ -729,9 +758,11 @@ export const AdminPanel: React.FC = () => {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!selUnit || !newMemberName.trim()) return;
+                  const nextOrder = getNextMemberOrder(activeMembers, selUnit);
                   await createMember(
                     {
                       name: newMemberName.trim(),
+                      order: nextOrder,
                       projectId: selProject,
                       areaId: selArea,
                       ageId: selAge,
@@ -777,14 +808,29 @@ export const AdminPanel: React.FC = () => {
                         className="w-3.5 h-3.5 accent-pink-500 cursor-pointer shrink-0"
                       />
                       {isEditing ? (
-                        <input
-                          value={editingMemberName}
-                          onChange={(e) => setEditingMemberName(e.target.value)}
-                          autoFocus
-                          className="flex-1 min-w-0 px-2 py-0.5 rounded border border-pink-300 text-xs outline-none"
-                        />
+                        <div className="flex items-center gap-1 flex-1 min-w-0">
+                          <input
+                            type="number"
+                            min={1}
+                            value={editingMemberOrder}
+                            onChange={(e) => setEditingMemberOrder(e.target.value)}
+                            className="w-11 px-1 py-0.5 rounded border border-sky-300 text-[11px] font-extrabold text-center outline-none"
+                            title="Order #"
+                          />
+                          <input
+                            value={editingMemberName}
+                            onChange={(e) => setEditingMemberName(e.target.value)}
+                            autoFocus
+                            className="flex-1 min-w-0 px-2 py-0.5 rounded border border-pink-300 text-xs outline-none"
+                          />
+                        </div>
                       ) : (
-                        <span className="truncate flex-1">{m.name}</span>
+                        <span className="truncate flex-1 flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
+                            {typeof m.order === 'number' && m.order > 0 ? m.order : '—'}
+                          </span>
+                          <span className="truncate">{m.name}</span>
+                        </span>
                       )}
                       <div className="flex items-center gap-0.5 shrink-0">
                         {isEditing ? (
@@ -793,7 +839,11 @@ export const AdminPanel: React.FC = () => {
                               type="button"
                               onClick={async () => {
                                 if (editingMemberName.trim()) {
-                                  await updateMember(m.id, { name: editingMemberName.trim() });
+                                  const ord = parseInt(editingMemberOrder, 10);
+                                  await updateMember(m.id, {
+                                    name: editingMemberName.trim(),
+                                    ...(Number.isFinite(ord) && ord > 0 ? { order: ord } : {}),
+                                  });
                                 }
                                 setEditingMemberId(null);
                               }}
@@ -824,6 +874,9 @@ export const AdminPanel: React.FC = () => {
                               onClick={() => {
                                 setEditingMemberId(m.id);
                                 setEditingMemberName(m.name);
+                                setEditingMemberOrder(
+                                  typeof m.order === 'number' && m.order > 0 ? String(m.order) : ''
+                                );
                               }}
                               className="p-1 rounded-lg text-slate-600 hover:text-violet-600 cursor-pointer"
                               title="Edit"
@@ -1193,7 +1246,7 @@ export const AdminPanel: React.FC = () => {
         hierarchy={fullHierarchy}
         onConfirm={async (targetUnit: UnitNode) => {
           const ids = shiftTargets.map((m) => m.id);
-          await shiftMembersToUnit(ids, targetUnit);
+          await shiftMembersToUnit(ids, targetUnit, activeMembers);
           setShiftTargets([]);
           setSelectedMemberIds((prev) => {
             const next = new Set(prev);
@@ -1221,7 +1274,8 @@ interface HierarchyColumnProps {
   title: string;
   subtitle: string;
   accent: string;
-  items: { id: string; name: string }[];
+  items: { id: string; name: string; code?: string; orderIndex?: number }[];
+  codeKind?: 'age' | 'group' | 'unit';
   selectedId: string;
   onSelect: (id: string) => void;
   inputValue: string;
@@ -1238,6 +1292,7 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
   subtitle,
   accent,
   items,
+  codeKind,
   selectedId,
   onSelect,
   inputValue,
@@ -1317,7 +1372,25 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                   className="flex-1 min-w-0 px-2 py-0.5 rounded bg-white text-slate-800 border border-pink-300 text-xs outline-none"
                 />
               ) : (
-                <span className="truncate flex-1">{item.name}</span>
+                <span className="truncate flex-1 flex items-center gap-1.5">
+                  {codeKind && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${
+                        active
+                          ? 'bg-black/25 border border-white/45 text-white'
+                          : 'bg-purple-100 border border-purple-300 text-violet-900'
+                      }`}
+                      title="Fixed Identity Code (unchanged even if renamed)"
+                    >
+                      {codeKind === 'age'
+                        ? getAgeShortCode(item)
+                        : codeKind === 'group'
+                        ? getGroupShortCode(item)
+                        : getUnitShortCode(item)}
+                    </span>
+                  )}
+                  <span className="truncate">{item.name}</span>
+                </span>
               )}
 
               <div className="flex items-center gap-0.5 shrink-0">

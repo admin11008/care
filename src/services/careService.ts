@@ -72,18 +72,9 @@ export async function ensureUserProfile(firebaseUser: {
   return newUser;
 }
 
-export const DEFAULT_AGE_CATEGORIES = [
-  'Adult Male',
-  'Adult Female',
-  'Youth Male',
-  'Youth Female',
-  'Student Male',
-  'Student Female',
-  'Elementary Male',
-  'Elementary Female',
-  'Pre-School Male',
-  'Pre-School Female',
-];
+import { CANONICAL_AGES, getNextMemberOrder } from '../utils/ordering';
+
+export const DEFAULT_AGE_CATEGORIES = CANONICAL_AGES.map((a) => a.name);
 
 export const DEFAULT_GROUPS_PER_AGE = 10;
 export const DEFAULT_UNITS_PER_GROUP = 3;
@@ -134,6 +125,8 @@ export async function createHierarchyNode(
         ref: doc(collection(db, 'units')),
         data: {
           name: `Unit ${u}`,
+          code: `U${u}`,
+          orderIndex: u,
           projectId,
           areaId,
           ageId,
@@ -153,6 +146,8 @@ export async function createHierarchyNode(
         ref: grpRef,
         data: {
           name: `Group ${g}`,
+          code: `G${g}`,
+          orderIndex: g,
           projectId,
           areaId,
           ageId,
@@ -168,12 +163,14 @@ export async function createHierarchyNode(
   // 1. Area created -> 10 default Ages -> each with 10 default Groups -> each with 3 default Units
   if (level === 'area' && typeof payload.projectId === 'string') {
     const projectId = payload.projectId;
-    DEFAULT_AGE_CATEGORIES.forEach((ageName) => {
+    CANONICAL_AGES.forEach((ageDef) => {
       const ageRef = doc(collection(db, 'ages'));
       ops.push({
         ref: ageRef,
         data: {
-          name: ageName,
+          name: ageDef.name,
+          code: ageDef.code,
+          orderIndex: ageDef.orderIndex,
           projectId,
           areaId: docRef.id,
           deleted: false,
@@ -293,18 +290,25 @@ export async function shiftMembersToUnit(
     areaId: string;
     ageId: string;
     groupId: string;
-  }
+  },
+  existingMembers?: Member[]
 ): Promise<void> {
+  let nextOrder = existingMembers ? getNextMemberOrder(existingMembers, targetUnit.id) : null;
   for (let i = 0; i < memberIds.length; i += 400) {
     const batch = writeBatch(db);
     memberIds.slice(i, i + 400).forEach((id) => {
-      batch.update(doc(db, 'members', id), {
+      const patch: Record<string, unknown> = {
         projectId: targetUnit.projectId,
         areaId: targetUnit.areaId,
         ageId: targetUnit.ageId,
         groupId: targetUnit.groupId,
         unitId: targetUnit.id,
-      });
+      };
+      if (nextOrder !== null) {
+        patch.order = nextOrder;
+        nextOrder += 1;
+      }
+      batch.update(doc(db, 'members', id), patch);
     });
     await batch.commit();
   }

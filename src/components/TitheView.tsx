@@ -3,7 +3,7 @@ import { useCare } from '../context/CareContext';
 import { toggleTitheWeek } from '../services/careService';
 import type { Member } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
-import { getMemberPathLabel } from '../utils/scope';
+import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -14,13 +14,13 @@ interface TitheViewProps {
 }
 
 type TitheFilter = 'all' | 'paid' | 'unpaid';
-type SortBy = 'name_asc' | 'name_desc' | 'weeks_desc' | 'weeks_asc';
+type SortBy = 'format' | 'name_asc' | 'name_desc' | 'weeks_desc' | 'weeks_asc';
 
 export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
   const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<TitheFilter>('all');
-  const [sortBy, setSortBy] = useState<SortBy>('name_asc');
+  const [sortBy, setSortBy] = useState<SortBy>('format');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -51,6 +51,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
     if (filter === 'paid') list = list.filter((r) => r.stats.tithePaidAny);
     if (filter === 'unpaid') list = list.filter((r) => !r.stats.tithePaidAny);
 
+    if (sortBy === 'format') return list;
     return [...list].sort((a, b) => {
       if (sortBy === 'name_asc') return a.member.name.localeCompare(b.member.name);
       if (sortBy === 'name_desc') return b.member.name.localeCompare(a.member.name);
@@ -129,6 +130,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
               onChange={(e) => setSortBy(e.target.value as SortBy)}
               className="px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold text-slate-700 outline-none"
             >
+              <option value="format">Format Order</option>
               <option value="name_asc">Name A → Z</option>
               <option value="name_desc">Name Z → A</option>
               <option value="weeks_desc">Most Weeks Paid</option>
@@ -186,8 +188,12 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                         <p className="font-extrabold text-slate-800 truncate max-w-[130px] sm:max-w-[155px]">
                           {member.name}
                         </p>
-                        <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[130px] sm:max-w-[155px]">
-                          {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                        <p className="text-[10px] font-bold text-slate-500 truncate max-w-[130px] sm:max-w-[155px]">
+                          {(() => {
+                            const f = getMemberHierarchyFields(member, fullHierarchy);
+                            const ord = typeof member.order === 'number' && member.order > 0 ? ` · #${member.order}` : '';
+                            return `${f.age} · ${f.group} · ${f.unit}${ord}`;
+                          })()}
                         </p>
                       </td>
 

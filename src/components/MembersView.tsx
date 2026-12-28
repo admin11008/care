@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import {
   batchAssignMemberOrders,
@@ -64,15 +64,15 @@ interface MemberColMeta {
 }
 
 const ALL_MEMBER_COLS: MemberColMeta[] = [
-  { key: 'member', label: 'Member', align: 'left', headerBg: 'bg-indigo-950', defaultW: 168 },
-  { key: 'project', label: 'Main Zion', align: 'left', headerBg: 'bg-purple-950', defaultW: 122 },
-  { key: 'area', label: 'Zion', align: 'left', headerBg: 'bg-purple-900', defaultW: 126 },
-  { key: 'age', label: 'Age', align: 'center', headerBg: 'bg-indigo-900', defaultW: 96 },
-  { key: 'group', label: 'Group', align: 'center', headerBg: 'bg-amber-900', defaultW: 92 },
-  { key: 'unit', label: 'Unit', align: 'center', headerBg: 'bg-emerald-950', defaultW: 88 },
-  { key: 'order', label: 'Order', align: 'center', headerBg: 'bg-sky-950', defaultW: 86 },
-  { key: 'phone', label: 'Phone', align: 'left', headerBg: 'bg-slate-900', defaultW: 176 },
-  { key: 'action', label: 'Action', align: 'center', headerBg: 'bg-rose-950', defaultW: 118 },
+  { key: 'member', label: 'Member', align: 'left', headerBg: 'bg-indigo-950', defaultW: 158 },
+  { key: 'project', label: 'Main Zion', align: 'left', headerBg: 'bg-purple-950', defaultW: 98 },
+  { key: 'area', label: 'Zion', align: 'left', headerBg: 'bg-purple-900', defaultW: 102 },
+  { key: 'age', label: 'Age', align: 'center', headerBg: 'bg-indigo-900', defaultW: 72 },
+  { key: 'group', label: 'Group', align: 'center', headerBg: 'bg-amber-900', defaultW: 66 },
+  { key: 'unit', label: 'Unit', align: 'center', headerBg: 'bg-emerald-950', defaultW: 64 },
+  { key: 'order', label: 'Order', align: 'center', headerBg: 'bg-sky-950', defaultW: 66 },
+  { key: 'phone', label: 'Phone', align: 'left', headerBg: 'bg-slate-900', defaultW: 156 },
+  { key: 'action', label: 'Action', align: 'center', headerBg: 'bg-rose-950', defaultW: 96 },
 ];
 
 type SortDir = 'asc' | 'desc';
@@ -101,7 +101,23 @@ const EMPTY_COL_FILTERS: ColumnFilters = {
 };
 
 const PINNED_STORAGE_KEY = 'care_members_pinned_cols';
-const CHECKBOX_COL_W = 42;
+const WIDTHS_STORAGE_KEY = 'care_members_col_widths';
+const CHECKBOX_COL_W = 36;
+
+function loadManualWidths(): Partial<Record<MemberColKey, number>> {
+  try {
+    const raw = localStorage.getItem(WIDTHS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') return parsed;
+  } catch {}
+  return {};
+}
+
+function stripPrefixNum(code: string): string {
+  const m = code.match(/^[GU](\d+)$/i);
+  return m ? m[1] : code;
+}
 
 function loadPinnedCols(): MemberColKey[] {
   try {
@@ -160,10 +176,47 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const [editOrder, setEditOrder] = useState<string>('');
   const [editUnitId, setEditUnitId] = useState<string>('');
 
-  // Pinned columns state (all columns pinnable; pinned stay left, unpinned scroll right)
+  // Pinned columns & manual drag-to-resize widths
   const [pinnedCols, setPinnedCols] = useState<MemberColKey[]>(loadPinnedCols);
   const headerRefs = useRef<Partial<Record<MemberColKey, HTMLTableCellElement | null>>>({});
-  const [colWidths, setColWidths] = useState<Partial<Record<MemberColKey, number>>>({});
+  const [manualWidths, setManualWidths] = useState<Partial<Record<MemberColKey, number>>>(loadManualWidths);
+
+  const getEffectiveColW = (col: MemberColMeta): number => manualWidths[col.key] ?? col.defaultW;
+  const hasCustomWidths = Object.keys(manualWidths).length > 0;
+
+  const resetColWidths = () => {
+    setManualWidths({});
+    try {
+      localStorage.removeItem(WIDTHS_STORAGE_KEY);
+    } catch {}
+  };
+
+  const startResize = (key: MemberColKey, startX: number, initialW: number) => {
+    const onMove = (clientX: number) => {
+      const nextW = Math.min(420, Math.max(48, Math.round(initialW + (clientX - startX))));
+      setManualWidths((prev) => ({ ...prev, [key]: nextW }));
+    };
+    const handleMouseMove = (e: MouseEvent) => onMove(e.clientX);
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches[0]) onMove(e.touches[0].clientX);
+    };
+    const cleanup = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', cleanup);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', cleanup);
+      setManualWidths((latest) => {
+        try {
+          localStorage.setItem(WIDTHS_STORAGE_KEY, JSON.stringify(latest));
+        } catch {}
+        return latest;
+      });
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', cleanup);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', cleanup);
+  };
 
   const canManage = Boolean(careUser && (careUser.role === 'admin' || careUser.canAddMembers));
 
@@ -209,10 +262,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     visiblePinnedCols.forEach((k) => {
       map[k] = offset;
       const meta = ALL_MEMBER_COLS.find((c) => c.key === k);
-      offset += colWidths[k] ?? meta?.defaultW ?? 120;
+      offset += meta ? getEffectiveColW(meta) : 96;
     });
     return map;
-  }, [visiblePinnedCols, colWidths, canManage]);
+  }, [visiblePinnedCols, manualWidths, canManage]);
 
   const lastPinnedColKey =
     visiblePinnedCols.length > 0 ? visiblePinnedCols[visiblePinnedCols.length - 1] : null;
@@ -667,34 +720,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     setEditingId(null);
   };
 
-  // Dynamically measure rendered column widths so stacked pinned left offsets never overlap
-  useLayoutEffect(() => {
-    if (viewMode !== 'table') return;
-    const measure = () => {
-      const next: Partial<Record<MemberColKey, number>> = {};
-      availableColMetas.forEach((col) => {
-        const el = headerRefs.current[col.key];
-        if (el) {
-          const w = Math.ceil(el.getBoundingClientRect().width);
-          if (w > 0) next[col.key] = w;
-        }
-      });
-      setColWidths((prev) => {
-        let changed = false;
-        for (const col of availableColMetas) {
-          if (next[col.key] && next[col.key] !== prev[col.key]) {
-            changed = true;
-            break;
-          }
-        }
-        return changed ? { ...prev, ...next } : prev;
-      });
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [viewMode, availableColMetas, visiblePinnedCols, members.length]);
-
   return (
     <div className="space-y-4">
       {/* Header & Controls */}
@@ -1051,21 +1076,32 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                 'Click the pin icon on any column header to keep it fixed on the left.'
               )}
             </span>
-            {(visiblePinnedCols.length !== 1 || visiblePinnedCols[0] !== 'member') && (
-              <button
-                type="button"
-                onClick={resetPins}
-                className="text-amber-700 hover:underline font-extrabold cursor-pointer"
-              >
-                Reset Pins
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {hasCustomWidths && (
+                <button
+                  type="button"
+                  onClick={resetColWidths}
+                  className="text-violet-700 hover:underline font-extrabold cursor-pointer"
+                >
+                  Reset Widths
+                </button>
+              )}
+              {(visiblePinnedCols.length !== 1 || visiblePinnedCols[0] !== 'member') && (
+                <button
+                  type="button"
+                  onClick={resetPins}
+                  className="text-amber-700 hover:underline font-extrabold cursor-pointer"
+                >
+                  Reset Pins
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="rounded-3xl bg-white border-2 border-purple-100 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto care-scroll">
-              <table className="w-full text-xs border-collapse">
-                <thead>
+            <div className="overflow-auto max-h-[calc(100vh-16px)] lg:max-h-[calc(100vh-20px)] care-scroll">
+              <table className="w-full table-fixed text-xs border-collapse">
+                <thead className="sticky top-0 z-40">
                   <tr className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 text-amber-50 border-b-2 border-amber-400/70">
                     {canManage && (
                       <th
@@ -1073,8 +1109,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           left: 0,
                           width: `${CHECKBOX_COL_W}px`,
                           minWidth: `${CHECKBOX_COL_W}px`,
+                          maxWidth: `${CHECKBOX_COL_W}px`,
                         }}
-                        className={`sticky z-40 bg-indigo-950 px-2.5 py-3 text-center ${
+                        className={`sticky z-50 bg-indigo-950 px-1.5 py-2 text-center ${
                           !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400/80' : 'border-r border-amber-300/30'
                         }`}
                       >
@@ -1090,35 +1127,33 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       const isPinned = visiblePinnedCols.includes(col.key);
                       const isLastPinned = lastPinnedColKey === col.key;
                       const leftPx = pinnedLeftOffsets[col.key];
-                      const measuredW = colWidths[col.key];
+                      const wPx = getEffectiveColW(col);
                       return (
                         <th
                           key={col.key}
                           ref={(el) => {
                             headerRefs.current[col.key] = el;
                           }}
-                          style={
-                            isPinned
-                              ? {
-                                  left: `${leftPx}px`,
-                                  minWidth: `${Math.max(col.defaultW, measuredW ?? 0)}px`,
-                                }
-                              : { minWidth: `${col.defaultW}px` }
-                          }
-                          className={`px-3 py-2.5 font-extrabold whitespace-nowrap border-r border-amber-300/30 ${
+                          style={{
+                            width: `${wPx}px`,
+                            minWidth: `${wPx}px`,
+                            maxWidth: `${wPx}px`,
+                            ...(isPinned ? { left: `${leftPx}px` } : {}),
+                          }}
+                          className={`relative px-2 py-2 font-extrabold whitespace-nowrap border-r border-amber-300/30 ${
                             col.align === 'center' ? 'text-center' : 'text-left'
                           } ${
                             isPinned
-                              ? `sticky z-30 ${col.headerBg} ${
+                              ? `sticky z-40 ${col.headerBg} ${
                                   isLastPinned
                                     ? 'sticky-col-shadow border-r-2 border-amber-400'
                                     : ''
                                 }`
-                              : ''
+                              : 'bg-transparent'
                           }`}
                         >
                           <div
-                            className={`flex items-center gap-1 ${
+                            className={`flex items-center gap-0.5 pr-1 ${
                               col.align === 'center' ? 'justify-center' : 'justify-between'
                             }`}
                           >
@@ -1126,41 +1161,57 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <button
                                 type="button"
                                 onClick={() => toggleColSort(col.key as SortableColKey)}
-                                className="inline-flex items-center gap-1 hover:text-amber-200 cursor-pointer"
+                                className="inline-flex items-center gap-0.5 hover:text-amber-200 cursor-pointer truncate min-w-0"
                                 title={`Sort by ${col.label}`}
                               >
-                                <span>{col.label}</span>
+                                <span className="truncate">{col.label}</span>
                                 {colSort?.key === col.key ? (
                                   colSort.dir === 'asc' ? (
-                                    <ArrowUp className="w-3 h-3 text-amber-300" />
+                                    <ArrowUp className="w-3 h-3 text-amber-300 shrink-0" />
                                   ) : (
-                                    <ArrowDown className="w-3 h-3 text-amber-300" />
+                                    <ArrowDown className="w-3 h-3 text-amber-300 shrink-0" />
                                   )
                                 ) : (
-                                  <ArrowUpDown className="w-3 h-3 text-amber-200/70" />
+                                  <ArrowUpDown className="w-2.5 h-2.5 text-amber-200/70 shrink-0" />
                                 )}
                               </button>
                             ) : (
-                              <span>{col.label}</span>
+                              <span className="truncate">{col.label}</span>
                             )}
                             <button
                               type="button"
                               onClick={() => togglePinCol(col.key)}
                               title={isPinned ? `Unpin ${col.label}` : `Pin ${col.label} to left`}
                               aria-label={isPinned ? `Unpin ${col.label}` : `Pin ${col.label} to left`}
-                              className={`p-1 rounded-lg border transition-all cursor-pointer shrink-0 ${
+                              className={`p-0.5 rounded-md border transition-all cursor-pointer shrink-0 ${
                                 isPinned
                                   ? 'bg-amber-400/25 border-amber-300 text-amber-200 hover:bg-amber-400/40'
                                   : 'bg-white/10 border-white/25 text-amber-100/70 hover:text-amber-200 hover:border-amber-300/70'
                               }`}
                             >
                               {isPinned ? (
-                                <Pin className="w-3 h-3" />
+                                <Pin className="w-2.5 h-2.5" />
                               ) : (
-                                <PinOff className="w-3 h-3" />
+                                <PinOff className="w-2.5 h-2.5" />
                               )}
                             </button>
                           </div>
+                          {/* Drag-to-resize column handle */}
+                          <span
+                            className="care-col-resizer"
+                            title="Drag to resize column width"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              startResize(col.key, e.clientX, wPx);
+                            }}
+                            onTouchStart={(e) => {
+                              if (e.touches[0]) {
+                                e.stopPropagation();
+                                startResize(col.key, e.touches[0].clientX, wPx);
+                              }
+                            }}
+                          />
                         </th>
                       );
                     })}
@@ -1253,7 +1304,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             >
                               <option value="">All</option>
                               {filterOptions.groups.map((g) => (
-                                <option key={g} value={g}>{g}</option>
+                                <option key={g} value={g}>{stripPrefixNum(g)}</option>
                               ))}
                             </select>
                           )}
@@ -1265,7 +1316,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             >
                               <option value="">All</option>
                               {filterOptions.units.map((u) => (
-                                <option key={u} value={u}>{u}</option>
+                                <option key={u} value={u}>{stripPrefixNum(u)}</option>
                               ))}
                             </select>
                           )}
@@ -1347,6 +1398,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           const isPinned = visiblePinnedCols.includes(col.key);
                           const isLastPinned = lastPinnedColKey === col.key;
                           const leftPx = pinnedLeftOffsets[col.key];
+                          const wPx = getEffectiveColW(col);
                           const stickyClasses = isPinned
                             ? `sticky z-20 bg-white ${
                                 isLastPinned
@@ -1361,10 +1413,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <input
                                 value={editName}
                                 onChange={(e) => setEditName(e.target.value)}
-                                className="px-2 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none w-32"
+                                className="w-full px-2 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none"
                               />
                             ) : (
-                              <span className="font-extrabold text-slate-800">{m.name}</span>
+                              <span className="font-extrabold text-slate-800 block truncate" title={m.name}>{m.name}</span>
                             );
                           } else if (col.key === 'project') {
                             const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
@@ -1373,8 +1425,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <select
                                 value={m.projectId}
                                 onChange={(e) => handleInlineHierarchyChange(m, 'project', e.target.value)}
-                                className="px-2 py-1 rounded-lg bg-pink-50 border border-pink-300 text-pink-900 font-extrabold text-[11px] outline-none focus:border-pink-500 cursor-pointer max-w-[116px]"
-                                title="Change Main Zion"
+                                className="w-full px-2 py-1 rounded-lg bg-pink-50 border border-pink-300 text-pink-900 font-extrabold text-[11px] outline-none focus:border-pink-500 cursor-pointer"
+                                title={`Main Zion: ${f.project}`}
                               >
                                 {projOpts.map((p) => (
                                   <option key={p.id} value={p.id}>
@@ -1383,7 +1435,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 ))}
                               </select>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-md bg-pink-50 border border-pink-300 text-pink-800 font-extrabold text-[11px]">
+                              <span className="px-2 py-0.5 rounded-md bg-pink-50 border border-pink-300 text-pink-800 font-extrabold text-[11px] block truncate">
                                 {f.project}
                               </span>
                             );
@@ -1396,8 +1448,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <select
                                 value={m.areaId}
                                 onChange={(e) => handleInlineHierarchyChange(m, 'area', e.target.value)}
-                                className="px-2 py-1 rounded-lg bg-violet-50 border border-violet-300 text-violet-900 font-extrabold text-[11px] outline-none focus:border-violet-500 cursor-pointer max-w-[120px]"
-                                title="Change Zion"
+                                className="w-full px-2 py-1 rounded-lg bg-violet-50 border border-violet-300 text-violet-900 font-extrabold text-[11px] outline-none focus:border-violet-500 cursor-pointer"
+                                title={`Zion: ${f.area}`}
                               >
                                 {areaOpts.map((a) => (
                                   <option key={a.id} value={a.id}>
@@ -1406,7 +1458,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 ))}
                               </select>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-md bg-violet-50 border border-violet-300 text-violet-800 font-extrabold text-[11px]">
+                              <span className="px-2 py-0.5 rounded-md bg-violet-50 border border-violet-300 text-violet-800 font-extrabold text-[11px] block truncate">
                                 {f.area}
                               </span>
                             );
@@ -1419,8 +1471,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <select
                                 value={m.ageId}
                                 onChange={(e) => handleInlineHierarchyChange(m, 'age', e.target.value)}
-                                className="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-300 text-sky-900 font-extrabold text-[11px] outline-none focus:border-sky-600 cursor-pointer"
-                                title={f.ageFull}
+                                className="w-full px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-300 text-sky-900 font-extrabold text-[11px] outline-none focus:border-sky-600 cursor-pointer"
+                                title={`Age: ${f.ageFull}`}
                               >
                                 {ageOpts.map((ag) => (
                                   <option key={ag.id} value={ag.id}>
@@ -1445,14 +1497,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <select
                                 value={m.groupId}
                                 onChange={(e) => handleInlineHierarchyChange(m, 'group', e.target.value)}
-                                className="px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-400 text-amber-900 font-extrabold text-[11px] outline-none focus:border-amber-600 cursor-pointer"
+                                className="w-full px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-400 text-amber-900 font-extrabold text-[11px] outline-none focus:border-amber-600 cursor-pointer text-center"
                                 title={
-                                  f.groupFull !== f.group ? `${f.groupFull} (${f.group})` : f.groupFull
+                                  f.groupFull !== f.group ? `Group: ${f.groupFull} (${f.group})` : `Group: ${f.groupFull}`
                                 }
                               >
                                 {rowGroups.map((g) => (
                                   <option key={g.id} value={g.id}>
-                                    {getGroupShortCode(g)}
+                                    {stripPrefixNum(getGroupShortCode(g))}
                                   </option>
                                 ))}
                               </select>
@@ -1463,7 +1515,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                   f.groupFull !== f.group ? `${f.groupFull} (${f.group})` : f.groupFull
                                 }
                               >
-                                {f.group}
+                                {stripPrefixNum(f.group)}
                               </span>
                             );
                           } else if (col.key === 'unit') {
@@ -1475,12 +1527,12 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <select
                                 value={m.unitId}
                                 onChange={(e) => handleInlineHierarchyChange(m, 'unit', e.target.value)}
-                                className="px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-400 text-emerald-900 font-extrabold text-[11px] outline-none focus:border-emerald-600 cursor-pointer"
-                                title={f.unitFull !== f.unit ? `${f.unitFull} (${f.unit})` : f.unitFull}
+                                className="w-full px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-400 text-emerald-900 font-extrabold text-[11px] outline-none focus:border-emerald-600 cursor-pointer text-center"
+                                title={f.unitFull !== f.unit ? `Unit: ${f.unitFull} (${f.unit})` : `Unit: ${f.unitFull}`}
                               >
                                 {rowUnits.map((u) => (
                                   <option key={u.id} value={u.id}>
-                                    {getUnitShortCode(u)}
+                                    {stripPrefixNum(getUnitShortCode(u))}
                                   </option>
                                 ))}
                               </select>
@@ -1489,7 +1541,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-800 font-extrabold text-[11px]"
                                 title={f.unitFull !== f.unit ? `${f.unitFull} (${f.unit})` : f.unitFull}
                               >
-                                {f.unit}
+                                {stripPrefixNum(f.unit)}
                               </span>
                             );
                           } else if (col.key === 'order') {
@@ -1579,8 +1631,13 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           return (
                             <td
                               key={col.key}
-                              style={isPinned ? { left: `${leftPx}px` } : undefined}
-                              className={`px-3 py-2.5 whitespace-nowrap ${
+                              style={{
+                                width: `${wPx}px`,
+                                minWidth: `${wPx}px`,
+                                maxWidth: `${wPx}px`,
+                                ...(isPinned ? { left: `${leftPx}px` } : {}),
+                              }}
+                              className={`px-2 py-2 whitespace-nowrap overflow-hidden ${
                                 col.align === 'center' ? 'text-center' : 'text-left'
                               } ${stickyClasses}`}
                             >
@@ -1881,7 +1938,7 @@ const InlineOrderInput: React.FC<{
           ? 'Edit Order number (auto-sorts list)'
           : 'Auto-suggested from history — edit or click "Save Order #" to save permanently'
       }
-      className={`w-14 px-1.5 py-1 rounded-lg text-center text-xs font-extrabold outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-50 ${
+      className={`w-full min-w-[42px] px-1 py-1 rounded-lg text-center text-xs font-extrabold outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-50 ${
         isSaved
           ? 'bg-sky-50 border border-sky-400 text-sky-900'
           : 'bg-amber-50 border border-dashed border-amber-500 text-amber-900'
@@ -1915,7 +1972,7 @@ const InlinePhoneCell: React.FC<{
   const dialHref = draft.replace(/[^+\d]/g, '');
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1 min-w-0">
       <input
         type="tel"
         value={draft}
@@ -1927,9 +1984,9 @@ const InlinePhoneCell: React.FC<{
             (e.target as HTMLInputElement).blur();
           }
         }}
-        placeholder="Add phone..."
+        placeholder="Phone..."
         title="Enter phone number (auto-saves on Enter or click outside)"
-        className={`w-[118px] px-2 py-1 rounded-lg text-[11px] font-bold outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 disabled:opacity-50 ${
+        className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg text-[11px] font-bold outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 disabled:opacity-50 ${
           dialHref
             ? 'bg-white border border-emerald-400 text-slate-800'
             : 'bg-slate-50 border border-dashed border-slate-400 text-slate-700'

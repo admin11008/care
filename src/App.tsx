@@ -230,8 +230,8 @@ export function App() {
 
   return (
     <div className="min-h-screen pb-24 lg:pb-8">
-      {/* Top Sticky Royal Header */}
-      <header className="sticky top-0 z-30 care-header backdrop-blur-xl">
+      {/* Top Royal Header (scrolls away cleanly so table header owns the top!) */}
+      <header className="relative z-30 care-header backdrop-blur-xl">
         <div className="w-full px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           {/* Brand */}
           <div className="flex items-center gap-2.5">

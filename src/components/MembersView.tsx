@@ -111,18 +111,8 @@ const EMPTY_COL_FILTERS: ColumnFilters = {
 };
 
 const PINNED_STORAGE_KEY = 'care_members_pinned_cols';
-const WIDTHS_STORAGE_KEY = 'care_members_col_widths';
+const LEGACY_WIDTHS_KEY = 'care_members_col_widths';
 const CHECKBOX_COL_W = 36;
-
-function loadManualWidths(): Partial<Record<MemberColKey, number>> {
-  try {
-    const raw = localStorage.getItem(WIDTHS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') return parsed;
-  } catch {}
-  return {};
-}
 
 function stripPrefixNum(code: string): string {
   const m = code.match(/^[GU](\d+)$/i);
@@ -257,19 +247,24 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const [editOrder, setEditOrder] = useState<string>('');
   const [editUnitId, setEditUnitId] = useState<string>('');
 
-  // Pinned columns & manual drag-to-resize widths
+  // Pinned columns & temporary session-only drag-to-resize widths
+  // (Always resets back to clean default widths on refresh / reopen!)
   const [pinnedCols, setPinnedCols] = useState<MemberColKey[]>(loadPinnedCols);
   const headerRefs = useRef<Partial<Record<MemberColKey, HTMLTableCellElement | null>>>({});
-  const [manualWidths, setManualWidths] = useState<Partial<Record<MemberColKey, number>>>(loadManualWidths);
+  const [manualWidths, setManualWidths] = useState<Partial<Record<MemberColKey, number>>>({});
+
+  // Clear any legacy persisted column widths so defaults always apply
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_WIDTHS_KEY);
+    } catch {}
+  }, []);
 
   const getEffectiveColW = (col: MemberColMeta): number => manualWidths[col.key] ?? col.defaultW;
   const hasCustomWidths = Object.keys(manualWidths).length > 0;
 
   const resetColWidths = () => {
     setManualWidths({});
-    try {
-      localStorage.removeItem(WIDTHS_STORAGE_KEY);
-    } catch {}
   };
 
   const startResize = (key: MemberColKey, startX: number, initialW: number) => {
@@ -286,12 +281,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       window.removeEventListener('mouseup', cleanup);
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', cleanup);
-      setManualWidths((latest) => {
-        try {
-          localStorage.setItem(WIDTHS_STORAGE_KEY, JSON.stringify(latest));
-        } catch {}
-        return latest;
-      });
     };
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', cleanup);

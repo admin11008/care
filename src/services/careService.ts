@@ -428,7 +428,7 @@ export async function toggleAttendanceSlot(
   member: Member,
   dateStr: string,
   slot: AttendanceSlot,
-  nextValue: boolean,
+  nextValue: number | boolean | null,
   actor: CareUser
 ): Promise<void> {
   const recId = `${monthKey}_${member.id}`;
@@ -446,7 +446,7 @@ export async function toggleAttendanceSlot(
       unitId: member.unitId,
       attendance: {
         [dateStr]: {
-          [slot]: nextValue,
+          [slot]: nextValue === null ? false : nextValue,
         },
       },
       updatedAt: Date.now(),

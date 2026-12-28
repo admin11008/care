@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { toggleAttendanceSlot } from '../services/careService';
-import type { AttendanceSlot, Member } from '../types/care';
+import type { AttendanceCellValue, AttendanceSlot, Member } from '../types/care';
+import { getAttendanceCodeMeta, type AttendanceSlotValue } from '../utils/attendanceCodes';
+import { AttendanceCodePicker } from './AttendanceCodePicker';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getHierarchyIndex, getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
@@ -15,7 +17,6 @@ import { PaginationBar, usePagination } from './PaginationBar';
 import {
   ArrowUpDown,
   CalendarCheck2,
-  Check,
   Filter,
   Search,
   Sparkles,
@@ -38,6 +39,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [pickerState, setPickerState] = useState<{
+    member: Member;
+    dateStr: string;
+    slot: AttendanceSlot;
+    slotLabel: string;
+    currentValue: AttendanceSlotValue;
+    anchorRect: DOMRect | null;
+  } | null>(null);
 
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
   const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
@@ -170,20 +179,39 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     return { oneW, fourW, zeroW, grandSessions };
   }, [filteredRows]);
 
-  const handleToggle = async (
+  const handleSetCode = async (
     member: Member,
     dateStr: string,
     slot: AttendanceSlot,
-    current: boolean
+    nextCode: number | null
   ) => {
     if (!careUser) return;
     const key = `${member.id}_${dateStr}_${slot}`;
     setBusyKey(key);
     try {
-      await toggleAttendanceSlot(monthKey, member, dateStr, slot, !current, careUser);
+      await toggleAttendanceSlot(monthKey, member, dateStr, slot, nextCode, careUser);
     } finally {
       setBusyKey(null);
     }
+  };
+
+  const openPicker = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    member: Member,
+    dateStr: string,
+    slot: AttendanceSlot,
+    slotLabel: string,
+    currentValue: AttendanceCellValue | undefined
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setPickerState({
+      member,
+      dateStr,
+      slot,
+      slotLabel,
+      currentValue,
+      anchorRect: rect,
+    });
   };
 
   const weekBgPalette = [
@@ -413,53 +441,81 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                       </td>
 
                       {weeks.map((w, wIdx) => {
-                        const tueVal = Boolean(w.tuesdayDate && record?.attendance?.[w.tuesdayDate]?.T);
+                        const tueVal = w.tuesdayDate ? record?.attendance?.[w.tuesdayDate]?.T : undefined;
                         const satEntry = w.saturdayDate ? record?.attendance?.[w.saturdayDate] : undefined;
-                        const s1Val = Boolean(satEntry?.S1);
-                        const s2Val = Boolean(satEntry?.S2);
-                        const s3Val = Boolean(satEntry?.S3);
+                        const s1Val = satEntry?.S1;
+                        const s2Val = satEntry?.S2;
+                        const s3Val = satEntry?.S3;
                         const bg = weekBgPalette[wIdx % weekBgPalette.length];
 
                         return (
                           <React.Fragment key={`${member.id}-${w.weekKey}`}>
                             <SlotCell
-                              active={tueVal}
+                              value={tueVal}
                               disabled={!w.tuesdayDate}
                               busy={busyKey === `${member.id}_${w.tuesdayDate}_T`}
-                              color="bg-rose-500 border-rose-500"
                               cellClass={bg}
-                              onClick={() =>
-                                w.tuesdayDate && handleToggle(member, w.tuesdayDate, 'T', tueVal)
+                              onClick={(e) =>
+                                w.tuesdayDate &&
+                                openPicker(
+                                  e,
+                                  member,
+                                  w.tuesdayDate,
+                                  'T',
+                                  `${w.label} · Tuesday (${w.tuesdayDisplay})`,
+                                  tueVal
+                                )
                               }
                             />
                             <SlotCell
-                              active={s1Val}
+                              value={s1Val}
                               disabled={!w.saturdayDate}
                               busy={busyKey === `${member.id}_${w.saturdayDate}_S1`}
-                              color="bg-violet-500 border-violet-500"
                               cellClass={bg}
-                              onClick={() =>
-                                w.saturdayDate && handleToggle(member, w.saturdayDate, 'S1', s1Val)
+                              onClick={(e) =>
+                                w.saturdayDate &&
+                                openPicker(
+                                  e,
+                                  member,
+                                  w.saturdayDate,
+                                  'S1',
+                                  `${w.label} · Sat S1 (${w.saturdayDisplay})`,
+                                  s1Val
+                                )
                               }
                             />
                             <SlotCell
-                              active={s2Val}
+                              value={s2Val}
                               disabled={!w.saturdayDate}
                               busy={busyKey === `${member.id}_${w.saturdayDate}_S2`}
-                              color="bg-sky-500 border-sky-500"
                               cellClass={bg}
-                              onClick={() =>
-                                w.saturdayDate && handleToggle(member, w.saturdayDate, 'S2', s2Val)
+                              onClick={(e) =>
+                                w.saturdayDate &&
+                                openPicker(
+                                  e,
+                                  member,
+                                  w.saturdayDate,
+                                  'S2',
+                                  `${w.label} · Sat S2 (${w.saturdayDisplay})`,
+                                  s2Val
+                                )
                               }
                             />
                             <SlotCell
-                              active={s3Val}
+                              value={s3Val}
                               disabled={!w.saturdayDate}
                               busy={busyKey === `${member.id}_${w.saturdayDate}_S3`}
-                              color="bg-emerald-500 border-emerald-500"
                               cellClass={`${bg} border-r`}
-                              onClick={() =>
-                                w.saturdayDate && handleToggle(member, w.saturdayDate, 'S3', s3Val)
+                              onClick={(e) =>
+                                w.saturdayDate &&
+                                openPicker(
+                                  e,
+                                  member,
+                                  w.saturdayDate,
+                                  'S3',
+                                  `${w.label} · Sat S3 (${w.saturdayDisplay})`,
+                                  s3Val
+                                )
                               }
                             />
                           </React.Fragment>
@@ -559,11 +615,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
 
                 <div className="space-y-1.5">
                   {weeks.map((w, idx) => {
-                    const tueVal = Boolean(w.tuesdayDate && record?.attendance?.[w.tuesdayDate]?.T);
+                    const tueVal = w.tuesdayDate ? record?.attendance?.[w.tuesdayDate]?.T : undefined;
                     const satEntry = w.saturdayDate ? record?.attendance?.[w.saturdayDate] : undefined;
-                    const s1Val = Boolean(satEntry?.S1);
-                    const s2Val = Boolean(satEntry?.S2);
-                    const s3Val = Boolean(satEntry?.S3);
+                    const s1Val = satEntry?.S1;
+                    const s2Val = satEntry?.S2;
+                    const s3Val = satEntry?.S3;
                     return (
                       <div
                         key={w.weekKey}
@@ -577,38 +633,66 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                         <div className="flex items-center gap-1.5">
                           <MiniSlotBtn
                             label="T"
-                            active={tueVal}
+                            value={tueVal}
                             disabled={!w.tuesdayDate}
-                            color="bg-rose-500 text-white border-rose-500"
-                            onClick={() =>
-                              w.tuesdayDate && handleToggle(member, w.tuesdayDate, 'T', tueVal)
+                            onClick={(e) =>
+                              w.tuesdayDate &&
+                              openPicker(
+                                e,
+                                member,
+                                w.tuesdayDate,
+                                'T',
+                                `${w.label} · Tuesday (${w.tuesdayDisplay})`,
+                                tueVal
+                              )
                             }
                           />
                           <MiniSlotBtn
                             label="S1"
-                            active={s1Val}
+                            value={s1Val}
                             disabled={!w.saturdayDate}
-                            color="bg-violet-500 text-white border-violet-500"
-                            onClick={() =>
-                              w.saturdayDate && handleToggle(member, w.saturdayDate, 'S1', s1Val)
+                            onClick={(e) =>
+                              w.saturdayDate &&
+                              openPicker(
+                                e,
+                                member,
+                                w.saturdayDate,
+                                'S1',
+                                `${w.label} · Sat S1 (${w.saturdayDisplay})`,
+                                s1Val
+                              )
                             }
                           />
                           <MiniSlotBtn
                             label="S2"
-                            active={s2Val}
+                            value={s2Val}
                             disabled={!w.saturdayDate}
-                            color="bg-sky-500 text-white border-sky-500"
-                            onClick={() =>
-                              w.saturdayDate && handleToggle(member, w.saturdayDate, 'S2', s2Val)
+                            onClick={(e) =>
+                              w.saturdayDate &&
+                              openPicker(
+                                e,
+                                member,
+                                w.saturdayDate,
+                                'S2',
+                                `${w.label} · Sat S2 (${w.saturdayDisplay})`,
+                                s2Val
+                              )
                             }
                           />
                           <MiniSlotBtn
                             label="S3"
-                            active={s3Val}
+                            value={s3Val}
                             disabled={!w.saturdayDate}
-                            color="bg-emerald-500 text-white border-emerald-500"
-                            onClick={() =>
-                              w.saturdayDate && handleToggle(member, w.saturdayDate, 'S3', s3Val)
+                            onClick={(e) =>
+                              w.saturdayDate &&
+                              openPicker(
+                                e,
+                                member,
+                                w.saturdayDate,
+                                'S3',
+                                `${w.label} · Sat S3 (${w.saturdayDisplay})`,
+                                s3Val
+                              )
                             }
                           />
                         </div>
@@ -710,6 +794,20 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           onPageSizeChange={pagination.setPageSize}
         />
       )}
+
+      <AttendanceCodePicker
+        open={Boolean(pickerState)}
+        anchorRect={pickerState?.anchorRect || null}
+        memberName={pickerState?.member.name || ''}
+        slotLabel={pickerState?.slotLabel || ''}
+        currentValue={pickerState?.currentValue}
+        onSelect={(code) => {
+          if (pickerState) {
+            void handleSetCode(pickerState.member, pickerState.dateStr, pickerState.slot, code);
+          }
+        }}
+        onClose={() => setPickerState(null)}
+      />
     </div>
   );
 };
@@ -731,22 +829,25 @@ const WorshipBadge: React.FC<{ is4W: boolean; is1W: boolean }> = ({ is4W, is1W }
 
 const MiniSlotBtn: React.FC<{
   label: string;
-  active: boolean;
+  value: AttendanceSlotValue;
   disabled: boolean;
-  color: string;
-  onClick: () => void;
-}> = ({ label, active, disabled, color, onClick }) => (
-  <button
-    type="button"
-    disabled={disabled}
-    onClick={onClick}
-    className={`px-2 py-1 rounded-lg border text-[10px] font-extrabold transition-all cursor-pointer disabled:opacity-45 ${
-      active ? color : 'bg-white border-slate-400 text-slate-700'
-    }`}
-  >
-    {label}
-  </button>
-);
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}> = ({ label, value, disabled, onClick }) => {
+  const meta = getAttendanceCodeMeta(value);
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      title={meta ? `${label} — ${meta.code}: ${meta.option.label}` : `Set ${label} attendance code`}
+      className={`min-w-[38px] h-7 px-1.5 rounded-lg border-2 text-[11px] font-extrabold tabular-nums transition-all cursor-pointer disabled:opacity-45 ${
+        meta ? `${meta.group.cellCls} shadow-xs` : 'bg-white border-slate-400 text-slate-700 hover:border-amber-500'
+      }`}
+    >
+      {meta ? meta.code : label}
+    </button>
+  );
+};
 
 const EmptyCard: React.FC = () => (
   <div className="col-span-full py-10 text-center text-slate-500 text-xs font-bold">
@@ -755,29 +856,32 @@ const EmptyCard: React.FC = () => (
 );
 
 const SlotCell: React.FC<{
-  active: boolean;
+  value: AttendanceSlotValue;
   disabled: boolean;
   busy: boolean;
-  color: string;
   cellClass: string;
-  onClick: () => void;
-}> = ({ active, disabled, busy, color, cellClass, onClick }) => (
-  <td className={`px-1 py-2 text-center ${cellClass}`}>
-    {disabled ? (
-      <span className="text-slate-500 font-bold text-xs">—</span>
-    ) : (
-      <button
-        type="button"
-        disabled={busy}
-        onClick={onClick}
-        className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center mx-auto transition-all cursor-pointer ${
-          active
-            ? `${color} text-white shadow-sm scale-105`
-            : 'bg-white border-slate-400 hover:border-pink-400'
-        } ${busy ? 'opacity-50' : ''}`}
-      >
-        {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-      </button>
-    )}
-  </td>
-);
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}> = ({ value, disabled, busy, cellClass, onClick }) => {
+  const meta = getAttendanceCodeMeta(value);
+  return (
+    <td className={`px-1 py-1.5 text-center ${cellClass}`}>
+      {disabled ? (
+        <span className="text-slate-500 font-bold text-xs">—</span>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onClick}
+          title={meta ? `${meta.code}: ${meta.option.label}` : 'Click to select attendance code'}
+          className={`min-w-[40px] h-8 px-1.5 rounded-xl border-2 flex items-center justify-center mx-auto text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
+            meta
+              ? `${meta.group.cellCls} shadow-sm scale-[1.03]`
+              : 'bg-white border-slate-400 text-slate-400 hover:border-amber-500 hover:bg-amber-50/40'
+          } ${busy ? 'opacity-50' : ''}`}
+        >
+          {meta ? meta.code : ''}
+        </button>
+      )}
+    </td>
+  );
+};

@@ -137,11 +137,13 @@ export interface CareUser {
 
 export type AttendanceSlot = 'T' | 'S1' | 'S2' | 'S3';
 
+export type AttendanceCellValue = number | boolean | null;
+
 export interface AttendanceDayEntry {
-  T?: boolean;
-  S1?: boolean;
-  S2?: boolean;
-  S3?: boolean;
+  T?: AttendanceCellValue;
+  S1?: AttendanceCellValue;
+  S2?: AttendanceCellValue;
+  S3?: AttendanceCellValue;
 }
 
 export interface PreachingDayEntry {

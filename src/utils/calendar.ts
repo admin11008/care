@@ -1,4 +1,5 @@
 import type { MemberMonthRecord } from '../types/care';
+import { isAttendancePresent } from './attendanceCodes';
 
 export interface WeekSchedule {
   weekNumber: number; // 1..5
@@ -131,12 +132,12 @@ export function computeMemberStats(
   let attendanceTotal = 0;
   const weeklyAttendanceCounts = weeks.map((w) => {
     let wCount = 0;
-    if (w.tuesdayDate && attendance[w.tuesdayDate]?.T) wCount += 1;
+    if (w.tuesdayDate && isAttendancePresent(attendance[w.tuesdayDate]?.T)) wCount += 1;
     if (w.saturdayDate) {
       const sat = attendance[w.saturdayDate];
-      if (sat?.S1) wCount += 1;
-      if (sat?.S2) wCount += 1;
-      if (sat?.S3) wCount += 1;
+      if (isAttendancePresent(sat?.S1)) wCount += 1;
+      if (isAttendancePresent(sat?.S2)) wCount += 1;
+      if (isAttendancePresent(sat?.S3)) wCount += 1;
     }
     attendanceTotal += wCount;
     return wCount;

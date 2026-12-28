@@ -23,7 +23,7 @@ import {
   getUnitShortCode,
   stripPrefixNum,
 } from '../utils/ordering';
-import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { getHierarchyIndex, getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CuteSelect } from './CuteSelect';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -145,8 +145,11 @@ interface MembersViewProps {
   scope: ScopeSelection;
 }
 
+const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const { careUser, scopedHierarchy, fullHierarchy } = useCare();
+  const hIndex = useMemo(() => getHierarchyIndex(fullHierarchy), [fullHierarchy]);
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'format' | 'asc' | 'desc'>('format');
   const [colSort, setColSort] = useState<{ key: SortableColKey; dir: SortDir } | null>(null);
@@ -392,7 +395,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     });
 
     const natSort = (arr: string[]) =>
-      arr.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      arr.sort((a, b) => NATURAL_COLLATOR.compare(a, b));
 
     return {
       projects: natSort(Array.from(projects)),
@@ -481,27 +484,27 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         const fb = getMemberHierarchyFields(b, fullHierarchy);
         let cmp = 0;
         if (colSort.key === 'member') {
-          cmp = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+          cmp = NATURAL_COLLATOR.compare(a.name, b.name);
         } else if (colSort.key === 'project') {
-          cmp = fa.project.localeCompare(fb.project, undefined, { numeric: true, sensitivity: 'base' });
+          cmp = NATURAL_COLLATOR.compare(fa.project, fb.project);
         } else if (colSort.key === 'area') {
-          cmp = fa.area.localeCompare(fb.area, undefined, { numeric: true, sensitivity: 'base' });
+          cmp = NATURAL_COLLATOR.compare(fa.area, fb.area);
         } else if (colSort.key === 'age') {
           cmp =
-            getAgeOrderIndex(fullHierarchy.ages.find((x) => x.id === a.ageId)) -
-            getAgeOrderIndex(fullHierarchy.ages.find((x) => x.id === b.ageId));
+            getAgeOrderIndex(hIndex.ages.get(a.ageId)) -
+            getAgeOrderIndex(hIndex.ages.get(b.ageId));
         } else if (colSort.key === 'group') {
           cmp =
-            getGroupOrderIndex(fullHierarchy.groups.find((x) => x.id === a.groupId)) -
-            getGroupOrderIndex(fullHierarchy.groups.find((x) => x.id === b.groupId));
+            getGroupOrderIndex(hIndex.groups.get(a.groupId)) -
+            getGroupOrderIndex(hIndex.groups.get(b.groupId));
         } else if (colSort.key === 'unit') {
           cmp =
-            getUnitOrderIndex(fullHierarchy.units.find((x) => x.id === a.unitId)) -
-            getUnitOrderIndex(fullHierarchy.units.find((x) => x.id === b.unitId));
+            getUnitOrderIndex(hIndex.units.get(a.unitId)) -
+            getUnitOrderIndex(hIndex.units.get(b.unitId));
         } else if (colSort.key === 'order') {
           cmp = (displayOrderById[a.id] ?? 99999) - (displayOrderById[b.id] ?? 99999);
         } else if (colSort.key === 'phone') {
-          cmp = (a.phone || '').localeCompare(b.phone || '', undefined, { numeric: true });
+          cmp = NATURAL_COLLATOR.compare(a.phone || '', b.phone || '');
         } else if (colSort.key === 'location') {
           cmp = (a.location ? 1 : 0) - (b.location ? 1 : 0);
         }
@@ -511,7 +514,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
     if (sortOrder === 'format') return list;
     return [...list].sort((a, b) =>
-      sortOrder === 'asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
+      sortOrder === 'asc'
+        ? NATURAL_COLLATOR.compare(a.name, b.name)
+        : NATURAL_COLLATOR.compare(b.name, a.name)
     );
   }, [
     baseScopedMembers,
@@ -1668,8 +1673,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <span className="font-extrabold text-slate-800 block truncate" title={m.name}>{m.name}</span>
                             );
                           } else if (col.key === 'project') {
-                            const pool = fullHierarchy;
-                            const projOpts = pool.projects.filter((p) => !p.deleted);
+                            const projOpts = hIndex.activeProjects;
                             content = isAdmin ? (
                               <CuteSelect
                                 value={m.projectId}
@@ -1686,10 +1690,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'area') {
-                            const pool = fullHierarchy;
-                            const areaOpts = pool.areas.filter(
-                              (a) => a.projectId === m.projectId && !a.deleted
-                            );
+                            const areaOpts = hIndex.areasByProject.get(m.projectId) || [];
                             content = isAdmin ? (
                               <CuteSelect
                                 value={m.areaId}
@@ -1706,10 +1707,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'age') {
-                            const pool = fullHierarchy;
-                            const ageOpts = pool.ages.filter(
-                              (ag) => ag.areaId === m.areaId && !ag.deleted
-                            );
+                            const ageOpts = hIndex.agesByArea.get(m.areaId) || [];
                             content = isAdmin ? (
                               <CuteSelect
                                 value={m.ageId}
@@ -1735,10 +1733,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'group') {
-                            const pool = fullHierarchy;
-                            const rowGroups = pool.groups.filter(
-                              (g) => g.ageId === m.ageId && !g.deleted
-                            );
+                            const rowGroups = hIndex.groupsByAge.get(m.ageId) || [];
                             content = isAdmin ? (
                               <CuteSelect
                                 value={m.groupId}
@@ -1768,16 +1763,13 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 }
                               >
                                 {(() => {
-                                  const gObj = fullHierarchy.groups.find((x) => x.id === m.groupId);
+                                  const gObj = hIndex.groups.get(m.groupId);
                                   return gObj ? getNumberAndCustomName(gObj, 'group').compactLabel : stripPrefixNum(f.group);
                                 })()}
                               </span>
                             );
                           } else if (col.key === 'unit') {
-                            const pool = fullHierarchy;
-                            const rowUnits = pool.units.filter(
-                              (u) => u.groupId === m.groupId && !u.deleted
-                            );
+                            const rowUnits = hIndex.unitsByGroup.get(m.groupId) || [];
                             content = isAdmin ? (
                               <CuteSelect
                                 value={m.unitId}
@@ -1803,7 +1795,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 title={f.unitFull !== f.unit ? `${f.unitFull} (${f.unit})` : f.unitFull}
                               >
                                 {(() => {
-                                  const uObj = fullHierarchy.units.find((x) => x.id === m.unitId);
+                                  const uObj = hIndex.units.get(m.unitId);
                                   return uObj ? getNumberAndCustomName(uObj, 'unit').compactLabel : stripPrefixNum(f.unit);
                                 })()}
                               </span>

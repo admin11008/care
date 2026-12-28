@@ -126,7 +126,6 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     () => fastCacheSync.getMembers().length === 0 && fastCacheSync.getProjects().length === 0
   );
 
-  const bigHierarchyLoadedFromIdbRef = useRef(false);
   const bigHierarchyFetchingRef = useRef(false);
 
   // 0. Hydrate Groups & Units from fast single-key IndexedDB IMMEDIATELY on mount (~15–25ms)
@@ -134,7 +133,6 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false;
     void loadBigHierarchyFromIdb().then((cached) => {
       if (cancelled) return;
-      bigHierarchyLoadedFromIdbRef.current = true;
       if (cached && (cached.groups.length > 0 || cached.units.length > 0)) {
         setBigHierarchy(cached);
       }
@@ -203,9 +201,11 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (careUser.role === 'admin' || careUser.role === 'leader')
   );
 
-  // CRITICAL: Gate all Firestore queries on firebaseUser so cached profile hydration
-  // at 0ms NEVER triggers unauthenticated `permission-denied` listener errors!
-  const canSyncFirestore = Boolean(firebaseUser && isAuthorized);
+  // Primitive session flags so `careUser` object updates (e.g. lastActiveAt)
+  // NEVER tear down and recreate Firestore listeners!
+  const hasSession = Boolean(firebaseUser || careUser);
+  const hasFirebaseAuth = Boolean(firebaseUser);
+  const canSyncFirestore = hasFirebaseAuth && isAuthorized;
 
   // On-demand / stale-refresh fetcher for huge Groups (~2,300) & Units (~6,900) collections
   const fetchBigHierarchy = useCallback(async () => {
@@ -236,7 +236,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // 2. Fast Real-Time Listeners for small/hot collections (projects, areas, ages, members)
   //    + Smart cached sync for huge groups & units collections (eliminates 9,200-doc boot storm!)
   useEffect(() => {
-    if (!firebaseUser && !careUser) {
+    if (!hasSession) {
       setProjects([]);
       setAreas([]);
       setAges([]);
@@ -346,7 +346,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener(HIERARCHY_REFRESH_EVENT, onRefreshEvent);
       unsubs.forEach((u) => u());
     };
-  }, [canSyncFirestore, firebaseUser, careUser, fetchBigHierarchy]);
+  }, [canSyncFirestore, hasSession, fetchBigHierarchy]);
 
   // 3. Monthly Records Listener (Current Month + Previous Month for comparison)
   useEffect(() => {
@@ -410,7 +410,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 4. All Users Listener (Admin only)
   useEffect(() => {
-    if (!firebaseUser || careUser?.role !== 'admin') {
+    if (!hasFirebaseAuth || careUser?.role !== 'admin') {
       setAllUsers([]);
       return;
     }
@@ -425,7 +425,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (err) => console.error('users listener error:', err)
     );
     return () => unsub();
-  }, [firebaseUser, careUser?.role]);
+  }, [hasFirebaseAuth, careUser?.role]);
 
   const fullHierarchy = useMemo<HierarchyState>(() => {
     const base: HierarchyState = {

@@ -8,7 +8,7 @@ import {
   getMonthWeeks,
   parseMonthKey,
 } from '../utils/calendar';
-import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { getHierarchyIndex, getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -531,7 +531,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                 <div className="min-w-0">
                   <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
                   <p className="text-[11px] font-semibold text-violet-500 truncate">
-                    {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                    {getHierarchyIndex(fullHierarchy).units.get(member.unitId)?.name || ''}
                   </p>
                 </div>
                 <div className="text-right shrink-0">

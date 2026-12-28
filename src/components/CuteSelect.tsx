@@ -83,7 +83,7 @@ const TONE_CLASSES: Record<
   },
 };
 
-export const CuteSelect: React.FC<CuteSelectProps> = ({
+export const CuteSelect: React.FC<CuteSelectProps> = React.memo(({
   value,
   onChange,
   options,
@@ -297,4 +297,4 @@ export const CuteSelect: React.FC<CuteSelectProps> = ({
         )}
     </>
   );
-};
+});

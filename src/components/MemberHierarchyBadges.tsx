@@ -12,7 +12,7 @@ interface MemberHierarchyBadgesProps {
  * Displays Project, Area, Age, Group, Unit as individual separate chips
  * instead of a single concatenated `Nellore > Muthukur > ...` string.
  */
-export const MemberHierarchyBadges: React.FC<MemberHierarchyBadgesProps> = ({
+export const MemberHierarchyBadges: React.FC<MemberHierarchyBadgesProps> = React.memo(({
   member,
   hierarchy,
   compact = false,
@@ -53,4 +53,4 @@ export const MemberHierarchyBadges: React.FC<MemberHierarchyBadgesProps> = ({
       ))}
     </div>
   );
-};
+});

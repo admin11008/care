@@ -22,6 +22,16 @@ import type {
 } from '../types/care';
 import { emitHierarchyRefresh } from '../utils/fastCache';
 
+const lastActiveTouchByUid = new Map<string, number>();
+
+function touchLastActive(uid: string): void {
+  const now = Date.now();
+  const prev = lastActiveTouchByUid.get(uid) || 0;
+  if (now - prev < 5 * 60 * 1000) return;
+  lastActiveTouchByUid.set(uid, now);
+  updateDoc(doc(db, 'users', uid), { lastActiveAt: now }).catch(() => {});
+}
+
 export async function ensureUserProfile(firebaseUser: {
   uid: string;
   email: string | null;
@@ -446,7 +456,7 @@ export async function toggleAttendanceSlot(
     { merge: true }
   );
   // Touch leader activity timestamp
-  updateDoc(doc(db, 'users', actor.uid), { lastActiveAt: Date.now() }).catch(() => {});
+  touchLastActive(actor.uid);
 }
 
 export async function toggleTitheWeek(
@@ -478,7 +488,7 @@ export async function toggleTitheWeek(
     },
     { merge: true }
   );
-  updateDoc(doc(db, 'users', actor.uid), { lastActiveAt: Date.now() }).catch(() => {});
+  touchLastActive(actor.uid);
 }
 
 export async function togglePreachingSlot(
@@ -513,7 +523,7 @@ export async function togglePreachingSlot(
     },
     { merge: true }
   );
-  updateDoc(doc(db, 'users', actor.uid), { lastActiveAt: Date.now() }).catch(() => {});
+  touchLastActive(actor.uid);
 }
 
 export async function saveVisitWeek(
@@ -552,7 +562,7 @@ export async function saveVisitWeek(
     },
     { merge: true }
   );
-  updateDoc(doc(db, 'users', actor.uid), { lastActiveAt: Date.now() }).catch(() => {});
+  touchLastActive(actor.uid);
 }
 
 export async function saveAcademySlot(
@@ -584,5 +594,5 @@ export async function saveAcademySlot(
     },
     { merge: true }
   );
-  updateDoc(doc(db, 'users', actor.uid), { lastActiveAt: Date.now() }).catch(() => {});
+  touchLastActive(actor.uid);
 }

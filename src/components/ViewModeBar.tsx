@@ -35,10 +35,12 @@ const MODE_META: Record<
   },
 };
 
-export const ViewModeBar: React.FC<ViewModeBarProps> = ({
+const DEFAULT_MODES: ViewMode[] = ['table', 'grid', 'list', 'summary'];
+
+export const ViewModeBar: React.FC<ViewModeBarProps> = React.memo(({
   value,
   onChange,
-  modes = ['table', 'grid', 'list', 'summary'],
+  modes = DEFAULT_MODES,
 }) => {
   return (
     <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-amber-50/70 border border-amber-300/50">
@@ -62,4 +64,4 @@ export const ViewModeBar: React.FC<ViewModeBarProps> = ({
       })}
     </div>
   );
-};
+});

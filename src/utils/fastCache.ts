@@ -47,12 +47,20 @@ function safeReadLS<T>(key: string, fallback: T): T {
   }
 }
 
+const pendingLsWrites = new Map<string, { value: unknown; timer: number }>();
+
 function safeWriteLS(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Quota exceeded or private mode — silently skip
-  }
+  const existing = pendingLsWrites.get(key);
+  if (existing) window.clearTimeout(existing.timer);
+  const timer = window.setTimeout(() => {
+    pendingLsWrites.delete(key);
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Quota exceeded or private mode — silently skip
+    }
+  }, 800);
+  pendingLsWrites.set(key, { value, timer });
 }
 
 // --- Tier 1: Synchronous localStorage accessors ---
@@ -92,6 +100,8 @@ export const fastCacheSync = {
   },
 
   clearAll: () => {
+    pendingLsWrites.forEach((entry) => window.clearTimeout(entry.timer));
+    pendingLsWrites.clear();
     try {
       Object.keys(localStorage).forEach((k) => {
         if (k.startsWith('care_fc_') || k === 'care_cached_profile') {

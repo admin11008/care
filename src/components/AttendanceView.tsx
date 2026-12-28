@@ -3,7 +3,7 @@ import { useCare } from '../context/CareContext';
 import { toggleAttendanceSlot } from '../services/careService';
 import type { AttendanceSlot, Member } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
-import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { getHierarchyIndex, getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -542,7 +542,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                   <div className="min-w-0">
                     <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
                     <p className="text-[11px] font-semibold text-violet-500 truncate">
-                      {fullHierarchy.units.find((u) => u.id === member.unitId)?.name || ''}
+                      {getHierarchyIndex(fullHierarchy).units.get(member.unitId)?.name || ''}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">

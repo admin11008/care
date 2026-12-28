@@ -1,9 +1,14 @@
 import type {
+  AgeNode,
+  AreaNode,
   CareUser,
+  GroupNode,
   HierarchyLevel,
   HierarchyState,
   LeaderAssignment,
   Member,
+  ProjectNode,
+  UnitNode,
 } from '../types/care';
 import { getAgeShortCode, getGroupShortCode, getUnitShortCode } from './ordering';
 
@@ -53,12 +58,29 @@ export function unitMatchesAssignment(
   }
 }
 
-/**
- * Filters out soft-deleted hierarchy nodes & members.
- * IMPORTANT: Members are NEVER removed/hidden just because a parent Unit/Group/Area/Project was deleted —
- * only members explicitly moved to Trash (`m.deleted === true`) are excluded from active views.
- */
-export function sanitizeHierarchy(state: HierarchyState): HierarchyState {
+// Cache sanitized structure arrays by reference so editing a single Member
+// NEVER re-filters 6,900+ Units or 2,300+ Groups!
+let lastSanitizeKey: {
+  projects: ProjectNode[];
+  areas: AreaNode[];
+  ages: AgeNode[];
+  groups: GroupNode[];
+  units: UnitNode[];
+} | null = null;
+let lastSanitizeVal: Omit<HierarchyState, 'members'> | null = null;
+
+function sanitizeStructure(state: HierarchyState): Omit<HierarchyState, 'members'> {
+  if (
+    lastSanitizeKey &&
+    lastSanitizeVal &&
+    lastSanitizeKey.projects === state.projects &&
+    lastSanitizeKey.areas === state.areas &&
+    lastSanitizeKey.ages === state.ages &&
+    lastSanitizeKey.groups === state.groups &&
+    lastSanitizeKey.units === state.units
+  ) {
+    return lastSanitizeVal;
+  }
   const projects = state.projects.filter((p) => !p.deleted);
   const projectIds = new Set(projects.map((p) => p.id));
   const areas = state.areas.filter((a) => !a.deleted && projectIds.has(a.projectId));
@@ -79,8 +101,26 @@ export function sanitizeHierarchy(state: HierarchyState): HierarchyState {
       ageIds.has(u.ageId) &&
       groupIds.has(u.groupId)
   );
+  lastSanitizeKey = {
+    projects: state.projects,
+    areas: state.areas,
+    ages: state.ages,
+    groups: state.groups,
+    units: state.units,
+  };
+  lastSanitizeVal = { projects, areas, ages, groups, units };
+  return lastSanitizeVal;
+}
+
+/**
+ * Filters out soft-deleted hierarchy nodes & members.
+ * IMPORTANT: Members are NEVER removed/hidden just because a parent Unit/Group/Area/Project was deleted —
+ * only members explicitly moved to Trash (`m.deleted === true`) are excluded from active views.
+ */
+export function sanitizeHierarchy(state: HierarchyState): HierarchyState {
+  const struct = sanitizeStructure(state);
   const members = state.members.filter((m) => !m.deleted);
-  return { projects, areas, ages, groups, units, members };
+  return { ...struct, members };
 }
 
 /**
@@ -90,10 +130,10 @@ export function sanitizeHierarchy(state: HierarchyState): HierarchyState {
  * - Pending/inactive users see nothing.
  */
 export function getScopedHierarchy(user: CareUser | null, rawState: HierarchyState): ScopedView {
-  const state = sanitizeHierarchy(rawState);
   if (!user || user.status === 'inactive') {
     return { projects: [], areas: [], ages: [], groups: [], units: [], members: [] };
   }
+  const state = sanitizeHierarchy(rawState);
   if (user.role === 'admin') {
     return state;
   }
@@ -178,13 +218,6 @@ export function getScopedHierarchy(user: CareUser | null, rawState: HierarchySta
 
 /**
  * Determines the primary "child tab" level for a leader so they get instant tabs!
- * Example:
- * - Group Leader -> tabs are Units inside their group (+ "All")
- * - Age Leader -> tabs are Groups (or Units) inside their age (+ "All")
- * - Area Leader -> tabs are Ages (+ "All")
- * - Project Leader -> tabs are Areas (+ "All")
- * - Unit Leader -> tabs are Units if multiple, else "All"
- * - Admin -> tabs are Projects (+ "All")
  */
 export function getPrimaryTabLevel(user: CareUser | null): HierarchyLevel {
   if (!user || user.role === 'admin') return 'project';
@@ -207,38 +240,99 @@ export interface MemberHierarchyFields {
   unitFull: string;
 }
 
-// Cached O(1) lookup Maps per HierarchyState object — eliminates ~9,400-item `.find()` scans per row!
-const HIERARCHY_MAPS_CACHE = new WeakMap<
-  HierarchyState,
-  {
-    projects: Map<string, HierarchyState['projects'][number]>;
-    areas: Map<string, HierarchyState['areas'][number]>;
-    ages: Map<string, HierarchyState['ages'][number]>;
-    groups: Map<string, HierarchyState['groups'][number]>;
-    units: Map<string, HierarchyState['units'][number]>;
-  }
->();
+export interface HierarchyIndex {
+  projects: Map<string, ProjectNode>;
+  areas: Map<string, AreaNode>;
+  ages: Map<string, AgeNode>;
+  groups: Map<string, GroupNode>;
+  units: Map<string, UnitNode>;
+  activeProjects: ProjectNode[];
+  areasByProject: Map<string, AreaNode[]>;
+  agesByArea: Map<string, AgeNode[]>;
+  groupsByAge: Map<string, GroupNode[]>;
+  unitsByGroup: Map<string, UnitNode[]>;
+}
 
-function getHierarchyMaps(state: HierarchyState) {
-  let maps = HIERARCHY_MAPS_CACHE.get(state);
-  if (!maps) {
-    maps = {
-      projects: new Map(state.projects.map((p) => [p.id, p])),
-      areas: new Map(state.areas.map((a) => [a.id, a])),
-      ages: new Map(state.ages.map((a) => [a.id, a])),
-      groups: new Map(state.groups.map((g) => [g.id, g])),
-      units: new Map(state.units.map((u) => [u.id, u])),
-    };
-    HIERARCHY_MAPS_CACHE.set(state, maps);
+const HIERARCHY_INDEX_CACHE = new WeakMap<HierarchyState, HierarchyIndex>();
+
+/**
+ * O(1) indexed lookup maps AND parent-grouped active child arrays, cached per HierarchyState.
+ * Eliminates 500,000+ `.filter()` / `.find()` iterations per render inside MembersView & tables!
+ */
+export function getHierarchyIndex(state: HierarchyState): HierarchyIndex {
+  let idx = HIERARCHY_INDEX_CACHE.get(state);
+  if (idx) return idx;
+
+  const projects = new Map<string, ProjectNode>();
+  const areas = new Map<string, AreaNode>();
+  const ages = new Map<string, AgeNode>();
+  const groups = new Map<string, GroupNode>();
+  const units = new Map<string, UnitNode>();
+
+  const activeProjects: ProjectNode[] = [];
+  const areasByProject = new Map<string, AreaNode[]>();
+  const agesByArea = new Map<string, AgeNode[]>();
+  const groupsByAge = new Map<string, GroupNode[]>();
+  const unitsByGroup = new Map<string, UnitNode[]>();
+
+  for (const p of state.projects) {
+    projects.set(p.id, p);
+    if (!p.deleted) activeProjects.push(p);
   }
-  return maps;
+  for (const a of state.areas) {
+    areas.set(a.id, a);
+    if (!a.deleted) {
+      let arr = areasByProject.get(a.projectId);
+      if (!arr) { arr = []; areasByProject.set(a.projectId, arr); }
+      arr.push(a);
+    }
+  }
+  for (const ag of state.ages) {
+    ages.set(ag.id, ag);
+    if (!ag.deleted) {
+      let arr = agesByArea.get(ag.areaId);
+      if (!arr) { arr = []; agesByArea.set(ag.areaId, arr); }
+      arr.push(ag);
+    }
+  }
+  for (const g of state.groups) {
+    groups.set(g.id, g);
+    if (!g.deleted) {
+      let arr = groupsByAge.get(g.ageId);
+      if (!arr) { arr = []; groupsByAge.set(g.ageId, arr); }
+      arr.push(g);
+    }
+  }
+  for (const u of state.units) {
+    units.set(u.id, u);
+    if (!u.deleted) {
+      let arr = unitsByGroup.get(u.groupId);
+      if (!arr) { arr = []; unitsByGroup.set(u.groupId, arr); }
+      arr.push(u);
+    }
+  }
+
+  idx = {
+    projects,
+    areas,
+    ages,
+    groups,
+    units,
+    activeProjects,
+    areasByProject,
+    agesByArea,
+    groupsByAge,
+    unitsByGroup,
+  };
+  HIERARCHY_INDEX_CACHE.set(state, idx);
+  return idx;
 }
 
 export function getMemberHierarchyFields(
   member: Member,
   state: HierarchyState
 ): MemberHierarchyFields {
-  const maps = getHierarchyMaps(state);
+  const maps = getHierarchyIndex(state);
   const ageNode = maps.ages.get(member.ageId);
   const groupNode = maps.groups.get(member.groupId);
   const unitNode = maps.units.get(member.unitId);

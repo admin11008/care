@@ -212,9 +212,15 @@ export async function createHierarchyNode(
 export async function renameHierarchyNode(
   level: HierarchyLevel,
   id: string,
-  name: string
+  name: string,
+  identity?: { code?: string; orderIndex?: number }
 ): Promise<void> {
-  await updateDoc(doc(db, collectionForLevel(level), id), { name: name.trim() });
+  const patch: Record<string, unknown> = { name: name.trim() };
+  if (identity?.code !== undefined) patch.code = identity.code;
+  if (typeof identity?.orderIndex === 'number' && identity.orderIndex > 0) {
+    patch.orderIndex = identity.orderIndex;
+  }
+  await updateDoc(doc(db, collectionForLevel(level), id), patch);
 }
 
 /**

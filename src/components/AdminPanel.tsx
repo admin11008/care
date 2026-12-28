@@ -838,7 +838,9 @@ export const AdminPanel: React.FC = () => {
                 setNewGroupName('');
                 setSelGroup(id);
               }}
-              onRename={(id, nextName) => renameHierarchyNode('group', id, nextName)}
+              onRename={(id, nextName, identity) =>
+                renameHierarchyNode('group', id, nextName, identity)
+              }
               onDelete={(item) =>
                 askConfirm(
                   'Confirm?',
@@ -887,7 +889,9 @@ export const AdminPanel: React.FC = () => {
                 setNewUnitName('');
                 setSelUnit(id);
               }}
-              onRename={(id, nextName) => renameHierarchyNode('unit', id, nextName)}
+              onRename={(id, nextName, identity) =>
+                renameHierarchyNode('unit', id, nextName, identity)
+              }
               onDelete={(item) =>
                 askConfirm(
                   'Confirm?',
@@ -1487,7 +1491,11 @@ interface HierarchyColumnProps {
   placeholder: string;
   canAdd: boolean;
   onAdd: () => Promise<void>;
-  onRename: (id: string, nextName: string) => Promise<void>;
+  onRename: (
+    id: string,
+    nextName: string,
+    identity?: { code?: string; orderIndex?: number }
+  ) => Promise<void>;
   onDelete: (item: { id: string; name: string }) => void;
 }
 
@@ -1509,7 +1517,48 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState('');
+  const [editNum, setEditNum] = useState('');
   const [adding, setAdding] = useState(false);
+
+  const findFirstMissingSlot = (excludeId: string): number => {
+    const used = new Set<number>();
+    items.forEach((it) => {
+      if (it.id === excludeId) return;
+      const idx =
+        codeKind === 'group'
+          ? getGroupOrderIndex(it)
+          : codeKind === 'unit'
+          ? getUnitOrderIndex(it)
+          : 999;
+      if (idx > 0 && idx < 900) used.add(idx);
+    });
+    let n = 1;
+    while (used.has(n)) n += 1;
+    return n;
+  };
+
+  const commitEdit = async (item: { id: string; name: string; code?: string; orderIndex?: number }) => {
+    const trimmed = editVal.trim();
+    if (codeKind === 'group' || codeKind === 'unit') {
+      const parsedNum = parseInt(editNum, 10);
+      const fallbackNum = parseInt(getNumberAndCustomName(item, codeKind).num, 10);
+      const finalNum =
+        Number.isFinite(parsedNum) && parsedNum > 0
+          ? parsedNum
+          : Number.isFinite(fallbackNum) && fallbackNum > 0
+          ? fallbackNum
+          : findFirstMissingSlot(item.id);
+      const prefix = codeKind === 'group' ? 'G' : 'U';
+      const defaultName = `${codeKind === 'group' ? 'Group' : 'Unit'} ${finalNum}`;
+      await onRename(item.id, trimmed || defaultName, {
+        code: `${prefix}${finalNum}`,
+        orderIndex: finalNum,
+      });
+    } else if (trimmed) {
+      await onRename(item.id, trimmed);
+    }
+    setEditingId(null);
+  };
 
   return (
     <div className="care-card rounded-3xl p-4 flex flex-col">
@@ -1569,37 +1618,42 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
             >
               {isEditing ? (
                 <div className="flex items-center gap-1.5 flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
-                  {codeKind && (
+                  {codeKind === 'group' || codeKind === 'unit' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      value={editNum}
+                      onChange={(e) => setEditNum(e.target.value)}
+                      onKeyDown={async (e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          await commitEdit(item);
+                        } else if (e.key === 'Escape') {
+                          setEditingId(null);
+                        }
+                      }}
+                      placeholder="#"
+                      title="Fixed number (e.g. 1)"
+                      className="w-11 px-1 py-0.5 rounded bg-white text-slate-900 border border-amber-400 text-center text-xs font-extrabold outline-none shrink-0"
+                    />
+                  ) : codeKind === 'age' ? (
                     <span
                       className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold shrink-0 ${
                         active
                           ? 'bg-black/25 border border-white/45 text-white'
-                          : codeKind === 'age'
-                          ? 'bg-sky-50 border border-sky-300 text-sky-900'
-                          : codeKind === 'group'
-                          ? 'bg-amber-50 border border-amber-400 text-amber-900'
-                          : 'bg-emerald-50 border border-emerald-400 text-emerald-900'
+                          : 'bg-sky-50 border border-sky-300 text-sky-900'
                       }`}
                     >
-                      {codeKind === 'age'
-                        ? getAgeShortCode(item)
-                        : getNumberAndCustomName(item, codeKind).num}
+                      {getAgeShortCode(item)}
                     </span>
-                  )}
+                  ) : null}
                   <input
                     value={editVal}
                     onChange={(e) => setEditVal(e.target.value)}
                     onKeyDown={async (e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
-                        const trimmed = editVal.trim();
-                        if (codeKind === 'group' || codeKind === 'unit') {
-                          const num = getNumberAndCustomName(item, codeKind).num;
-                          await onRename(item.id, trimmed || `${codeKind === 'group' ? 'Group' : 'Unit'} ${num}`);
-                        } else if (trimmed) {
-                          await onRename(item.id, trimmed);
-                        }
-                        setEditingId(null);
+                        await commitEdit(item);
                       } else if (e.key === 'Escape') {
                         setEditingId(null);
                       }
@@ -1673,14 +1727,7 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                       type="button"
                       onClick={async (e) => {
                         e.stopPropagation();
-                        const trimmed = editVal.trim();
-                        if (codeKind === 'group' || codeKind === 'unit') {
-                          const num = getNumberAndCustomName(item, codeKind).num;
-                          await onRename(item.id, trimmed || `${codeKind === 'group' ? 'Group' : 'Unit'} ${num}`);
-                        } else if (trimmed) {
-                          await onRename(item.id, trimmed);
-                        }
-                        setEditingId(null);
+                        await commitEdit(item);
                       }}
                       className="p-1 rounded-lg bg-emerald-500 text-white cursor-pointer"
                     >
@@ -1705,9 +1752,17 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                         e.stopPropagation();
                         setEditingId(item.id);
                         if (codeKind === 'group' || codeKind === 'unit') {
-                          setEditVal(getNumberAndCustomName(item, codeKind).customName);
+                          const info = getNumberAndCustomName(item, codeKind);
+                          setEditVal(info.customName);
+                          const existingIdx = parseInt(info.num, 10);
+                          setEditNum(
+                            Number.isFinite(existingIdx) && existingIdx > 0
+                              ? String(existingIdx)
+                              : String(findFirstMissingSlot(item.id))
+                          );
                         } else {
                           setEditVal(item.name);
+                          setEditNum('');
                         }
                       }}
                       className={`p-1 rounded-lg transition-colors cursor-pointer ${

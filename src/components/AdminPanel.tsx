@@ -248,10 +248,122 @@ export const AdminPanel: React.FC = () => {
     }
   }, [activeProjects, selProject]);
 
-  // Leader assignment inline state
+  // Leader assignment inline cascading state (super fast & phone-friendly!)
   const [appointingUid, setAppointingUid] = useState<string | null>(null);
   const [assignLevel, setAssignLevel] = useState<HierarchyLevel>('unit');
-  const [assignNodeId, setAssignNodeId] = useState<string>('');
+  const [assignProjId, setAssignProjId] = useState<string>('');
+  const [assignAreaId, setAssignAreaId] = useState<string>('');
+  const [assignAgeId, setAssignAgeId] = useState<string>('');
+  const [assignGroupId, setAssignGroupId] = useState<string>('');
+  const [assignUnitId, setAssignUnitId] = useState<string>('');
+  const [assignSaving, setAssignSaving] = useState(false);
+
+  // Derived cascading lists (always valid, max 10–11 items per step instead of 3,300!)
+  const effAssignProjId = useMemo(
+    () => (activeProjects.some((p) => p.id === assignProjId) ? assignProjId : activeProjects[0]?.id || ''),
+    [activeProjects, assignProjId]
+  );
+  const assignAreaOpts = useMemo(
+    () => activeAreas.filter((a) => a.projectId === effAssignProjId),
+    [activeAreas, effAssignProjId]
+  );
+  const effAssignAreaId = useMemo(
+    () => (assignAreaOpts.some((a) => a.id === assignAreaId) ? assignAreaId : assignAreaOpts[0]?.id || ''),
+    [assignAreaOpts, assignAreaId]
+  );
+  const assignAgeOpts = useMemo(
+    () => activeAges.filter((ag) => ag.areaId === effAssignAreaId),
+    [activeAges, effAssignAreaId]
+  );
+  const effAssignAgeId = useMemo(
+    () => (assignAgeOpts.some((ag) => ag.id === assignAgeId) ? assignAgeId : assignAgeOpts[0]?.id || ''),
+    [assignAgeOpts, assignAgeId]
+  );
+  const assignGroupOpts = useMemo(
+    () => activeGroups.filter((g) => g.ageId === effAssignAgeId),
+    [activeGroups, effAssignAgeId]
+  );
+  const effAssignGroupId = useMemo(
+    () => (assignGroupOpts.some((g) => g.id === assignGroupId) ? assignGroupId : assignGroupOpts[0]?.id || ''),
+    [assignGroupOpts, assignGroupId]
+  );
+  const assignUnitOpts = useMemo(
+    () => activeUnits.filter((u) => u.groupId === effAssignGroupId),
+    [activeUnits, effAssignGroupId]
+  );
+  const effAssignUnitId = useMemo(
+    () => (assignUnitOpts.some((u) => u.id === assignUnitId) ? assignUnitId : assignUnitOpts[0]?.id || ''),
+    [assignUnitOpts, assignUnitId]
+  );
+
+  // Resolved appointment target for preview & saving
+  const resolvedAssignment = useMemo<{
+    nodeId: string;
+    nodeName: string;
+    meta: Partial<LeaderAssignment>;
+  } | null>(() => {
+    const p = activeProjects.find((x) => x.id === effAssignProjId);
+    const a = assignAreaOpts.find((x) => x.id === effAssignAreaId);
+    const ag = assignAgeOpts.find((x) => x.id === effAssignAgeId);
+    const g = assignGroupOpts.find((x) => x.id === effAssignGroupId);
+    const u = assignUnitOpts.find((x) => x.id === effAssignUnitId);
+
+    if (assignLevel === 'project') {
+      if (!p) return null;
+      return { nodeId: p.id, nodeName: p.name, meta: {} };
+    }
+    if (assignLevel === 'area') {
+      if (!a) return null;
+      return { nodeId: a.id, nodeName: a.name, meta: { projectId: a.projectId } };
+    }
+    if (assignLevel === 'age') {
+      if (!ag) return null;
+      const code = getAgeShortCode(ag);
+      return {
+        nodeId: ag.id,
+        nodeName: a ? `${code} · ${a.name}` : code,
+        meta: { projectId: ag.projectId, areaId: ag.areaId },
+      };
+    }
+    if (assignLevel === 'group') {
+      if (!g) return null;
+      const gInfo = getNumberAndCustomName(g, 'group');
+      return {
+        nodeId: g.id,
+        nodeName: [gInfo.customName ? `G${gInfo.num} (${gInfo.customName})` : `G${gInfo.num}`, ag ? getAgeShortCode(ag) : '', a?.name]
+          .filter(Boolean)
+          .join(' · '),
+        meta: { projectId: g.projectId, areaId: g.areaId, ageId: g.ageId },
+      };
+    }
+    if (!u) return null;
+    const uInfo = getNumberAndCustomName(u, 'unit');
+    const gInfo = g ? getNumberAndCustomName(g, 'group') : null;
+    return {
+      nodeId: u.id,
+      nodeName: [
+        uInfo.customName ? `U${uInfo.num} (${uInfo.customName})` : `U${uInfo.num}`,
+        gInfo ? `G${gInfo.num}` : '',
+        ag ? getAgeShortCode(ag) : '',
+        a?.name,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      meta: { projectId: u.projectId, areaId: u.areaId, ageId: u.ageId, groupId: u.groupId },
+    };
+  }, [
+    assignLevel,
+    activeProjects,
+    assignAreaOpts,
+    assignAgeOpts,
+    assignGroupOpts,
+    assignUnitOpts,
+    effAssignProjId,
+    effAssignAreaId,
+    effAssignAgeId,
+    effAssignGroupId,
+    effAssignUnitId,
+  ]);
 
   const filteredAreas = useMemo(
     () => activeAreas.filter((a) => a.projectId === selProject),
@@ -273,103 +385,6 @@ export const AdminPanel: React.FC = () => {
     () => activeMembers.filter((m) => m.unitId === selUnit),
     [activeMembers, selUnit]
   );
-
-  const assignableNodes = useMemo(() => {
-    const dedupeByLabel = (
-      items: { id: string; label: string; sublabel?: string; meta: Record<string, string | undefined>; count?: number }[]
-    ) => {
-      const counts = new Map<string, number>();
-      items.forEach((it) => {
-        const k = `${it.label}||${it.sublabel || ''}`;
-        counts.set(k, (counts.get(k) || 0) + 1);
-      });
-      return items.map((it) => {
-        const k = `${it.label}||${it.sublabel || ''}`;
-        if ((counts.get(k) || 0) > 1 && typeof it.count === 'number') {
-          return {
-            ...it,
-            sublabel: `${it.sublabel ? `${it.sublabel} · ` : ''}${it.count} members (duplicate)`,
-          };
-        }
-        return it;
-      });
-    };
-
-    if (assignLevel === 'project') {
-      return dedupeByLabel(
-        activeProjects.map((p) => ({
-          id: p.id,
-          label: p.name,
-          count: activeMembers.filter((m) => m.projectId === p.id).length,
-          meta: {},
-        }))
-      );
-    }
-    if (assignLevel === 'area') {
-      return dedupeByLabel(
-        activeAreas.map((a) => {
-          const p = activeProjects.find((x) => x.id === a.projectId)?.name;
-          const sameAsProj = p && p.trim().toLowerCase() === a.name.trim().toLowerCase();
-          return {
-            id: a.id,
-            label: a.name,
-            sublabel: p && !sameAsProj ? `Main Zion: ${p}` : undefined,
-            count: activeMembers.filter((m) => m.areaId === a.id).length,
-            meta: { projectId: a.projectId },
-          };
-        })
-      );
-    }
-    if (assignLevel === 'age') {
-      return dedupeByLabel(
-        activeAges.map((ag) => {
-          const a = activeAreas.find((x) => x.id === ag.areaId)?.name;
-          const shortCode = getAgeShortCode(ag);
-          return {
-            id: ag.id,
-            label: a ? `${shortCode} · ${a}` : shortCode,
-            sublabel: ag.name,
-            count: activeMembers.filter((m) => m.ageId === ag.id).length,
-            meta: { projectId: ag.projectId, areaId: ag.areaId },
-          };
-        })
-      );
-    }
-    if (assignLevel === 'group') {
-      return dedupeByLabel(
-        activeGroups.map((g) => {
-          const ag = activeAges.find((x) => x.id === g.ageId);
-          const a = activeAreas.find((x) => x.id === g.areaId)?.name;
-          const gNum = stripPrefixNum(getGroupShortCode(g));
-          return {
-            id: g.id,
-            label: [gNum, ag ? getAgeShortCode(ag) : '', a].filter(Boolean).join(' · '),
-            sublabel: g.name,
-            count: activeMembers.filter((m) => m.groupId === g.id).length,
-            meta: { projectId: g.projectId, areaId: g.areaId, ageId: g.ageId },
-          };
-        })
-      );
-    }
-    return dedupeByLabel(
-      activeUnits.map((u) => {
-        const g = activeGroups.find((x) => x.id === u.groupId);
-        const ag = activeAges.find((x) => x.id === u.ageId);
-        const a = activeAreas.find((x) => x.id === u.areaId)?.name;
-        const uNum = stripPrefixNum(getUnitShortCode(u));
-        const gNum = g ? stripPrefixNum(getGroupShortCode(g)) : '';
-        return {
-          id: u.id,
-          label: [`U${uNum}`, gNum ? `G${gNum}` : '', ag ? getAgeShortCode(ag) : '', a]
-            .filter(Boolean)
-            .join(' · '),
-          sublabel: u.name,
-          count: activeMembers.filter((m) => m.unitId === u.id).length,
-          meta: { projectId: u.projectId, areaId: u.areaId, ageId: u.ageId, groupId: u.groupId },
-        };
-      })
-    );
-  }, [assignLevel, activeProjects, activeAreas, activeAges, activeGroups, activeUnits, activeMembers]);
 
   if (!careUser || careUser.role !== 'admin') return null;
 
@@ -408,28 +423,31 @@ export const AdminPanel: React.FC = () => {
   };
 
   const handleAddAssignment = async (target: CareUser) => {
-    const node = assignableNodes.find((n) => n.id === assignNodeId) || assignableNodes[0];
-    if (!node) return;
+    if (!resolvedAssignment || assignSaving) return;
     const exists = target.assignments.some(
-      (a) => a.level === assignLevel && a.nodeId === node.id
+      (a) => a.level === assignLevel && a.nodeId === resolvedAssignment.nodeId
     );
     if (exists) {
       setAppointingUid(null);
       return;
     }
-    const nextAssignment: LeaderAssignment = {
-      level: assignLevel,
-      nodeId: node.id,
-      nodeName: node.label,
-      ...node.meta,
-    };
-    await updateUserAccess(target.uid, {
-      role: target.role === 'admin' ? 'admin' : 'leader',
-      status: 'active',
-      assignments: [...target.assignments, nextAssignment],
-    });
-    setAppointingUid(null);
-    setAssignNodeId('');
+    setAssignSaving(true);
+    try {
+      const nextAssignment: LeaderAssignment = {
+        level: assignLevel,
+        nodeId: resolvedAssignment.nodeId,
+        nodeName: resolvedAssignment.nodeName,
+        ...resolvedAssignment.meta,
+      };
+      await updateUserAccess(target.uid, {
+        role: target.role === 'admin' ? 'admin' : 'leader',
+        status: 'active',
+        assignments: [...target.assignments, nextAssignment],
+      });
+      setAppointingUid(null);
+    } finally {
+      setAssignSaving(false);
+    }
   };
 
   const handleRemoveAssignment = async (target: CareUser, idx: number) => {
@@ -1062,7 +1080,6 @@ export const AdminPanel: React.FC = () => {
                       onClick={() => {
                         setAppointingUid(isAppointing ? null : u.uid);
                         setAssignLevel('unit');
-                        setAssignNodeId('');
                       }}
                       className="px-3 py-1.5 rounded-xl text-xs font-bold bg-pink-50 border border-pink-200 text-pink-700 hover:bg-pink-100 flex items-center gap-1 cursor-pointer"
                     >
@@ -1152,53 +1169,204 @@ export const AdminPanel: React.FC = () => {
                 )}
 
                 {isAppointing && (
-                  <div className="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 animate-pop">
-                    <CuteSelect
-                      value={assignLevel}
-                      tone="violet"
-                      menuTitle="Leader Level"
-                      className="py-2 sm:min-w-[205px]"
-                      onChange={(val) => {
-                        setAssignLevel(val as HierarchyLevel);
-                        setAssignNodeId('');
-                      }}
-                      options={[
-                        { value: 'project', label: 'Main Zion Leader', sublabel: 'e.g. Nellore' },
-                        { value: 'area', label: 'Zion Leader', sublabel: 'e.g. Muthukur' },
-                        { value: 'age', label: 'Age Leader', sublabel: 'e.g. Adult Male' },
-                        { value: 'group', label: 'Group Leader' },
-                        { value: 'unit', label: 'Unit Leader' },
-                      ]}
-                    />
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-purple-50/80 border-2 border-amber-400/70 space-y-3 animate-pop">
+                    {/* Step 1: Role / Level tap pills */}
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-extrabold text-violet-900 uppercase tracking-wide">
+                        1. Select Leader Role
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: 'project', label: 'Main Zion', cls: 'from-pink-600 to-rose-500' },
+                            { id: 'area', label: 'Zion', cls: 'from-violet-600 to-purple-500' },
+                            { id: 'age', label: 'Age', cls: 'from-sky-600 to-blue-500' },
+                            { id: 'group', label: 'Group', cls: 'from-amber-600 to-orange-500' },
+                            { id: 'unit', label: 'Unit', cls: 'from-emerald-600 to-teal-500' },
+                          ] as { id: HierarchyLevel; label: string; cls: string }[]
+                        ).map((lvl) => {
+                          const active = assignLevel === lvl.id;
+                          return (
+                            <button
+                              key={lvl.id}
+                              type="button"
+                              onClick={() => setAssignLevel(lvl.id)}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all ${
+                                active
+                                  ? `bg-gradient-to-r ${lvl.cls} text-white border-transparent shadow-sm scale-[1.03]`
+                                  : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
+                              }`}
+                            >
+                              {lvl.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
 
-                    <CuteSelect
-                      value={assignNodeId || assignableNodes[0]?.id || ''}
-                      tone="amber"
-                      menuTitle="Select Scope"
-                      className="flex-1 py-2"
-                      disabled={assignableNodes.length === 0}
-                      placeholder="No items created yet"
-                      onChange={setAssignNodeId}
-                      options={
-                        assignableNodes.length === 0
-                          ? [{ value: '', label: 'No items created at this level yet' }]
-                          : assignableNodes.map((n) => ({
-                              value: n.id,
-                              label: n.label,
-                              sublabel: n.sublabel,
-                            }))
-                      }
-                    />
+                    {/* Step 2: Fast Cascading Pickers (zero 3,000-item lists!) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-extrabold text-pink-700 uppercase">
+                          Main Zion
+                        </label>
+                        <CuteSelect
+                          value={effAssignProjId}
+                          tone="pink"
+                          menuTitle="Main Zion"
+                          className="mt-1 w-full py-2"
+                          onChange={(v) => {
+                            setAssignProjId(v);
+                            setAssignAreaId('');
+                            setAssignAgeId('');
+                            setAssignGroupId('');
+                            setAssignUnitId('');
+                          }}
+                          options={activeProjects.map((p) => ({ value: p.id, label: p.name }))}
+                        />
+                      </div>
 
-                    <button
-                      type="button"
-                      disabled={assignableNodes.length === 0}
-                      onClick={() => handleAddAssignment(u)}
-                      className="care-btn-primary px-4 py-2 rounded-xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      Save Appointment
-                    </button>
+                      {assignLevel !== 'project' && (
+                        <div>
+                          <label className="text-[10px] font-extrabold text-violet-700 uppercase">
+                            Zion
+                          </label>
+                          <CuteSelect
+                            value={effAssignAreaId}
+                            tone="violet"
+                            menuTitle="Zion"
+                            className="mt-1 w-full py-2"
+                            disabled={assignAreaOpts.length === 0}
+                            placeholder="No Zions"
+                            onChange={(v) => {
+                              setAssignAreaId(v);
+                              setAssignAgeId('');
+                              setAssignGroupId('');
+                              setAssignUnitId('');
+                            }}
+                            options={assignAreaOpts.map((a) => ({ value: a.id, label: a.name }))}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Step 3: One-tap Age Pills */}
+                    {(assignLevel === 'age' || assignLevel === 'group' || assignLevel === 'unit') && (
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-extrabold text-sky-700 uppercase">Age</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {assignAgeOpts.map((ag) => {
+                            const active = effAssignAgeId === ag.id;
+                            return (
+                              <button
+                                key={ag.id}
+                                type="button"
+                                onClick={() => {
+                                  setAssignAgeId(ag.id);
+                                  setAssignGroupId('');
+                                  setAssignUnitId('');
+                                }}
+                                title={ag.name}
+                                className={`min-w-[44px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-sky-600 text-white border-sky-700 shadow-sm'
+                                    : 'bg-white border-sky-300 text-sky-900 hover:bg-sky-50'
+                                }`}
+                              >
+                                {getAgeShortCode(ag)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Step 4: One-tap Group Pills */}
+                    {(assignLevel === 'group' || assignLevel === 'unit') && (
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-extrabold text-amber-800 uppercase">Group</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {assignGroupOpts.map((g) => {
+                            const active = effAssignGroupId === g.id;
+                            const info = getNumberAndCustomName(g, 'group');
+                            return (
+                              <button
+                                key={g.id}
+                                type="button"
+                                onClick={() => {
+                                  setAssignGroupId(g.id);
+                                  setAssignUnitId('');
+                                }}
+                                title={g.name}
+                                className={`min-w-[40px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-amber-500 text-white border-amber-700 shadow-sm'
+                                    : 'bg-white border-amber-400 text-amber-900 hover:bg-amber-50'
+                                }`}
+                              >
+                                {info.compactLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Step 5: One-tap Unit Pills */}
+                    {assignLevel === 'unit' && (
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-extrabold text-emerald-800 uppercase">Unit</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {assignUnitOpts.map((un) => {
+                            const active = effAssignUnitId === un.id;
+                            const info = getNumberAndCustomName(un, 'unit');
+                            return (
+                              <button
+                                key={un.id}
+                                type="button"
+                                onClick={() => setAssignUnitId(un.id)}
+                                title={un.name}
+                                className={`min-w-[46px] px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
+                                    : 'bg-white border-emerald-400 text-emerald-900 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {info.compactLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Live Preview + Phone-friendly Save / Cancel Buttons */}
+                    <div className="pt-2 border-t border-amber-300/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="text-xs font-extrabold text-indigo-950 truncate">
+                        <span className="text-[10px] uppercase text-pink-600 mr-1.5">
+                          {LEVEL_LABELS[assignLevel].singular} Leader:
+                        </span>
+                        {resolvedAssignment?.nodeName || 'Select scope'}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setAppointingUid(null)}
+                          className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-extrabold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!resolvedAssignment || assignSaving}
+                          onClick={() => handleAddAssignment(u)}
+                          className="flex-1 sm:flex-initial care-btn-primary px-4 py-2 rounded-xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          {assignSaving ? 'Saving...' : 'Save Appointment'}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

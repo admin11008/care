@@ -1316,10 +1316,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             </div>
           </div>
 
-          <div className="rounded-3xl bg-white border-2 border-purple-100 shadow-sm overflow-hidden">
-            <div className="overflow-auto max-h-[calc(100vh-16px)] lg:max-h-[calc(100vh-20px)] care-scroll">
+          <div className="-mx-3 sm:-mx-6 lg:-mx-8 bg-white border-y-2 border-amber-400/70">
+            <div className="overflow-x-auto lg:overflow-x-visible care-scroll">
               <table className="w-full table-fixed text-xs border-collapse">
-                <thead className="sticky top-0 z-40">
+                <thead className="sticky top-0 z-40 shadow-md">
                   <tr className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 text-amber-50 border-b-2 border-amber-400/70">
                     {canManage && (
                       <th

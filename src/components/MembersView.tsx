@@ -287,7 +287,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     window.addEventListener('touchend', cleanup);
   };
 
-  const canManage = Boolean(careUser && (careUser.role === 'admin' || careUser.canAddMembers));
+  const isAdmin = careUser?.role === 'admin';
+  const canManage = Boolean(careUser && (isAdmin || careUser.canAddMembers));
 
   const togglePinCol = (key: MemberColKey) => {
     setPinnedCols((prev) => {
@@ -327,14 +328,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
   const pinnedLeftOffsets = useMemo(() => {
     const map: Partial<Record<MemberColKey, number>> = {};
-    let offset = (canManage ? CHECKBOX_COL_W : 0) + SLNO_COL_W;
+    let offset = (isAdmin ? CHECKBOX_COL_W : 0) + SLNO_COL_W;
     visiblePinnedCols.forEach((k) => {
       map[k] = offset;
       const meta = ALL_MEMBER_COLS.find((c) => c.key === k);
       offset += meta ? getEffectiveColW(meta) : 96;
     });
     return map;
-  }, [visiblePinnedCols, manualWidths, canManage]);
+  }, [visiblePinnedCols, manualWidths, isAdmin]);
 
   const lastPinnedColKey =
     visiblePinnedCols.length > 0 ? visiblePinnedCols[visiblePinnedCols.length - 1] : null;
@@ -810,7 +811,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     if (Number.isFinite(parsedOrder) && parsedOrder > 0) {
       patch.order = parsedOrder;
     }
-    if (targetUnit && targetUnit.id !== m.unitId) {
+    if (isAdmin && targetUnit && targetUnit.id !== m.unitId) {
       patch.projectId = targetUnit.projectId;
       patch.areaId = targetUnit.areaId;
       patch.ageId = targetUnit.ageId;
@@ -863,7 +864,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               className="w-full sm:w-44 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
             />
           </div>
-          {canManage && (
+          {isAdmin && (
             <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-amber-50/80 border border-amber-400/70">
               <button
                 type="button"
@@ -905,7 +906,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               </button>
             </div>
           )}
-          {canManage && missingOrderUpdates.length > 0 && (
+          {isAdmin && missingOrderUpdates.length > 0 && (
             <button
               type="button"
               disabled={autoNumbering}
@@ -917,7 +918,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               {autoNumbering ? 'Saving...' : `Save Order # (${missingOrderUpdates.length})`}
             </button>
           )}
-          {canManage && baseScopedMembers.length > 0 && (
+          {isAdmin && baseScopedMembers.length > 0 && (
             <button
               type="button"
               onClick={handleResetOrdersToHistory}
@@ -958,7 +959,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           </button>
           <ViewModeBar value={viewMode} onChange={setViewMode} />
 
-          {canManage && selectedIds.size > 0 && (
+          {isAdmin && selectedIds.size > 0 && (
             <>
               <button
                 type="button"
@@ -1186,8 +1187,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         </form>
       )}
 
-      {/* Selection Helper Bar for Grid/List */}
-      {canManage && members.length > 0 && (viewMode === 'grid' || viewMode === 'list') && (
+      {/* Selection Helper Bar for Grid/List (Admin Only) */}
+      {isAdmin && members.length > 0 && (viewMode === 'grid' || viewMode === 'list') && (
         <div className="flex items-center justify-between px-2 text-xs font-bold text-slate-500">
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <input
@@ -1262,7 +1263,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               <table className="w-full table-fixed text-xs border-collapse">
                 <thead className="sticky top-0 z-40 shadow-md">
                   <tr className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 text-amber-50 border-b-2 border-amber-400/70">
-                    {canManage && (
+                    {isAdmin && (
                       <th
                         style={{
                           left: 0,
@@ -1282,7 +1283,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                     )}
                     <th
                       style={{
-                        left: `${canManage ? CHECKBOX_COL_W : 0}px`,
+                        left: `${isAdmin ? CHECKBOX_COL_W : 0}px`,
                         width: `${SLNO_COL_W}px`,
                         minWidth: `${SLNO_COL_W}px`,
                         maxWidth: `${SLNO_COL_W}px`,
@@ -1390,7 +1391,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
                   {/* Row 2: Excel-style Per-Column Search & Filter Bar */}
                   <tr className="bg-purple-50 border-b-2 border-amber-400/70">
-                    {canManage && (
+                    {isAdmin && (
                       <th
                         style={{
                           left: 0,
@@ -1404,7 +1405,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                     )}
                     <th
                       style={{
-                        left: `${canManage ? CHECKBOX_COL_W : 0}px`,
+                        left: `${isAdmin ? CHECKBOX_COL_W : 0}px`,
                         width: `${SLNO_COL_W}px`,
                         minWidth: `${SLNO_COL_W}px`,
                         maxWidth: `${SLNO_COL_W}px`,
@@ -1563,7 +1564,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                   {members.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={orderedCols.length + (canManage ? 1 : 0) + 1}
+                        colSpan={orderedCols.length + (isAdmin ? 1 : 0) + 1}
                         className="py-8 text-center text-xs font-bold text-slate-600"
                       >
                         No members match your column filter.
@@ -1581,7 +1582,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           checked ? 'bg-pink-50/60' : ''
                         }`}
                       >
-                        {canManage && (
+                        {isAdmin && (
                           <td
                             style={{
                               left: 0,
@@ -1600,7 +1601,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                         )}
                         <td
                           style={{
-                            left: `${canManage ? CHECKBOX_COL_W : 0}px`,
+                            left: `${isAdmin ? CHECKBOX_COL_W : 0}px`,
                             width: `${SLNO_COL_W}px`,
                             minWidth: `${SLNO_COL_W}px`,
                             maxWidth: `${SLNO_COL_W}px`,
@@ -1636,9 +1637,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <span className="font-extrabold text-slate-800 block truncate" title={m.name}>{m.name}</span>
                             );
                           } else if (col.key === 'project') {
-                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const pool = fullHierarchy;
                             const projOpts = pool.projects.filter((p) => !p.deleted);
-                            content = canManage ? (
+                            content = isAdmin ? (
                               <CuteSelect
                                 value={m.projectId}
                                 onChange={(val) => handleInlineHierarchyChange(m, 'project', val)}
@@ -1654,11 +1655,11 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'area') {
-                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const pool = fullHierarchy;
                             const areaOpts = pool.areas.filter(
                               (a) => a.projectId === m.projectId && !a.deleted
                             );
-                            content = canManage ? (
+                            content = isAdmin ? (
                               <CuteSelect
                                 value={m.areaId}
                                 onChange={(val) => handleInlineHierarchyChange(m, 'area', val)}
@@ -1674,11 +1675,11 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'age') {
-                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const pool = fullHierarchy;
                             const ageOpts = pool.ages.filter(
                               (ag) => ag.areaId === m.areaId && !ag.deleted
                             );
-                            content = canManage ? (
+                            content = isAdmin ? (
                               <CuteSelect
                                 value={m.ageId}
                                 onChange={(val) => handleInlineHierarchyChange(m, 'age', val)}
@@ -1703,11 +1704,11 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'group') {
-                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const pool = fullHierarchy;
                             const rowGroups = pool.groups.filter(
                               (g) => g.ageId === m.ageId && !g.deleted
                             );
-                            content = canManage ? (
+                            content = isAdmin ? (
                               <CuteSelect
                                 value={m.groupId}
                                 onChange={(val) => handleInlineHierarchyChange(m, 'group', val)}
@@ -1736,11 +1737,11 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </span>
                             );
                           } else if (col.key === 'unit') {
-                            const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
+                            const pool = fullHierarchy;
                             const rowUnits = pool.units.filter(
                               (u) => u.groupId === m.groupId && !u.deleted
                             );
-                            content = canManage ? (
+                            content = isAdmin ? (
                               <CuteSelect
                                 value={m.unitId}
                                 onChange={(val) => handleInlineHierarchyChange(m, 'unit', val)}
@@ -1827,30 +1828,34 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               </div>
                             ) : (
                               <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => setShiftTargets([m])}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
-                                  title="Shift to another Unit/Zion"
-                                >
-                                  <ArrowRightLeft className="w-3.5 h-3.5" />
-                                </button>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setShiftTargets([m])}
+                                    className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                                    title="Shift to another Unit/Zion (Admin only)"
+                                  >
+                                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => startEdit(m)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
-                                  title="Edit"
+                                  title="Edit Name / Phone"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                                  title="Move to Trash"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
+                                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                    title="Move to Trash (Admin only)"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                               </div>
                             );
                           }
@@ -1902,7 +1907,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                 }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  {canManage && (
+                  {isAdmin && (
                     <input
                       type="checkbox"
                       checked={checked}
@@ -1971,30 +1976,34 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       </>
                     ) : (
                       <>
-                              <button
-                                type="button"
-                                onClick={() => setShiftTargets([m])}
-                                className="p-1.5 rounded-lg text-slate-600 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
-                                title="Shift"
-                              >
-                                <ArrowRightLeft className="w-3.5 h-3.5" />
-                              </button>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShiftTargets([m])}
+                                  className="p-1.5 rounded-lg text-slate-600 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                                  title="Shift (Admin only)"
+                                >
+                                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => startEdit(m)}
                                 className="p-1.5 rounded-lg text-slate-600 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
-                                title="Edit"
+                                title="Edit Name / Phone"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
-                                className="p-1.5 rounded-lg text-slate-600 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                                title="Move to Trash"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
+                                  className="p-1.5 rounded-lg text-slate-600 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                  title="Move to Trash (Admin only)"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                       </>
                     )}
                   </div>
@@ -2015,7 +2024,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  {canManage && (
+                  {isAdmin && (
                     <input
                       type="checkbox"
                       checked={checked}
@@ -2043,13 +2052,13 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       {m.phone}
                     </a>
                   )}
-                  {canManage && (
+                  {isAdmin && (
                     <>
                       <button
                         type="button"
                         onClick={() => setShiftTargets([m])}
                         className="p-1.5 rounded-lg text-slate-600 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
-                        title="Shift"
+                        title="Shift (Admin only)"
                       >
                         <ArrowRightLeft className="w-3.5 h-3.5" />
                       </button>
@@ -2057,6 +2066,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                         type="button"
                         onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
                         className="p-1.5 rounded-lg text-slate-600 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Move to Trash (Admin only)"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

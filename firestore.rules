@@ -735,10 +735,21 @@ service cloud.firestore {
         isValidMember(request.resource.data) &&
         createdByMatchesAuthOnCreate(request.resource.data) &&
         deletedByMatchesAuthOnCreate(request.resource.data);
+      // Updates:
+      // - Active admins may update any allowed member field (moving units, soft-deleting, notes, etc.).
+      // - Non-admin leaders with canAddMembers may ONLY change name, order, and phone.
       allow update: if canManageMembers() &&
         isValidMember(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
-        deletedByMatchesAuthOnUpdate();
+        deletedByMatchesAuthOnUpdate() &&
+        (
+          isActiveAdmin() ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name',
+            'order',
+            'phone'
+          ])
+        );
       allow delete: if isActiveAdmin();
     }
 

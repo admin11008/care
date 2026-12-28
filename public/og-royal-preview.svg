@@ -21,58 +21,81 @@
       <stop offset="45%" stop-color="#FDE68A"/>
       <stop offset="100%" stop-color="#D4AF37"/>
     </linearGradient>
-    <linearGradient id="heartFill" x1="180" y1="180" x2="430" y2="440" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7E22CE"/>
-      <stop offset="55%" stop-color="#4C1D95"/>
-      <stop offset="100%" stop-color="#1E1B4B"/>
+    <linearGradient id="woolGrad" x1="160" y1="120" x2="350" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E7DBC2"/>
     </linearGradient>
-    <linearGradient id="starFill" x1="270" y1="250" x2="360" y2="360" gradientUnits="userSpaceOnUse">
+    <linearGradient id="faceGrad" x1="200" y1="200" x2="312" y2="335" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5EA"/>
+      <stop offset="100%" stop-color="#F2D7BE"/>
+    </linearGradient>
+    <linearGradient id="crownGrad" x1="210" y1="90" x2="302" y2="155" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFBEB"/>
-      <stop offset="50%" stop-color="#FDE047"/>
+      <stop offset="45%" stop-color="#FDE047"/>
       <stop offset="100%" stop-color="#D4AF37"/>
     </linearGradient>
-    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="10" stdDeviation="18" flood-color="#D4AF37" flood-opacity="0.45"/>
-    </filter>
   </defs>
 
-  <!-- Deep Royal Background -->
   <rect width="1200" height="630" fill="url(#bg)"/>
   <circle cx="315" cy="315" r="290" fill="url(#goldHalo)"/>
-
-  <!-- Double-Etched Royal Gold Border Frame -->
   <rect x="28" y="28" width="1144" height="574" rx="34" stroke="url(#goldStroke)" stroke-width="5" fill="none"/>
   <rect x="44" y="44" width="1112" height="542" rx="26" stroke="#FDE68A" stroke-width="1.5" fill="none" opacity="0.42"/>
 
-  <!-- Subtle Corner Royal Sparkles -->
-  <path d="M96 90 L101 103 L114 108 L101 113 L96 126 L91 113 L78 108 L91 103 Z" fill="#FDE68A" opacity="0.85"/>
-  <path d="M1104 90 L1109 103 L1122 108 L1109 113 L1104 126 L1099 113 L1086 108 L1099 103 Z" fill="#FDE68A" opacity="0.85"/>
-  <path d="M1104 504 L1109 517 L1122 522 L1109 527 L1104 540 L1099 527 L1086 522 L1099 517 Z" fill="#D4AF37" opacity="0.75"/>
-  <path d="M96 504 L101 517 L114 522 L101 527 L96 540 L91 527 L78 522 L91 517 Z" fill="#D4AF37" opacity="0.75"/>
-
-  <!-- Left Crest: Royal Care Emblem -->
+  <!-- Left Crest: Cute Royal Lamb -->
   <g transform="translate(115, 115) scale(0.78)">
     <rect x="20" y="20" width="472" height="472" rx="116" fill="#17123B" stroke="url(#goldStroke)" stroke-width="10"/>
     <rect x="42" y="42" width="428" height="428" rx="96" stroke="#FDE68A" stroke-width="2" fill="none" opacity="0.35"/>
-    <g filter="url(#glow)">
-      <path d="M256 414 C250 414 244 411 239 407 C160 344 104 290 104 214 C104 156 149 112 204 112 C228 112 246 122 256 135 C266 122 284 112 308 112 C363 112 408 156 408 214 C408 290 352 344 273 407 C268 411 262 414 256 414 Z" fill="url(#heartFill)" stroke="url(#goldStroke)" stroke-width="14"/>
+    <rect x="194" y="388" width="32" height="28" rx="14" fill="#6D4C41"/>
+    <rect x="286" y="388" width="32" height="28" rx="14" fill="#6D4C41"/>
+    <g fill="url(#woolGrad)">
+      <circle cx="204" cy="348" r="56"/>
+      <circle cx="308" cy="348" r="56"/>
+      <circle cx="256" cy="364" r="62"/>
+      <circle cx="176" cy="336" r="36"/>
+      <circle cx="336" cy="336" r="36"/>
+      <circle cx="256" cy="322" r="66"/>
     </g>
-    <path d="M256 178 C263 224 276 237 322 244 C276 251 263 264 256 310 C249 264 236 251 190 244 C236 237 249 224 256 178 Z" fill="url(#starFill)"/>
-    <circle cx="256" cy="244" r="14" fill="#FFFBEB"/>
+    <g transform="rotate(-24 148 232)">
+      <ellipse cx="148" cy="232" rx="46" ry="26" fill="#F2D7BE" stroke="#C69A2F" stroke-width="3.5"/>
+      <ellipse cx="148" cy="234" rx="30" ry="13" fill="#F5A3B7" opacity="0.8"/>
+    </g>
+    <g transform="rotate(24 364 232)">
+      <ellipse cx="364" cy="232" rx="46" ry="26" fill="#F2D7BE" stroke="#C69A2F" stroke-width="3.5"/>
+      <ellipse cx="364" cy="234" rx="30" ry="13" fill="#F5A3B7" opacity="0.8"/>
+    </g>
+    <ellipse cx="256" cy="252" rx="88" ry="80" fill="url(#faceGrad)" stroke="#C69A2F" stroke-width="4"/>
+    <g fill="url(#woolGrad)">
+      <circle cx="204" cy="186" r="34"/>
+      <circle cx="308" cy="186" r="34"/>
+      <circle cx="236" cy="166" r="36"/>
+      <circle cx="276" cy="166" r="36"/>
+      <circle cx="256" cy="182" r="40"/>
+      <circle cx="176" cy="212" r="24"/>
+      <circle cx="336" cy="212" r="24"/>
+    </g>
+    <path d="M222 138 L216 96 L242 118 L256 84 L270 118 L296 96 L290 138 Z" fill="url(#crownGrad)" stroke="#9A6D12" stroke-width="3.5" stroke-linejoin="round"/>
+    <rect x="220" y="132" width="72" height="10" rx="5" fill="#D4AF37" stroke="#9A6D12" stroke-width="2.5"/>
+    <circle cx="256" cy="84" r="5" fill="#FFFBEB" stroke="#9A6D12" stroke-width="2"/>
+    <circle cx="216" cy="96" r="4.5" fill="#FFFBEB" stroke="#9A6D12" stroke-width="2"/>
+    <circle cx="296" cy="96" r="4.5" fill="#FFFBEB" stroke="#9A6D12" stroke-width="2"/>
+    <circle cx="256" cy="126" r="4.5" fill="#E11D48"/>
+    <circle cx="220" cy="248" r="14" fill="#1E1B4B"/>
+    <circle cx="215" cy="243" r="5.5" fill="#FFFFFF"/>
+    <circle cx="292" cy="248" r="14" fill="#1E1B4B"/>
+    <circle cx="287" cy="243" r="5.5" fill="#FFFFFF"/>
+    <ellipse cx="196" cy="272" rx="16" ry="10" fill="#FB7185" opacity="0.45"/>
+    <ellipse cx="316" cy="272" rx="16" ry="10" fill="#FB7185" opacity="0.45"/>
+    <path d="M256 276 C250 270 242 271 245 278 C247 283 253 287 256 289 C259 287 265 283 267 278 C270 271 262 270 256 276 Z" fill="#E1748E"/>
+    <path d="M242 296 C248 304 254 302 256 293 C258 302 264 304 270 296" stroke="#5A3936" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M256 368 C252 365 240 356 240 347 C240 340 246 336 251 339 C253.5 340.5 255 342.5 256 344 C257 342.5 258.5 340.5 261 339 C266 336 272 340 272 347 C272 356 260 365 256 368 Z" fill="url(#crownGrad)" stroke="#9A6D12" stroke-width="2.5"/>
   </g>
 
   <!-- Right Side Royal Typography -->
-  <text x="550" y="198" fill="#FDE68A" font-family="Georgia, serif" font-size="22" font-weight="700" letter-spacing="8" opacity="0.9">ROYAL FELLOWSHIP PORTAL</text>
+  <text x="550" y="198" fill="#FDE68A" font-family="Georgia, serif" font-size="18.5" font-weight="700" letter-spacing="1.6" opacity="0.95">FEED MY LAMB &amp; TAKE CARE OF MY SHEEP</text>
   <text x="546" y="302" fill="url(#titleGold)" font-family="Georgia, serif" font-size="112" font-weight="700" letter-spacing="14">CARE</text>
-
-  <!-- Gold Divider Line -->
-  <line x1="550" y1="336" x2="1060" y2="336" stroke="url(#goldStroke)" stroke-width="2.5" opacity="0.8"/>
-
-  <!-- Feature Summary -->
+  <line x1="550" y1="336" x2="1080" y2="336" stroke="url(#goldStroke)" stroke-width="2.5" opacity="0.8"/>
   <text x="550" y="388" fill="#F5F3FF" font-family="Segoe UI, Arial, sans-serif" font-size="27" font-weight="600">Worship · Tithe · Preaching · Visit</text>
   <text x="550" y="428" fill="#DDD6FE" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="500">Elohim Academy · Preaching Academy · Mission</text>
-
-  <!-- Domain Pill -->
   <rect x="550" y="466" width="295" height="52" rx="26" fill="#1E1B4B" stroke="url(#goldStroke)" stroke-width="2.5"/>
   <text x="697" y="500" text-anchor="middle" fill="#FDE68A" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" letter-spacing="1.5">care.sni.org.in</text>
 </svg>

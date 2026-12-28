@@ -224,7 +224,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                   {b.category}
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
+                  className={`px-2 py-0.5 rounded-full text-xs font-extrabold animate-mission-blink ${
                     isSelected ? 'bg-white/25 text-white' : b.badgeClass
                   }`}
                 >

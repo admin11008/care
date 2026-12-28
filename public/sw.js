@@ -1,4 +1,4 @@
-const CACHE_NAME = 'care-pwa-v1';
+const CACHE_NAME = 'care-pwa-v2';
 const APP_SHELL = ['/', '/index.html', '/care-icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

@@ -612,3 +612,19 @@ html.dark .sticky-col-shadow {
 .ring-transition {
   transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+@keyframes missionCountBlink {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  50% {
+    opacity: 0.22;
+    transform: scale(0.94);
+  }
+}
+
+.animate-mission-blink {
+  display: inline-block;
+  animation: missionCountBlink 2.2s ease-in-out infinite;
+}

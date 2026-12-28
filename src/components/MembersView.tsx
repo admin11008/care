@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { createMember, shiftMembersToUnit, softDeleteMembers, updateMember } from '../services/careService';
 import type { Member, UnitNode } from '../types/care';
@@ -14,6 +14,8 @@ import {
   Check,
   Edit3,
   Phone,
+  Pin,
+  PinOff,
   Plus,
   Search,
   ShieldAlert,
@@ -22,6 +24,51 @@ import {
   Users,
   X,
 } from 'lucide-react';
+
+type MemberColKey =
+  | 'member'
+  | 'project'
+  | 'area'
+  | 'age'
+  | 'group'
+  | 'unit'
+  | 'phone'
+  | 'action';
+
+interface MemberColMeta {
+  key: MemberColKey;
+  label: string;
+  align: 'left' | 'center';
+  headerBg: string;
+  defaultW: number;
+}
+
+const ALL_MEMBER_COLS: MemberColMeta[] = [
+  { key: 'member', label: 'Member', align: 'left', headerBg: 'bg-indigo-950', defaultW: 165 },
+  { key: 'project', label: 'Main Zion', align: 'left', headerBg: 'bg-purple-950', defaultW: 120 },
+  { key: 'area', label: 'Zion', align: 'left', headerBg: 'bg-purple-900', defaultW: 115 },
+  { key: 'age', label: 'Age', align: 'left', headerBg: 'bg-indigo-900', defaultW: 128 },
+  { key: 'group', label: 'Group', align: 'left', headerBg: 'bg-amber-900', defaultW: 105 },
+  { key: 'unit', label: 'Unit', align: 'left', headerBg: 'bg-emerald-950', defaultW: 96 },
+  { key: 'phone', label: 'Phone', align: 'left', headerBg: 'bg-slate-900', defaultW: 128 },
+  { key: 'action', label: 'Action', align: 'center', headerBg: 'bg-rose-950', defaultW: 122 },
+];
+
+const PINNED_STORAGE_KEY = 'care_members_pinned_cols';
+const CHECKBOX_COL_W = 42;
+
+function loadPinnedCols(): MemberColKey[] {
+  try {
+    const raw = localStorage.getItem(PINNED_STORAGE_KEY);
+    if (!raw) return ['member'];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const validKeys = new Set<string>(ALL_MEMBER_COLS.map((c) => c.key));
+      return parsed.filter((k): k is MemberColKey => typeof k === 'string' && validKeys.has(k));
+    }
+  } catch {}
+  return ['member'];
+}
 
 interface MembersViewProps {
   scope: ScopeSelection;
@@ -61,7 +108,62 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
 
+  // Pinned columns state (all columns pinnable; pinned stay left, unpinned scroll right)
+  const [pinnedCols, setPinnedCols] = useState<MemberColKey[]>(loadPinnedCols);
+  const headerRefs = useRef<Partial<Record<MemberColKey, HTMLTableCellElement | null>>>({});
+  const [colWidths, setColWidths] = useState<Partial<Record<MemberColKey, number>>>({});
+
   const canManage = Boolean(careUser && (careUser.role === 'admin' || careUser.canAddMembers));
+
+  const togglePinCol = (key: MemberColKey) => {
+    setPinnedCols((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+      try {
+        localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const resetPins = () => {
+    setPinnedCols(['member']);
+    try {
+      localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(['member']));
+    } catch {}
+  };
+
+  const availableColMetas = useMemo(
+    () => ALL_MEMBER_COLS.filter((c) => c.key !== 'action' || canManage),
+    [canManage]
+  );
+
+  const visiblePinnedCols = useMemo(
+    () => pinnedCols.filter((k) => availableColMetas.some((c) => c.key === k)),
+    [pinnedCols, availableColMetas]
+  );
+
+  const orderedCols = useMemo(() => {
+    const pinnedSet = new Set(visiblePinnedCols);
+    const pinnedMetas = visiblePinnedCols
+      .map((k) => availableColMetas.find((c) => c.key === k))
+      .filter((x): x is MemberColMeta => Boolean(x));
+    const unpinnedMetas = availableColMetas.filter((c) => !pinnedSet.has(c.key));
+    return [...pinnedMetas, ...unpinnedMetas];
+  }, [availableColMetas, visiblePinnedCols]);
+
+  const pinnedLeftOffsets = useMemo(() => {
+    const map: Partial<Record<MemberColKey, number>> = {};
+    let offset = canManage ? CHECKBOX_COL_W : 0;
+    visiblePinnedCols.forEach((k) => {
+      map[k] = offset;
+      const meta = ALL_MEMBER_COLS.find((c) => c.key === k);
+      offset += colWidths[k] ?? meta?.defaultW ?? 120;
+    });
+    return map;
+  }, [visiblePinnedCols, colWidths, canManage]);
+
+  const lastPinnedColKey =
+    visiblePinnedCols.length > 0 ? visiblePinnedCols[visiblePinnedCols.length - 1] : null;
 
   const availableUnits = useMemo(() => {
     return scopedHierarchy.units.filter((u) => {
@@ -218,6 +320,34 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     await updateMember(id, { name: editName.trim(), phone: editPhone.trim() });
     setEditingId(null);
   };
+
+  // Dynamically measure rendered column widths so stacked pinned left offsets never overlap
+  useLayoutEffect(() => {
+    if (viewMode !== 'table') return;
+    const measure = () => {
+      const next: Partial<Record<MemberColKey, number>> = {};
+      availableColMetas.forEach((col) => {
+        const el = headerRefs.current[col.key];
+        if (el) {
+          const w = Math.ceil(el.getBoundingClientRect().width);
+          if (w > 0) next[col.key] = w;
+        }
+      });
+      setColWidths((prev) => {
+        let changed = false;
+        for (const col of availableColMetas) {
+          if (next[col.key] && next[col.key] !== prev[col.key]) {
+            changed = true;
+            break;
+          }
+        }
+        return changed ? { ...prev, ...next } : prev;
+      });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [viewMode, availableColMetas, visiblePinnedCols, members.length]);
 
   return (
     <div className="space-y-4">
@@ -506,168 +636,281 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           <p className="text-sm font-bold text-slate-500">No members found in this scope.</p>
         </div>
       ) : viewMode === 'table' ? (
-        /* TABLE VIEW: Separate individual columns for Project, Area, Age, Group, Unit! */
-        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto care-scroll">
-            <table className="w-full text-xs border-collapse">
-              <thead>
-                <tr className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-800 text-amber-50 border-b-2 border-amber-400/70">
-                  {canManage && (
-                    <th className="sticky left-0 z-30 bg-indigo-950 px-3 py-3 text-center w-[40px]">
-                      <input
-                        type="checkbox"
-                        checked={allSelected}
-                        onChange={toggleSelectAll}
-                        className="w-4 h-4 accent-amber-400 cursor-pointer"
-                      />
-                    </th>
-                  )}
-                  <th
-                    className={`sticky ${
-                      canManage ? 'left-[40px]' : 'left-0'
-                    } z-30 bg-indigo-950 px-3.5 py-3 text-left font-extrabold min-w-[140px] sticky-col-shadow`}
-                  >
-                    Member
-                  </th>
-                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Main Zion</th>
-                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Zion</th>
-                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Age</th>
-                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Group</th>
-                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Unit</th>
-                  <th className="px-3 py-3 text-left font-extrabold whitespace-nowrap">Phone</th>
-                  {canManage && (
-                    <th className="px-3 py-3 text-center font-extrabold whitespace-nowrap">Action</th>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((m) => {
-                  const f = getMemberHierarchyFields(m, fullHierarchy);
-                  const isEditing = editingId === m.id;
-                  const checked = selectedIds.has(m.id);
-                  return (
-                    <tr
-                      key={m.id}
-                      className={`border-b border-purple-50 hover:bg-pink-50/40 ${
-                        checked ? 'bg-pink-50/60' : ''
-                      }`}
-                    >
-                      {canManage && (
-                        <td className="sticky left-0 z-20 bg-white px-3 py-2.5 text-center">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleSelect(m.id)}
-                            className="w-4 h-4 accent-pink-500 cursor-pointer"
-                          />
-                        </td>
-                      )}
-                      <td
-                        className={`sticky ${
-                          canManage ? 'left-[40px]' : 'left-0'
-                        } z-20 bg-white px-3.5 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow`}
+        /* TABLE VIEW: Every column has Pin/Unpin! Pinned stay on left; unpinned scroll horizontally. */
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] font-bold text-slate-500">
+            <span className="flex items-center gap-1.5">
+              <Pin className="w-3.5 h-3.5 text-amber-600" />
+              {visiblePinnedCols.length > 0 ? (
+                <>
+                  Pinned left:{' '}
+                  <strong className="text-slate-800">
+                    {visiblePinnedCols
+                      .map((k) => ALL_MEMBER_COLS.find((c) => c.key === k)?.label)
+                      .filter(Boolean)
+                      .join(', ')}
+                  </strong>
+                </>
+              ) : (
+                'Click the pin icon on any column header to keep it fixed on the left.'
+              )}
+            </span>
+            {(visiblePinnedCols.length !== 1 || visiblePinnedCols[0] !== 'member') && (
+              <button
+                type="button"
+                onClick={resetPins}
+                className="text-amber-700 hover:underline font-extrabold cursor-pointer"
+              >
+                Reset Pins
+              </button>
+            )}
+          </div>
+
+          <div className="rounded-3xl bg-white border-2 border-purple-100 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto care-scroll">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 text-amber-50 border-b-2 border-amber-400/70">
+                    {canManage && (
+                      <th
+                        style={{
+                          left: 0,
+                          width: `${CHECKBOX_COL_W}px`,
+                          minWidth: `${CHECKBOX_COL_W}px`,
+                        }}
+                        className={`sticky z-40 bg-indigo-950 px-2.5 py-3 text-center ${
+                          !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400/80' : 'border-r border-amber-300/30'
+                        }`}
                       >
-                        {isEditing ? (
-                          <input
-                            value={editName}
-                            onChange={(e) => setEditName(e.target.value)}
-                            className="px-2 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none w-32"
-                          />
-                        ) : (
-                          m.name
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          onChange={toggleSelectAll}
+                          className="w-4 h-4 accent-amber-400 cursor-pointer"
+                        />
+                      </th>
+                    )}
+                    {orderedCols.map((col) => {
+                      const isPinned = visiblePinnedCols.includes(col.key);
+                      const isLastPinned = lastPinnedColKey === col.key;
+                      const leftPx = pinnedLeftOffsets[col.key];
+                      const measuredW = colWidths[col.key];
+                      return (
+                        <th
+                          key={col.key}
+                          ref={(el) => {
+                            headerRefs.current[col.key] = el;
+                          }}
+                          style={
+                            isPinned
+                              ? {
+                                  left: `${leftPx}px`,
+                                  minWidth: `${Math.max(col.defaultW, measuredW ?? 0)}px`,
+                                }
+                              : { minWidth: `${col.defaultW}px` }
+                          }
+                          className={`px-3 py-2.5 font-extrabold whitespace-nowrap border-r border-amber-300/30 ${
+                            col.align === 'center' ? 'text-center' : 'text-left'
+                          } ${
+                            isPinned
+                              ? `sticky z-30 ${col.headerBg} ${
+                                  isLastPinned
+                                    ? 'sticky-col-shadow border-r-2 border-amber-400'
+                                    : ''
+                                }`
+                              : ''
+                          }`}
+                        >
+                          <div
+                            className={`flex items-center gap-1.5 ${
+                              col.align === 'center' ? 'justify-center' : 'justify-between'
+                            }`}
+                          >
+                            <span>{col.label}</span>
+                            <button
+                              type="button"
+                              onClick={() => togglePinCol(col.key)}
+                              title={isPinned ? `Unpin ${col.label}` : `Pin ${col.label} to left`}
+                              aria-label={isPinned ? `Unpin ${col.label}` : `Pin ${col.label} to left`}
+                              className={`p-1 rounded-lg border transition-all cursor-pointer shrink-0 ${
+                                isPinned
+                                  ? 'bg-amber-400/25 border-amber-300 text-amber-200 hover:bg-amber-400/40'
+                                  : 'bg-white/10 border-white/25 text-amber-100/70 hover:text-amber-200 hover:border-amber-300/70'
+                              }`}
+                            >
+                              {isPinned ? (
+                                <Pin className="w-3 h-3" />
+                              ) : (
+                                <PinOff className="w-3 h-3" />
+                              )}
+                            </button>
+                          </div>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {members.map((m) => {
+                    const f = getMemberHierarchyFields(m, fullHierarchy);
+                    const isEditing = editingId === m.id;
+                    const checked = selectedIds.has(m.id);
+                    return (
+                      <tr
+                        key={m.id}
+                        className={`border-b border-purple-50 hover:bg-amber-50/40 ${
+                          checked ? 'bg-pink-50/60' : ''
+                        }`}
+                      >
+                        {canManage && (
+                          <td
+                            style={{
+                              left: 0,
+                              width: `${CHECKBOX_COL_W}px`,
+                              minWidth: `${CHECKBOX_COL_W}px`,
+                            }}
+                            className={`sticky z-20 bg-white px-2.5 py-2.5 text-center border-r border-purple-100 ${
+                              !lastPinnedColKey ? 'sticky-col-shadow border-r-2 border-amber-400' : ''
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleSelect(m.id)}
+                              className="w-4 h-4 accent-amber-500 cursor-pointer"
+                            />
+                          </td>
                         )}
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-md bg-pink-50 text-pink-700 font-bold text-[11px]">
-                          {f.project}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 font-bold text-[11px]">
-                          {f.area}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 font-bold text-[11px]">
-                          {f.age}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-bold text-[11px]">
-                          {f.group}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[11px]">
-                          {f.unit}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
-                        {isEditing ? (
-                          <input
-                            value={editPhone}
-                            onChange={(e) => setEditPhone(e.target.value)}
-                            placeholder="Phone"
-                            className="px-2 py-1 rounded-lg border border-purple-200 text-xs outline-none w-28"
-                          />
-                        ) : (
-                          m.phone || '—'
-                        )}
-                      </td>
-                      {canManage && (
-                        <td className="px-3 py-2.5 text-center whitespace-nowrap">
-                          {isEditing ? (
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => saveEdit(m.id)}
-                                className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 cursor-pointer"
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingId(null)}
-                                className="p-1.5 rounded-lg bg-slate-100 text-slate-500 cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setShiftTargets([m])}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
-                                title="Shift to another Unit/Zion"
-                              >
-                                <ArrowRightLeft className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => startEdit(m)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                                title="Move to Trash"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        {orderedCols.map((col) => {
+                          const isPinned = visiblePinnedCols.includes(col.key);
+                          const isLastPinned = lastPinnedColKey === col.key;
+                          const leftPx = pinnedLeftOffsets[col.key];
+                          const stickyClasses = isPinned
+                            ? `sticky z-20 bg-white ${
+                                isLastPinned
+                                  ? 'sticky-col-shadow border-r-2 border-amber-400'
+                                  : 'border-r border-purple-100'
+                              }`
+                            : 'border-r border-purple-100';
+
+                          let content: React.ReactNode = null;
+                          if (col.key === 'member') {
+                            content = isEditing ? (
+                              <input
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                className="px-2 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none w-32"
+                              />
+                            ) : (
+                              <span className="font-extrabold text-slate-800">{m.name}</span>
+                            );
+                          } else if (col.key === 'project') {
+                            content = (
+                              <span className="px-2 py-0.5 rounded-md bg-pink-50 text-pink-700 font-bold text-[11px]">
+                                {f.project}
+                              </span>
+                            );
+                          } else if (col.key === 'area') {
+                            content = (
+                              <span className="px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 font-bold text-[11px]">
+                                {f.area}
+                              </span>
+                            );
+                          } else if (col.key === 'age') {
+                            content = (
+                              <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 font-bold text-[11px]">
+                                {f.age}
+                              </span>
+                            );
+                          } else if (col.key === 'group') {
+                            content = (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-bold text-[11px]">
+                                {f.group}
+                              </span>
+                            );
+                          } else if (col.key === 'unit') {
+                            content = (
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[11px]">
+                                {f.unit}
+                              </span>
+                            );
+                          } else if (col.key === 'phone') {
+                            content = isEditing ? (
+                              <input
+                                value={editPhone}
+                                onChange={(e) => setEditPhone(e.target.value)}
+                                placeholder="Phone"
+                                className="px-2 py-1 rounded-lg border border-purple-200 text-xs outline-none w-28"
+                              />
+                            ) : (
+                              <span className="text-slate-600">{m.phone || '—'}</span>
+                            );
+                          } else if (col.key === 'action') {
+                            content = isEditing ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => saveEdit(m.id)}
+                                  className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingId(null)}
+                                  className="p-1.5 rounded-lg bg-slate-100 text-slate-500 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setShiftTargets([m])}
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                                  title="Shift to another Unit/Zion"
+                                >
+                                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => startEdit(m)}
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-violet-600 hover:bg-violet-50 cursor-pointer"
+                                  title="Edit"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => askMoveToTrash([m.id], `"${m.name}"`)}
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                  title="Move to Trash"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <td
+                              key={col.key}
+                              style={isPinned ? { left: `${leftPx}px` } : undefined}
+                              className={`px-3 py-2.5 whitespace-nowrap ${
+                                col.align === 'center' ? 'text-center' : 'text-left'
+                              } ${stickyClasses}`}
+                            >
+                              {content}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       ) : viewMode === 'grid' ? (

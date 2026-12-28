@@ -244,8 +244,8 @@ export function App() {
               <h1 className="text-xl font-black care-gradient-text leading-none tracking-wider">
                 CARE
               </h1>
-              <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest mt-0.5">
-                {isAdmin ? 'Royal Admin' : 'Leader'} Portal
+              <p className="text-[9px] sm:text-[10px] font-bold text-amber-700 leading-tight mt-0.5 max-w-[140px] sm:max-w-none truncate">
+                Feed My Lamb &amp; Take Care of My Sheep
               </p>
             </div>
           </div>

@@ -741,3 +741,78 @@ html.dark .sticky-col-shadow {
   display: inline-block;
   animation: missionCountBlink 2.2s ease-in-out infinite;
 }
+
+/* =====================================================================
+   CUTE ROYAL CUSTOM DROPDOWN (Light + Dark Mode)
+   ===================================================================== */
+
+.cute-select-trigger {
+  border-width: 1.5px;
+  box-shadow: 0 2px 6px -2px rgba(21, 17, 54, 0.14);
+}
+.cute-select-trigger:hover {
+  transform: translateY(-0.5px);
+  box-shadow: 0 4px 10px -2px rgba(76, 29, 149, 0.22);
+}
+
+.cute-sel-royal   { background: linear-gradient(180deg, #fffdf8 0%, #f5effb 100%); border-color: #b8912d; color: #1e1b4b; }
+.cute-sel-pink    { background: linear-gradient(180deg, #fff7fb 0%, #fce7f3 100%); border-color: #ec4899; color: #9d174d; }
+.cute-sel-violet  { background: linear-gradient(180deg, #faf8ff 0%, #ede9fe 100%); border-color: #8b5cf6; color: #4c1d95; }
+.cute-sel-sky     { background: linear-gradient(180deg, #f5fbff 0%, #e0f2fe 100%); border-color: #0ea5e9; color: #0c4a6e; }
+.cute-sel-amber   { background: linear-gradient(180deg, #fffdf5 0%, #fef3c7 100%); border-color: #d97706; color: #78350f; }
+.cute-sel-emerald { background: linear-gradient(180deg, #f3fdfa 0%, #d1fae5 100%); border-color: #059669; color: #064e3b; }
+
+.cute-select-menu {
+  background: linear-gradient(180deg, #fffefa 0%, #f9f3ff 100%);
+  border: 2px solid #c69a2f;
+  box-shadow:
+    0 18px 40px -10px rgba(21, 17, 54, 0.34),
+    0 0 0 3px rgba(253, 230, 138, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.cute-select-option {
+  color: #1c1742;
+}
+.cute-select-option:hover {
+  background-color: #f3e8ff;
+}
+
+.cute-opt-active-royal   { background: linear-gradient(90deg, #ede9fe 0%, #fef3c7 100%); color: #1e1b4b; border: 1px solid #c69a2f; }
+.cute-opt-active-pink    { background: linear-gradient(90deg, #fce7f3 0%, #ffe4e6 100%); color: #831843; border: 1px solid #f472b6; }
+.cute-opt-active-violet  { background: linear-gradient(90deg, #ede9fe 0%, #f3e8ff 100%); color: #4c1d95; border: 1px solid #a78bfa; }
+.cute-opt-active-sky     { background: linear-gradient(90deg, #e0f2fe 0%, #dbeafe 100%); color: #0c4a6e; border: 1px solid #38bdf8; }
+.cute-opt-active-amber   { background: linear-gradient(90deg, #fef3c7 0%, #ffedd5 100%); color: #78350f; border: 1px solid #f59e0b; }
+.cute-opt-active-emerald { background: linear-gradient(90deg, #d1fae5 0%, #ccfbf1 100%); color: #064e3b; border: 1px solid #34d399; }
+
+/* Dark Mode CuteSelect */
+html.dark .cute-sel-royal   { background: linear-gradient(180deg, #251f52 0%, #1d1740 100%); border-color: #e5b94c; color: #fef3c7; }
+html.dark .cute-sel-pink    { background: linear-gradient(180deg, #431738 0%, #31122a 100%); border-color: #f472b6; color: #fbcfe8; }
+html.dark .cute-sel-violet  { background: linear-gradient(180deg, #321d63 0%, #241547 100%); border-color: #a78bfa; color: #ede9fe; }
+html.dark .cute-sel-sky     { background: linear-gradient(180deg, #103252 0%, #0d253d 100%); border-color: #38bdf8; color: #bae6fd; }
+html.dark .cute-sel-amber   { background: linear-gradient(180deg, #4a300c 0%, #362208 100%); border-color: #fbbf24; color: #fde68a; }
+html.dark .cute-sel-emerald { background: linear-gradient(180deg, #0d3b2e 0%, #092c22 100%); border-color: #34d399; color: #a7f3d0; }
+
+html.dark .cute-select-menu {
+  background: linear-gradient(180deg, #201a4c 0%, #141033 100%);
+  border: 2px solid #e5b94c;
+  box-shadow:
+    0 20px 46px -8px rgba(0, 0, 0, 0.72),
+    0 0 0 3px rgba(229, 185, 76, 0.22);
+}
+
+html.dark .cute-select-option {
+  color: #f5f0ff;
+}
+html.dark .cute-select-option:hover {
+  background-color: rgba(229, 185, 76, 0.16);
+}
+html.dark .cute-select-menu-title span {
+  color: #fde68a !important;
+}
+html.dark .cute-opt-active-royal   { background: rgba(229, 185, 76, 0.22); color: #fffbeb; border-color: #f5cf6b; }
+html.dark .cute-opt-active-pink    { background: rgba(236, 72, 153, 0.28); color: #fce7f3; border-color: #f472b6; }
+html.dark .cute-opt-active-violet  { background: rgba(139, 92, 246, 0.3); color: #ede9fe; border-color: #a78bfa; }
+html.dark .cute-opt-active-sky     { background: rgba(14, 165, 233, 0.28); color: #e0f2fe; border-color: #38bdf8; }
+html.dark .cute-opt-active-amber   { background: rgba(245, 158, 11, 0.28); color: #fef3c7; border-color: #fbbf24; }
+html.dark .cute-opt-active-emerald { background: rgba(16, 185, 129, 0.28); color: #d1fae5; border-color: #34d399; }

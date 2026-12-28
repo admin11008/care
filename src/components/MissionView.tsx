@@ -5,6 +5,7 @@ import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/cale
 import { computeHistoricalOrderMap, stripPrefixNum } from '../utils/ordering';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+import { CuteSelect } from './CuteSelect';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { ArrowUpDown, Check, Compass, Phone, Search, Sparkles, X } from 'lucide-react';
@@ -512,40 +513,57 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                     <th className="px-1 py-1" />
                     <th className="px-1 py-1" />
                     <th className="px-1 py-1">
-                      <select
+                      <CuteSelect
                         value={filterAge}
-                        onChange={(e) => setFilterAge(e.target.value)}
-                        className="w-full px-1 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold"
-                      >
-                        <option value="">All</option>
-                        {bucketFilterOptions.ages.map((a) => (
-                          <option key={a} value={a}>{a}</option>
-                        ))}
-                      </select>
+                        onChange={setFilterAge}
+                        tone="sky"
+                        size="xs"
+                        align="center"
+                        menuTitle="Filter Age"
+                        className="w-full"
+                        options={[
+                          { value: '', label: 'All' },
+                          ...bucketFilterOptions.ages.map((a) => ({ value: a, label: a })),
+                        ]}
+                      />
                     </th>
                     <th className="px-1 py-1">
-                      <select
+                      <CuteSelect
                         value={filterGroup}
-                        onChange={(e) => setFilterGroup(e.target.value)}
-                        className="w-full px-1 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold"
-                      >
-                        <option value="">All</option>
-                        {bucketFilterOptions.groups.map((g) => (
-                          <option key={g} value={g}>{g}</option>
-                        ))}
-                      </select>
+                        onChange={setFilterGroup}
+                        tone="amber"
+                        size="xs"
+                        align="center"
+                        menuTitle="Filter Group"
+                        className="w-full"
+                        options={[
+                          { value: '', label: 'All' },
+                          ...bucketFilterOptions.groups.map((g) => ({
+                            value: g,
+                            label: g,
+                            sublabel: `Group ${g}`,
+                          })),
+                        ]}
+                      />
                     </th>
                     <th className="px-1 py-1">
-                      <select
+                      <CuteSelect
                         value={filterUnit}
-                        onChange={(e) => setFilterUnit(e.target.value)}
-                        className="w-full px-1 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold"
-                      >
-                        <option value="">All</option>
-                        {bucketFilterOptions.units.map((u) => (
-                          <option key={u} value={u}>{u}</option>
-                        ))}
-                      </select>
+                        onChange={setFilterUnit}
+                        tone="emerald"
+                        size="xs"
+                        align="center"
+                        menuTitle="Filter Unit"
+                        className="w-full"
+                        options={[
+                          { value: '', label: 'All' },
+                          ...bucketFilterOptions.units.map((u) => ({
+                            value: u,
+                            label: u,
+                            sublabel: `Unit ${u}`,
+                          })),
+                        ]}
+                      />
                     </th>
                     <th className="px-1 py-1">
                       <input

@@ -272,9 +272,12 @@ export function stripPrefixNum(code: string): string {
 }
 
 /**
- * Computes consistent historical display order numbers (`1, 2, 3...` per Unit)
- * for all active members, preserving explicit saved `member.order` numbers and
- * filling unnumbered legacy members sequentially by `createdAt` -> `name`.
+ * Computes strictly independent display order numbers per Unit:
+ * - If a member has an explicit saved `member.order > 0`, their number is ALWAYS `member.order`
+ *   (duplicates like two members both having `#1` are preserved and never auto-shifted).
+ * - Unnumbered legacy members receive a stable fallback number strictly from their
+ *   original creation order (`createdAt` -> `name`) in the Unit — completely independent
+ *   of any other member's edited `order` number!
  */
 export function computeHistoricalOrderMap(members: Member[]): {
   displayOrderById: Record<string, number>;
@@ -292,25 +295,22 @@ export function computeHistoricalOrderMap(members: Member[]): {
   const missing: { id: string; order: number }[] = [];
 
   byUnit.forEach((list) => {
-    const numbered = list.filter((m) => typeof m.order === 'number' && m.order > 0);
-    const unnumbered = list
-      .filter((m) => !(typeof m.order === 'number' && m.order > 0))
-      .sort((a, b) => {
-        const cDiff = (a.createdAt ?? 0) - (b.createdAt ?? 0);
-        if (cDiff !== 0) return cDiff;
-        return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-      });
-
-    let maxOrd = 0;
-    numbered.forEach((m) => {
-      displayMap[m.id] = m.order as number;
-      if ((m.order as number) > maxOrd) maxOrd = m.order as number;
+    // Sort purely by immutable creation history so editing ANY member's order
+    // NEVER changes or shifts another member's displayed number.
+    const byCreation = [...list].sort((a, b) => {
+      const cDiff = (a.createdAt ?? 0) - (b.createdAt ?? 0);
+      if (cDiff !== 0) return cDiff;
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
     });
 
-    unnumbered.forEach((m) => {
-      maxOrd += 1;
-      displayMap[m.id] = maxOrd;
-      missing.push({ id: m.id, order: maxOrd });
+    byCreation.forEach((m, idx) => {
+      const fallbackOrd = idx + 1;
+      if (typeof m.order === 'number' && m.order > 0) {
+        displayMap[m.id] = m.order;
+      } else {
+        displayMap[m.id] = fallbackOrd;
+        missing.push({ id: m.id, order: fallbackOrd });
+      }
     });
   });
 

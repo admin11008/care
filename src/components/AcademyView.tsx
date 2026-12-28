@@ -10,6 +10,7 @@ import { getMemberHierarchyFields } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
+import { CuteSelect } from './CuteSelect';
 import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import {
   Award,
@@ -507,58 +508,58 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
             </div>
             <div className={`grid gap-1 ${filterOptions.ages.length > 1 ? 'grid-cols-2' : 'grid-cols-3'}`}>
               {filterOptions.ages.length > 1 && (
-                <select
+                <CuteSelect
                   value={filterAge}
-                  onChange={(e) => setFilterAge(e.target.value)}
-                  className="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-300 text-[10px] font-extrabold text-sky-900 outline-none"
-                  title="Filter by Age"
-                >
-                  <option value="">Age</option>
-                  {filterOptions.ages.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFilterAge}
+                  tone="sky"
+                  size="xs"
+                  menuTitle="Filter Age"
+                  className="w-full"
+                  options={[
+                    { value: '', label: 'Age' },
+                    ...filterOptions.ages.map((a) => ({ value: a, label: a })),
+                  ]}
+                />
               )}
-              <select
+              <CuteSelect
                 value={filterGroup}
-                onChange={(e) => setFilterGroup(e.target.value)}
-                className="px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-[10px] font-extrabold text-amber-900 outline-none"
-                title="Filter by Group"
-              >
-                <option value="">Grp</option>
-                {filterOptions.groups.map((g) => (
-                  <option key={g} value={g}>
-                    G: {g}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={setFilterGroup}
+                tone="amber"
+                size="xs"
+                menuTitle="Filter Group"
+                className="w-full"
+                options={[
+                  { value: '', label: 'Grp' },
+                  ...filterOptions.groups.map((g) => ({ value: g, label: `G: ${g}`, sublabel: `Group ${g}` })),
+                ]}
+              />
+              <CuteSelect
                 value={filterUnit}
-                onChange={(e) => setFilterUnit(e.target.value)}
-                className="px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-[10px] font-extrabold text-emerald-900 outline-none"
-                title="Filter by Unit"
-              >
-                <option value="">Unit</option>
-                {filterOptions.units.map((u) => (
-                  <option key={u} value={u}>
-                    U: {u}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={setFilterUnit}
+                tone="emerald"
+                size="xs"
+                menuTitle="Filter Unit"
+                className="w-full"
+                options={[
+                  { value: '', label: 'Unit' },
+                  ...filterOptions.units.map((u) => ({ value: u, label: `U: ${u}`, sublabel: `Unit ${u}` })),
+                ]}
+              />
+              <CuteSelect
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="px-1.5 py-1 rounded-lg bg-purple-50 border border-purple-300 text-[10px] font-extrabold text-violet-900 outline-none"
-                title="Sort members"
-              >
-                <option value="format">Fmt</option>
-                <option value="asc">A→Z</option>
-                <option value="desc">Z→A</option>
-                <option value="pct_desc">% ↓</option>
-                <option value="pct_asc">% ↑</option>
-              </select>
+                onChange={(v) => setSortBy(v as typeof sortBy)}
+                tone="violet"
+                size="xs"
+                menuTitle="Sort Members"
+                className="w-full"
+                options={[
+                  { value: 'format', label: 'Fmt', sublabel: 'Format Order' },
+                  { value: 'asc', label: 'A→Z', sublabel: 'Name Ascending' },
+                  { value: 'desc', label: 'Z→A', sublabel: 'Name Descending' },
+                  { value: 'pct_desc', label: '% ↓', sublabel: 'Highest Progress' },
+                  { value: 'pct_asc', label: '% ↑', sublabel: 'Lowest Progress' },
+                ]}
+              />
             </div>
             <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[60vh] care-scroll pb-1 lg:pb-0">
               {memberRows.map(({ member, prog }) => {

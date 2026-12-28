@@ -10,6 +10,7 @@ import {
 } from '../services/careService';
 import type { Member, UnitNode } from '../types/care';
 import {
+  computeHistoricalOrderMap,
   formatNodeWithIdentity,
   getAgeOrderIndex,
   getAgeShortCode,
@@ -18,9 +19,11 @@ import {
   getNextMemberOrder,
   getUnitOrderIndex,
   getUnitShortCode,
+  stripPrefixNum,
 } from '../utils/ordering';
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CuteSelect } from './CuteSelect';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ShiftMembersModal } from './ShiftMembersModal';
@@ -113,11 +116,6 @@ const EMPTY_COL_FILTERS: ColumnFilters = {
 const PINNED_STORAGE_KEY = 'care_members_pinned_cols';
 const LEGACY_WIDTHS_KEY = 'care_members_col_widths';
 const CHECKBOX_COL_W = 36;
-
-function stripPrefixNum(code: string): string {
-  const m = code.match(/^[GU](\d+)$/i);
-  return m ? m[1] : code;
-}
 
 function loadPinnedCols(): MemberColKey[] {
   try {
@@ -351,45 +349,12 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     });
   }, [scopedHierarchy.units, scope]);
 
-  // Compute historical fallback order numbers (1, 2, 3...) per Unit from creation history
-  // so already-added members immediately show sequential numbers even before backfilling!
-  const { displayOrderById, missingOrderUpdates } = useMemo(() => {
-    const byUnit = new Map<string, Member[]>();
-    fullHierarchy.members.forEach((m) => {
-      if (m.deleted) return;
-      const arr = byUnit.get(m.unitId) || [];
-      arr.push(m);
-      byUnit.set(m.unitId, arr);
-    });
-
-    const displayMap: Record<string, number> = {};
-    const missing: { id: string; order: number }[] = [];
-
-    byUnit.forEach((list) => {
-      const numbered = list.filter((m) => typeof m.order === 'number' && m.order > 0);
-      const unnumbered = list
-        .filter((m) => !(typeof m.order === 'number' && m.order > 0))
-        .sort((a, b) => {
-          const cDiff = (a.createdAt ?? 0) - (b.createdAt ?? 0);
-          if (cDiff !== 0) return cDiff;
-          return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-        });
-
-      let maxOrd = 0;
-      numbered.forEach((m) => {
-        displayMap[m.id] = m.order as number;
-        if ((m.order as number) > maxOrd) maxOrd = m.order as number;
-      });
-
-      unnumbered.forEach((m) => {
-        maxOrd += 1;
-        displayMap[m.id] = maxOrd;
-        missing.push({ id: m.id, order: maxOrd });
-      });
-    });
-
-    return { displayOrderById: displayMap, missingOrderUpdates: missing };
-  }, [fullHierarchy.members]);
+  // Compute strictly independent order numbers per Unit (uses shared helper):
+  // changing one member's Order # NEVER shifts another member's number (duplicates allowed!).
+  const { displayOrderById, missingOrderUpdates } = useMemo(
+    () => computeHistoricalOrderMap(fullHierarchy.members),
+    [fullHierarchy.members]
+  );
 
   const baseScopedMembers = useMemo(
     () => filterMembersByScope(scopedHierarchy.members, scope),
@@ -608,14 +573,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       nextUnitId = newId;
     }
 
-    const nextOrder = getNextMemberOrder(fullHierarchy.members, nextUnitId);
+    // Strictly only update THIS member's hierarchy — keep their Order # untouched!
+    // Never shift or overwrite any other member's group, unit, or order.
     const afterPatch = {
       projectId: nextProjectId,
       areaId: nextAreaId,
       ageId: nextAgeId,
       groupId: nextGroupId,
       unitId: nextUnitId,
-      order: nextOrder,
     };
     const beforePatch = {
       projectId: m.projectId,
@@ -623,7 +588,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       ageId: m.ageId,
       groupId: m.groupId,
       unitId: m.unitId,
-      order: m.order,
     };
     await updateMember(m.id, afterPatch);
     pushHistory({
@@ -851,9 +815,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       patch.ageId = targetUnit.ageId;
       patch.groupId = targetUnit.groupId;
       patch.unitId = targetUnit.id;
-      if (!(Number.isFinite(parsedOrder) && parsedOrder > 0)) {
-        patch.order = getNextMemberOrder(fullHierarchy.members, targetUnit.id);
-      }
     }
     const beforePatch: Record<string, unknown> = {
       name: m.name,
@@ -1075,10 +1036,13 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                 <div>
                   <label className="text-[10px] font-extrabold text-pink-600 uppercase">Main Zion</label>
-                  <select
+                  <CuteSelect
                     value={addProjectId}
-                    onChange={(e) => {
-                      const p = e.target.value;
+                    tone="pink"
+                    menuTitle="Main Zion"
+                    className="mt-1 w-full py-2"
+                    options={scopedHierarchy.projects.map((p) => ({ value: p.id, label: p.name }))}
+                    onChange={(p) => {
                       setAddProjectId(p);
                       const a = scopedHierarchy.areas.find((x) => x.projectId === p)?.id || '';
                       setAddAreaId(a);
@@ -1089,21 +1053,17 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       const u = scopedHierarchy.units.find((x) => x.groupId === g)?.id || '';
                       setAddUnitId(u);
                     }}
-                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-pink-400"
-                  >
-                    {scopedHierarchy.projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="text-[10px] font-extrabold text-violet-600 uppercase">Zion</label>
-                  <select
+                  <CuteSelect
                     value={addAreaId}
-                    onChange={(e) => {
-                      const a = e.target.value;
+                    tone="violet"
+                    menuTitle="Zion"
+                    className="mt-1 w-full py-2"
+                    options={addAreas.map((a) => ({ value: a.id, label: a.name }))}
+                    onChange={(a) => {
                       setAddAreaId(a);
                       const ag = scopedHierarchy.ages.find((x) => x.areaId === a)?.id || '';
                       setAddAgeId(ag);
@@ -1112,73 +1072,64 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       const u = scopedHierarchy.units.find((x) => x.groupId === g)?.id || '';
                       setAddUnitId(u);
                     }}
-                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-violet-400"
-                  >
-                    {addAreas.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="text-[10px] font-extrabold text-sky-600 uppercase">Age</label>
-                  <select
+                  <CuteSelect
                     value={addAgeId}
-                    onChange={(e) => {
-                      const ag = e.target.value;
+                    tone="sky"
+                    menuTitle="Age Category"
+                    className="mt-1 w-full py-2"
+                    options={addAges.map((ag) => ({
+                      value: ag.id,
+                      label: ag.name,
+                      sublabel: getAgeShortCode(ag),
+                    }))}
+                    onChange={(ag) => {
                       setAddAgeId(ag);
                       const g = scopedHierarchy.groups.find((x) => x.ageId === ag)?.id || '';
                       setAddGroupId(g);
                       const u = scopedHierarchy.units.find((x) => x.groupId === g)?.id || '';
                       setAddUnitId(u);
                     }}
-                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-sky-400"
-                  >
-                    {addAges.map((ag) => (
-                      <option key={ag.id} value={ag.id}>
-                        {ag.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="text-[10px] font-extrabold text-amber-600 uppercase">Group</label>
-                  <select
+                  <CuteSelect
                     value={addGroupId}
-                    onChange={(e) => {
-                      const g = e.target.value;
+                    tone="amber"
+                    menuTitle="Group"
+                    className="mt-1 w-full py-2"
+                    options={addGroups.map((g) => ({
+                      value: g.id,
+                      label: formatNodeWithIdentity(g, 'group'),
+                    }))}
+                    onChange={(g) => {
                       setAddGroupId(g);
                       const u = scopedHierarchy.units.find((x) => x.groupId === g)?.id || '';
                       setAddUnitId(u);
                       setAddOrder(u ? String(getNextMemberOrder(fullHierarchy.members, u)) : '1');
                     }}
-                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-amber-400"
-                  >
-                    {addGroups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {formatNodeWithIdentity(g, 'group')}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="text-[10px] font-extrabold text-emerald-600 uppercase">Unit</label>
-                  <select
+                  <CuteSelect
                     value={addUnitId}
-                    onChange={(e) => {
-                      const u = e.target.value;
+                    tone="emerald"
+                    menuTitle="Unit"
+                    className="mt-1 w-full py-2"
+                    options={addUnits.map((u) => ({
+                      value: u.id,
+                      label: formatNodeWithIdentity(u, 'unit'),
+                    }))}
+                    onChange={(u) => {
                       setAddUnitId(u);
                       setAddOrder(u ? String(getNextMemberOrder(fullHierarchy.members, u)) : '1');
                     }}
-                    className="mt-1 w-full px-2.5 py-2 rounded-xl bg-white border border-purple-100 text-xs font-bold outline-none focus:border-emerald-400"
-                  >
-                    {addUnits.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {formatNodeWithIdentity(u, 'unit')}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               </div>
 
@@ -1468,64 +1419,85 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             />
                           )}
                           {col.key === 'project' && (
-                            <select
+                            <CuteSelect
                               value={colFilters.project}
-                              onChange={(e) => setColFilter('project', e.target.value)}
-                              className={inputCls}
-                            >
-                              <option value="">All</option>
-                              {filterOptions.projects.map((p) => (
-                                <option key={p} value={p}>{p}</option>
-                              ))}
-                            </select>
+                              onChange={(v) => setColFilter('project', v)}
+                              tone="pink"
+                              size="xs"
+                              menuTitle="Filter Main Zion"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                ...filterOptions.projects.map((p) => ({ value: p, label: p })),
+                              ]}
+                            />
                           )}
                           {col.key === 'area' && (
-                            <select
+                            <CuteSelect
                               value={colFilters.area}
-                              onChange={(e) => setColFilter('area', e.target.value)}
-                              className={inputCls}
-                            >
-                              <option value="">All</option>
-                              {filterOptions.areas.map((a) => (
-                                <option key={a} value={a}>{a}</option>
-                              ))}
-                            </select>
+                              onChange={(v) => setColFilter('area', v)}
+                              tone="violet"
+                              size="xs"
+                              menuTitle="Filter Zion"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                ...filterOptions.areas.map((a) => ({ value: a, label: a })),
+                              ]}
+                            />
                           )}
                           {col.key === 'age' && (
-                            <select
+                            <CuteSelect
                               value={colFilters.age}
-                              onChange={(e) => setColFilter('age', e.target.value)}
-                              className={inputCls}
-                            >
-                              <option value="">All</option>
-                              {filterOptions.ages.map((ag) => (
-                                <option key={ag} value={ag}>{ag}</option>
-                              ))}
-                            </select>
+                              onChange={(v) => setColFilter('age', v)}
+                              tone="sky"
+                              size="xs"
+                              align="center"
+                              menuTitle="Filter Age"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                ...filterOptions.ages.map((ag) => ({ value: ag, label: ag })),
+                              ]}
+                            />
                           )}
                           {col.key === 'group' && (
-                            <select
+                            <CuteSelect
                               value={colFilters.group}
-                              onChange={(e) => setColFilter('group', e.target.value)}
-                              className={inputCls}
-                            >
-                              <option value="">All</option>
-                              {filterOptions.groups.map((g) => (
-                                <option key={g} value={g}>{stripPrefixNum(g)}</option>
-                              ))}
-                            </select>
+                              onChange={(v) => setColFilter('group', v)}
+                              tone="amber"
+                              size="xs"
+                              align="center"
+                              menuTitle="Filter Group"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                ...filterOptions.groups.map((g) => ({
+                                  value: g,
+                                  label: stripPrefixNum(g),
+                                  sublabel: `Group ${stripPrefixNum(g)}`,
+                                })),
+                              ]}
+                            />
                           )}
                           {col.key === 'unit' && (
-                            <select
+                            <CuteSelect
                               value={colFilters.unit}
-                              onChange={(e) => setColFilter('unit', e.target.value)}
-                              className={inputCls}
-                            >
-                              <option value="">All</option>
-                              {filterOptions.units.map((u) => (
-                                <option key={u} value={u}>{stripPrefixNum(u)}</option>
-                              ))}
-                            </select>
+                              onChange={(v) => setColFilter('unit', v)}
+                              tone="emerald"
+                              size="xs"
+                              align="center"
+                              menuTitle="Filter Unit"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                ...filterOptions.units.map((u) => ({
+                                  value: u,
+                                  label: stripPrefixNum(u),
+                                  sublabel: `Unit ${stripPrefixNum(u)}`,
+                                })),
+                              ]}
+                            />
                           )}
                           {col.key === 'order' && (
                             <input
@@ -1629,18 +1601,15 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
                             const projOpts = pool.projects.filter((p) => !p.deleted);
                             content = canManage ? (
-                              <select
+                              <CuteSelect
                                 value={m.projectId}
-                                onChange={(e) => handleInlineHierarchyChange(m, 'project', e.target.value)}
-                                className="w-full px-2 py-1 rounded-lg bg-pink-50 border border-pink-300 text-pink-900 font-extrabold text-[11px] outline-none focus:border-pink-500 cursor-pointer"
+                                onChange={(val) => handleInlineHierarchyChange(m, 'project', val)}
+                                tone="pink"
+                                menuTitle="Main Zion"
+                                className="w-full"
                                 title={`Main Zion: ${f.project}`}
-                              >
-                                {projOpts.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name}
-                                  </option>
-                                ))}
-                              </select>
+                                options={projOpts.map((p) => ({ value: p.id, label: p.name }))}
+                              />
                             ) : (
                               <span className="px-2 py-0.5 rounded-md bg-pink-50 border border-pink-300 text-pink-800 font-extrabold text-[11px] block truncate">
                                 {f.project}
@@ -1652,18 +1621,15 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               (a) => a.projectId === m.projectId && !a.deleted
                             );
                             content = canManage ? (
-                              <select
+                              <CuteSelect
                                 value={m.areaId}
-                                onChange={(e) => handleInlineHierarchyChange(m, 'area', e.target.value)}
-                                className="w-full px-2 py-1 rounded-lg bg-violet-50 border border-violet-300 text-violet-900 font-extrabold text-[11px] outline-none focus:border-violet-500 cursor-pointer"
+                                onChange={(val) => handleInlineHierarchyChange(m, 'area', val)}
+                                tone="violet"
+                                menuTitle="Zion"
+                                className="w-full"
                                 title={`Zion: ${f.area}`}
-                              >
-                                {areaOpts.map((a) => (
-                                  <option key={a.id} value={a.id}>
-                                    {a.name}
-                                  </option>
-                                ))}
-                              </select>
+                                options={areaOpts.map((a) => ({ value: a.id, label: a.name }))}
+                              />
                             ) : (
                               <span className="px-2 py-0.5 rounded-md bg-violet-50 border border-violet-300 text-violet-800 font-extrabold text-[11px] block truncate">
                                 {f.area}
@@ -1675,18 +1641,21 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               (ag) => ag.areaId === m.areaId && !ag.deleted
                             );
                             content = canManage ? (
-                              <select
+                              <CuteSelect
                                 value={m.ageId}
-                                onChange={(e) => handleInlineHierarchyChange(m, 'age', e.target.value)}
-                                className="w-full px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-300 text-sky-900 font-extrabold text-[11px] outline-none focus:border-sky-600 cursor-pointer"
+                                onChange={(val) => handleInlineHierarchyChange(m, 'age', val)}
+                                tone="sky"
+                                align="center"
+                                menuTitle="Age Category"
+                                menuMinWidth={165}
+                                className="w-full"
                                 title={`Age: ${f.ageFull}`}
-                              >
-                                {ageOpts.map((ag) => (
-                                  <option key={ag.id} value={ag.id}>
-                                    {getAgeShortCode(ag)}
-                                  </option>
-                                ))}
-                              </select>
+                                options={ageOpts.map((ag) => ({
+                                  value: ag.id,
+                                  label: getAgeShortCode(ag),
+                                  sublabel: ag.name,
+                                }))}
+                              />
                             ) : (
                               <span
                                 className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-extrabold text-[11px]"
@@ -1701,20 +1670,23 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               (g) => g.ageId === m.ageId && !g.deleted
                             );
                             content = canManage ? (
-                              <select
+                              <CuteSelect
                                 value={m.groupId}
-                                onChange={(e) => handleInlineHierarchyChange(m, 'group', e.target.value)}
-                                className="w-full px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-400 text-amber-900 font-extrabold text-[11px] outline-none focus:border-amber-600 cursor-pointer text-center"
+                                onChange={(val) => handleInlineHierarchyChange(m, 'group', val)}
+                                tone="amber"
+                                align="center"
+                                menuTitle="Group"
+                                menuMinWidth={150}
+                                className="w-full"
                                 title={
                                   f.groupFull !== f.group ? `Group: ${f.groupFull} (${f.group})` : `Group: ${f.groupFull}`
                                 }
-                              >
-                                {rowGroups.map((g) => (
-                                  <option key={g.id} value={g.id}>
-                                    {stripPrefixNum(getGroupShortCode(g))}
-                                  </option>
-                                ))}
-                              </select>
+                                options={rowGroups.map((g) => ({
+                                  value: g.id,
+                                  label: stripPrefixNum(getGroupShortCode(g)),
+                                  sublabel: formatNodeWithIdentity(g, 'group'),
+                                }))}
+                              />
                             ) : (
                               <span
                                 className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-[11px]"
@@ -1731,18 +1703,21 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               (u) => u.groupId === m.groupId && !u.deleted
                             );
                             content = canManage ? (
-                              <select
+                              <CuteSelect
                                 value={m.unitId}
-                                onChange={(e) => handleInlineHierarchyChange(m, 'unit', e.target.value)}
-                                className="w-full px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-400 text-emerald-900 font-extrabold text-[11px] outline-none focus:border-emerald-600 cursor-pointer text-center"
+                                onChange={(val) => handleInlineHierarchyChange(m, 'unit', val)}
+                                tone="emerald"
+                                align="center"
+                                menuTitle="Unit"
+                                menuMinWidth={145}
+                                className="w-full"
                                 title={f.unitFull !== f.unit ? `Unit: ${f.unitFull} (${f.unit})` : `Unit: ${f.unitFull}`}
-                              >
-                                {rowUnits.map((u) => (
-                                  <option key={u.id} value={u.id}>
-                                    {stripPrefixNum(getUnitShortCode(u))}
-                                  </option>
-                                ))}
-                              </select>
+                                options={rowUnits.map((u) => ({
+                                  value: u.id,
+                                  label: stripPrefixNum(getUnitShortCode(u)),
+                                  sublabel: formatNodeWithIdentity(u, 'unit'),
+                                }))}
+                              />
                             ) : (
                               <span
                                 className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-800 font-extrabold text-[11px]"
@@ -2183,8 +2158,8 @@ const InlineOrderInput: React.FC<{
       placeholder="#"
       title={
         isSaved
-          ? 'Edit Order number (auto-sorts list)'
-          : 'Auto-suggested from history — edit or click "Save Order #" to save permanently'
+          ? 'Edit only this member’s Order # (never shifts other members; duplicate numbers allowed)'
+          : 'History order — editing saves only this member (never shifts others)'
       }
       className={`w-full min-w-[42px] px-1 py-1 rounded-lg text-center text-xs font-extrabold outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-50 ${
         isSaved

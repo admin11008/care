@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { CuteSelect } from './CuteSelect';
 
 export interface MiniHierarchyFilter {
   age: string;
@@ -20,7 +21,7 @@ interface HierarchyFilterBarProps {
 }
 
 /**
- * Compact Age / Group (1..10) / Unit (1..3) filter dropdowns + Select All / count bar
+ * Compact Age / Group (1..10) / Unit (1..3) cute dropdown filters + Select All / count bar
  * shared across Attendance, Tithe, Preaching, Visit & Academy views.
  */
 export const HierarchyFilterBar: React.FC<HierarchyFilterBarProps> = ({
@@ -54,49 +55,40 @@ export const HierarchyFilterBar: React.FC<HierarchyFilterBarProps> = ({
         </button>
       )}
       {options.ages.length > 1 && (
-        <select
+        <CuteSelect
           value={value.age}
-          onChange={(e) => onChange({ ...value, age: e.target.value })}
-          className="px-2 py-1.5 rounded-xl bg-sky-50 border border-sky-300 text-[11px] font-extrabold text-sky-900 outline-none cursor-pointer"
-          title="Filter by Age"
-        >
-          <option value="">Age: All</option>
-          {options.ages.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => onChange({ ...value, age: v })}
+          tone="sky"
+          menuTitle="Filter Age"
+          options={[
+            { value: '', label: 'Age: All' },
+            ...options.ages.map((a) => ({ value: a, label: a })),
+          ]}
+        />
       )}
       {options.groups.length > 1 && (
-        <select
+        <CuteSelect
           value={value.group}
-          onChange={(e) => onChange({ ...value, group: e.target.value })}
-          className="px-2 py-1.5 rounded-xl bg-amber-50 border border-amber-400 text-[11px] font-extrabold text-amber-900 outline-none cursor-pointer"
-          title="Filter by Group"
-        >
-          <option value="">Grp: All</option>
-          {options.groups.map((g) => (
-            <option key={g} value={g}>
-              Grp {g}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => onChange({ ...value, group: v })}
+          tone="amber"
+          menuTitle="Filter Group"
+          options={[
+            { value: '', label: 'Grp: All' },
+            ...options.groups.map((g) => ({ value: g, label: `Grp ${g}`, sublabel: `Group ${g}` })),
+          ]}
+        />
       )}
       {options.units.length > 1 && (
-        <select
+        <CuteSelect
           value={value.unit}
-          onChange={(e) => onChange({ ...value, unit: e.target.value })}
-          className="px-2 py-1.5 rounded-xl bg-emerald-50 border border-emerald-400 text-[11px] font-extrabold text-emerald-900 outline-none cursor-pointer"
-          title="Filter by Unit"
-        >
-          <option value="">Unit: All</option>
-          {options.units.map((u) => (
-            <option key={u} value={u}>
-              Unit {u}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => onChange({ ...value, unit: v })}
+          tone="emerald"
+          menuTitle="Filter Unit"
+          options={[
+            { value: '', label: 'Unit: All' },
+            ...options.units.map((u) => ({ value: u, label: `Unit ${u}` })),
+          ]}
+        />
       )}
       {hasAny && (
         <button

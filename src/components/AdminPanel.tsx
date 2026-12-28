@@ -25,6 +25,7 @@ import {
 import { ConfirmDialog } from './ConfirmDialog';
 import { ShiftMembersModal } from './ShiftMembersModal';
 import {
+  CANONICAL_AGES,
   getAgeOrderIndex,
   getAgeShortCode,
   getGroupOrderIndex,
@@ -32,6 +33,7 @@ import {
   getNextMemberOrder,
   getUnitOrderIndex,
   getUnitShortCode,
+  stripPrefixNum,
 } from '../utils/ordering';
 import {
   ArrowRightLeft,
@@ -321,9 +323,11 @@ export const AdminPanel: React.FC = () => {
       return dedupeByLabel(
         activeAges.map((ag) => {
           const a = activeAreas.find((x) => x.id === ag.areaId)?.name;
+          const shortCode = getAgeShortCode(ag);
           return {
             id: ag.id,
-            label: a ? `${ag.name} (${a})` : ag.name,
+            label: a ? `${shortCode} · ${a}` : shortCode,
+            sublabel: ag.name,
             count: activeMembers.filter((m) => m.ageId === ag.id).length,
             meta: { projectId: ag.projectId, areaId: ag.areaId },
           };
@@ -333,11 +337,13 @@ export const AdminPanel: React.FC = () => {
     if (assignLevel === 'group') {
       return dedupeByLabel(
         activeGroups.map((g) => {
-          const ag = activeAges.find((x) => x.id === g.ageId)?.name;
+          const ag = activeAges.find((x) => x.id === g.ageId);
           const a = activeAreas.find((x) => x.id === g.areaId)?.name;
+          const gNum = stripPrefixNum(getGroupShortCode(g));
           return {
             id: g.id,
-            label: [g.name, ag, a].filter(Boolean).join(' · '),
+            label: [gNum, ag ? getAgeShortCode(ag) : '', a].filter(Boolean).join(' · '),
+            sublabel: g.name,
             count: activeMembers.filter((m) => m.groupId === g.id).length,
             meta: { projectId: g.projectId, areaId: g.areaId, ageId: g.ageId },
           };
@@ -346,11 +352,17 @@ export const AdminPanel: React.FC = () => {
     }
     return dedupeByLabel(
       activeUnits.map((u) => {
-        const g = activeGroups.find((x) => x.id === u.groupId)?.name;
+        const g = activeGroups.find((x) => x.id === u.groupId);
+        const ag = activeAges.find((x) => x.id === u.ageId);
         const a = activeAreas.find((x) => x.id === u.areaId)?.name;
+        const uNum = stripPrefixNum(getUnitShortCode(u));
+        const gNum = g ? stripPrefixNum(getGroupShortCode(g)) : '';
         return {
           id: u.id,
-          label: [u.name, g, a].filter(Boolean).join(' · '),
+          label: [`U${uNum}`, gNum ? `G${gNum}` : '', ag ? getAgeShortCode(ag) : '', a]
+            .filter(Boolean)
+            .join(' · '),
+          sublabel: u.name,
           count: activeMembers.filter((m) => m.unitId === u.id).length,
           meta: { projectId: u.projectId, areaId: u.areaId, ageId: u.ageId, groupId: u.groupId },
         };
@@ -1416,24 +1428,53 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                   className="flex-1 min-w-0 px-2 py-0.5 rounded bg-white text-slate-800 border border-pink-300 text-xs outline-none"
                 />
               ) : (
-                <span className="truncate flex-1 flex items-center gap-1.5">
-                  {codeKind && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${
-                        active
-                          ? 'bg-black/25 border border-white/45 text-white'
-                          : 'bg-purple-100 border border-purple-300 text-violet-900'
-                      }`}
-                      title="Fixed Identity Code (unchanged even if renamed)"
-                    >
-                      {codeKind === 'age'
+                <span
+                  className="truncate flex-1 flex items-center gap-1.5"
+                  title={item.name}
+                >
+                  {codeKind ? (() => {
+                    const rawCode =
+                      codeKind === 'age'
                         ? getAgeShortCode(item)
                         : codeKind === 'group'
                         ? getGroupShortCode(item)
-                        : getUnitShortCode(item)}
-                    </span>
+                        : getUnitShortCode(item);
+                    const displayCode = codeKind === 'age' ? rawCode : stripPrefixNum(rawCode);
+                    const badgeColor = active
+                      ? 'bg-black/25 border border-white/45 text-white'
+                      : codeKind === 'age'
+                      ? 'bg-sky-50 border border-sky-300 text-sky-900'
+                      : codeKind === 'group'
+                      ? 'bg-amber-50 border border-amber-400 text-amber-900'
+                      : 'bg-emerald-50 border border-emerald-400 text-emerald-900';
+
+                    const isDefaultName =
+                      codeKind === 'age'
+                        ? CANONICAL_AGES.some(
+                            (d) =>
+                              d.code === rawCode &&
+                              d.name.toLowerCase() === item.name.trim().toLowerCase()
+                          )
+                        : codeKind === 'group'
+                        ? item.name.trim().toLowerCase() === `group ${displayCode}`.toLowerCase()
+                        : item.name.trim().toLowerCase() === `unit ${displayCode}`.toLowerCase();
+
+                    return (
+                      <>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold shrink-0 ${badgeColor}`}
+                          title={`${item.name} (Fixed ID: ${rawCode})`}
+                        >
+                          {displayCode}
+                        </span>
+                        {!isDefaultName && (
+                          <span className="truncate font-extrabold">{item.name}</span>
+                        )}
+                      </>
+                    );
+                  })() : (
+                    <span className="truncate">{item.name}</span>
                   )}
-                  <span className="truncate">{item.name}</span>
                 </span>
               )}
 

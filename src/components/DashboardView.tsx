@@ -320,11 +320,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       };
     };
 
+    // O(1) lookup Maps & single-pass member grouping (eliminates O(N²) scans across thousands of Units!)
+    const projMap = new Map(fullHierarchy.projects.map((x) => [x.id, x]));
+    const areaMap = new Map(fullHierarchy.areas.map((x) => [x.id, x]));
+    const ageMap = new Map(fullHierarchy.ages.map((x) => [x.id, x]));
+    const groupMap = new Map(fullHierarchy.groups.map((x) => [x.id, x]));
+
+    const byUnit = new Map<string, MemberWithStats[]>();
+    const byGroup = new Map<string, MemberWithStats[]>();
+    const byArea = new Map<string, MemberWithStats[]>();
+    for (const item of memberStats) {
+      const m = item.member;
+      let arr = byUnit.get(m.unitId);
+      if (!arr) { arr = []; byUnit.set(m.unitId, arr); }
+      arr.push(item);
+
+      arr = byGroup.get(m.groupId);
+      if (!arr) { arr = []; byGroup.set(m.groupId, arr); }
+      arr.push(item);
+
+      arr = byArea.get(m.areaId);
+      if (!arr) { arr = []; byArea.set(m.areaId, arr); }
+      arr.push(item);
+    }
+
     const getUnitMeta = (u: { projectId: string; areaId: string; ageId: string; groupId: string; name: string; code?: string; orderIndex?: number }): RowMeta => {
-      const p = fullHierarchy.projects.find((x) => x.id === u.projectId);
-      const a = fullHierarchy.areas.find((x) => x.id === u.areaId);
-      const ag = fullHierarchy.ages.find((x) => x.id === u.ageId);
-      const g = fullHierarchy.groups.find((x) => x.id === u.groupId);
+      const p = projMap.get(u.projectId);
+      const a = areaMap.get(u.areaId);
+      const ag = ageMap.get(u.ageId);
+      const g = groupMap.get(u.groupId);
       return {
         projectName: p?.name || '—',
         areaName: a?.name || '—',
@@ -338,9 +362,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
 
     const getGroupMeta = (g: { projectId: string; areaId: string; ageId: string; name: string; code?: string; orderIndex?: number }): RowMeta => {
-      const p = fullHierarchy.projects.find((x) => x.id === g.projectId);
-      const a = fullHierarchy.areas.find((x) => x.id === g.areaId);
-      const ag = fullHierarchy.ages.find((x) => x.id === g.ageId);
+      const p = projMap.get(g.projectId);
+      const a = areaMap.get(g.areaId);
+      const ag = ageMap.get(g.ageId);
       return {
         projectName: p?.name || '—',
         areaName: a?.name || '—',
@@ -381,7 +405,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (units.length === 0) return null;
       const allRows = sortRows(
         units.map((u) =>
-          computeRow(u.id, u.name, memberStats.filter((x) => x.member.unitId === u.id), getUnitMeta(u))
+          computeRow(u.id, u.name, byUnit.get(u.id) || [], getUnitMeta(u))
         )
       );
       return {
@@ -404,7 +428,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (units.length > 0) {
         const allRows = sortRows(
           units.map((u) =>
-            computeRow(u.id, u.name, memberStats.filter((x) => x.member.unitId === u.id), getUnitMeta(u))
+            computeRow(u.id, u.name, byUnit.get(u.id) || [], getUnitMeta(u))
           )
         );
         return {
@@ -420,7 +444,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (visibleGroups.length > 1 && scope.ageId !== 'all') {
       const allRows = sortRows(
         visibleGroups.map((g) =>
-          computeRow(g.id, g.name, memberStats.filter((x) => x.member.groupId === g.id), getGroupMeta(g))
+          computeRow(g.id, g.name, byGroup.get(g.id) || [], getGroupMeta(g))
         )
       );
       return {
@@ -438,9 +462,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (visibleAreas.length > 1 && scope.areaId === 'all') {
       const allRows = sortRows(
         visibleAreas.map((a) =>
-          computeRow(a.id, a.name, memberStats.filter((x) => x.member.areaId === a.id), {
+          computeRow(a.id, a.name, byArea.get(a.id) || [], {
             areaName: a.name,
-            projectName: fullHierarchy.projects.find((p) => p.id === a.projectId)?.name || '—',
+            projectName: projMap.get(a.projectId)?.name || '—',
           })
         )
       );
@@ -462,7 +486,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (visibleUnits.length > 1) {
       const allRows = sortRows(
         visibleUnits.map((u) =>
-          computeRow(u.id, u.name, memberStats.filter((x) => x.member.unitId === u.id), getUnitMeta(u))
+          computeRow(u.id, u.name, byUnit.get(u.id) || [], getUnitMeta(u))
         )
       );
       return {

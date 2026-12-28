@@ -26,8 +26,10 @@ import {
 import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CuteSelect } from './CuteSelect';
-import { LocationPickerModal } from './LocationPickerModal';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+const LocationPickerModal = React.lazy(() =>
+  import('./LocationPickerModal').then((m) => ({ default: m.LocationPickerModal }))
+);
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ShiftMembersModal } from './ShiftMembersModal';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -2233,17 +2235,20 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         onCancel={() => setConfirmState((p) => ({ ...p, open: false }))}
       />
 
-      <LocationPickerModal
-        open={Boolean(locationTarget)}
-        memberName={locationTarget?.name || ''}
-        initialLocation={locationTarget?.location}
-        onSave={async (loc: MemberLocation | null) => {
-          if (!locationTarget) return;
-          await updateMemberLocation(locationTarget.id, loc);
-          showNotice(loc ? `Saved location for ${locationTarget.name}` : `Removed location for ${locationTarget.name}`);
-        }}
-        onClose={() => setLocationTarget(null)}
-      />
+      {locationTarget && (
+        <React.Suspense fallback={null}>
+          <LocationPickerModal
+            open={true}
+            memberName={locationTarget.name}
+            initialLocation={locationTarget.location}
+            onSave={async (loc: MemberLocation | null) => {
+              await updateMemberLocation(locationTarget.id, loc);
+              showNotice(loc ? `Saved location for ${locationTarget.name}` : `Removed location for ${locationTarget.name}`);
+            }}
+            onClose={() => setLocationTarget(null)}
+          />
+        </React.Suspense>
+      )}
 
       {historyNotice && (
         <div className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-indigo-950 border-2 border-amber-400 text-amber-50 text-xs font-extrabold shadow-xl animate-pop whitespace-nowrap">

@@ -6,11 +6,9 @@ interface StickyTableScrollProps {
 }
 
 /**
- * Wraps any wide horizontal-scrolling table and adds:
- * 1) An ALWAYS-VISIBLE sticky royal-gold horizontal scrollbar pinned to the bottom
- *    of the viewport whenever the table overflows horizontally.
- * 2) Smooth window-level sticky `<thead>` floating (works cleanly even inside
- *    `overflow-x-auto` containers on BOTH PC and Mobile, staying 1:1 synced horizontally!).
+ * High-performance wrapper for wide horizontal-scrolling tables:
+ * 1) Always-visible sticky royal-gold horizontal scrollbar at bottom of viewport.
+ * 2) Zero-thrash window-level sticky `<thead>` floating synced 1:1 with horizontal scroll.
  */
 export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
   children,
@@ -27,19 +25,20 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
     if (!main) return;
 
     let rafId = 0;
+    let lastOffset = -1;
+    let cachedMaxOffset = 0;
 
     const updateStickyHeader = () => {
       rafId = 0;
       const thead = main.querySelector('thead') as HTMLElement | null;
-      const table = main.querySelector('table') as HTMLElement | null;
-      if (!thead || !table) return;
+      if (!thead) return;
 
-      const rect = main.getBoundingClientRect();
-      const theadH = thead.offsetHeight || 0;
-      const maxOffset = Math.max(0, table.offsetHeight - theadH);
-      const offset = rect.top < 0 ? Math.min(-rect.top, maxOffset) : 0;
+      const top = main.getBoundingClientRect().top;
+      const offset = top < 0 ? Math.min(Math.round(-top), cachedMaxOffset) : 0;
+      if (offset === lastOffset) return;
+      lastOffset = offset;
 
-      if (offset > 0.5) {
+      if (offset > 0) {
         thead.style.position = 'relative';
         thead.style.zIndex = '35';
         thead.style.transform = `translate3d(0, ${offset}px, 0)`;
@@ -51,16 +50,19 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
     };
 
     const scheduleHeaderUpdate = () => {
-      if (!rafId) {
-        rafId = requestAnimationFrame(updateStickyHeader);
-      }
+      if (!rafId) rafId = requestAnimationFrame(updateStickyHeader);
     };
 
     const measure = () => {
       const hasOverflow = main.scrollWidth > main.clientWidth + 2;
-      setOverflows(hasOverflow);
+      setOverflows((prev) => (prev === hasOverflow ? prev : hasOverflow));
       if (innerRef.current) {
         innerRef.current.style.width = `${main.scrollWidth}px`;
+      }
+      const thead = main.querySelector('thead') as HTMLElement | null;
+      const table = main.querySelector('table') as HTMLElement | null;
+      if (thead && table) {
+        cachedMaxOffset = Math.max(0, Math.round(table.offsetHeight - thead.offsetHeight));
       }
       if (proxyRef.current && Math.abs(proxyRef.current.scrollLeft - main.scrollLeft) > 1) {
         proxyRef.current.scrollLeft = main.scrollLeft;
@@ -73,15 +75,11 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
     ro.observe(main);
     if (main.firstElementChild) ro.observe(main.firstElementChild);
 
-    const mo = new MutationObserver(measure);
-    mo.observe(main, { childList: true, subtree: true });
-
-    window.addEventListener('resize', measure);
+    window.addEventListener('resize', measure, { passive: true });
     window.addEventListener('scroll', scheduleHeaderUpdate, { passive: true });
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
-      mo.disconnect();
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', scheduleHeaderUpdate);
       const thead = main.querySelector('thead') as HTMLElement | null;
@@ -124,9 +122,8 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
         {children}
       </div>
 
-      {/* Always-visible Sticky Bottom Horizontal Scrollbar */}
       <div
-        className={`sticky bottom-[68px] lg:bottom-0 z-30 transition-opacity ${
+        className={`sticky bottom-[68px] lg:bottom-0 z-30 ${
           overflows ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none h-0 overflow-hidden'
         }`}
       >

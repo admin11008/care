@@ -7,17 +7,17 @@ interface AutoScrollStripProps {
 }
 
 /**
- * Horizontal scrollable pill/tab strip that gently auto-scrolls sideways
- * ONLY when items overflow the visible width.
- * Uses a floating-point accumulator so sub-pixel steps never round down to 0
- * on 1x DPI screens (Windows Chrome/Edge).
- * Immediately pauses on mouse hover, touch, wheel, or manual drag,
- * and resumes gently after ~2.4s of inactivity.
+ * High-performance horizontal pill/tab strip that gently auto-scrolls sideways
+ * ONLY when items actually overflow the visible width.
+ * - Uses ResizeObserver to cache `maxScroll` and STOP `requestAnimationFrame`
+ *   completely (0% CPU!) whenever items fit on screen or the tab is hidden.
+ * - Floating-point accumulator ensures smooth motion even on 1x DPI screens.
+ * - Immediately pauses on hover, touch, wheel, or manual scroll (~2.4s resume).
  */
 export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
   children,
   className = '',
-  speedPxPerSec = 32,
+  speedPxPerSec = 30,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const pausedUntilRef = useRef<number>(0);
@@ -26,33 +26,41 @@ export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
   const edgePauseRef = useRef<number>(0);
   const posRef = useRef<number>(0);
   const lastAppliedRef = useRef<number>(0);
+  const maxScrollRef = useRef<number>(0);
+  const startLoopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
 
-    posRef.current = el.scrollLeft;
-    lastAppliedRef.current = el.scrollLeft;
-    // Brief initial pause so users can read the starting pills first
-    pausedUntilRef.current = performance.now() + 900;
-
     let rafId = 0;
-    let lastTime = performance.now();
+    let lastTime = 0;
+    let disposed = false;
+
+    const measure = () => {
+      maxScrollRef.current = Math.max(0, el.scrollWidth - el.clientWidth);
+      if (maxScrollRef.current <= 4) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        posRef.current = 0;
+        lastAppliedRef.current = 0;
+      } else if (!rafId && !document.hidden && !hoveredRef.current) {
+        startLoop();
+      }
+    };
 
     const step = (now: number) => {
+      rafId = 0;
+      if (disposed || document.hidden || maxScrollRef.current <= 4) return;
+
+      if (!lastTime) lastTime = now;
       const dt = Math.min(64, Math.max(0, now - lastTime)) / 1000;
       lastTime = now;
 
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      if (maxScroll <= 4) {
-        posRef.current = 0;
-        lastAppliedRef.current = 0;
-      } else if (
-        !hoveredRef.current &&
-        now >= pausedUntilRef.current &&
-        now >= edgePauseRef.current
-      ) {
-        // Sync if user scrolled manually via scrollbar or momentum
+      const maxScroll = maxScrollRef.current;
+      if (!hoveredRef.current && now >= pausedUntilRef.current && now >= edgePauseRef.current) {
         if (Math.abs(el.scrollLeft - lastAppliedRef.current) > 2) {
           posRef.current = el.scrollLeft;
         }
@@ -60,25 +68,65 @@ export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
         if (next >= maxScroll) {
           next = maxScroll;
           directionRef.current = -1;
-          edgePauseRef.current = now + 1500;
+          edgePauseRef.current = now + 1600;
         } else if (next <= 0) {
           next = 0;
           directionRef.current = 1;
-          edgePauseRef.current = now + 1500;
+          edgePauseRef.current = now + 1600;
         }
         posRef.current = next;
-        el.scrollLeft = next;
-        lastAppliedRef.current = el.scrollLeft;
+        const intNext = Math.round(next);
+        if (intNext !== lastAppliedRef.current) {
+          el.scrollLeft = intNext;
+          lastAppliedRef.current = el.scrollLeft;
+        }
       } else {
         posRef.current = el.scrollLeft;
         lastAppliedRef.current = el.scrollLeft;
       }
 
+      if (!hoveredRef.current) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    const startLoop = () => {
+      if (disposed || rafId || maxScrollRef.current <= 4 || document.hidden || hoveredRef.current) {
+        return;
+      }
+      lastTime = 0;
       rafId = requestAnimationFrame(step);
     };
 
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    startLoopRef.current = startLoop;
+
+    posRef.current = el.scrollLeft;
+    lastAppliedRef.current = el.scrollLeft;
+    pausedUntilRef.current = performance.now() + 900;
+
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        measure();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      disposed = true;
+      startLoopRef.current = null;
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [speedPxPerSec]);
 
   const pauseBriefly = () => {
@@ -94,6 +142,7 @@ export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
       onMouseLeave={() => {
         hoveredRef.current = false;
         pauseBriefly();
+        startLoopRef.current?.();
       }}
       onTouchStart={pauseBriefly}
       onTouchMove={pauseBriefly}

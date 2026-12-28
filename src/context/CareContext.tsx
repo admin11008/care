@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
@@ -281,32 +281,45 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [careUser, fullHierarchy]
   );
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     await signOut(auth);
-  };
+  }, []);
 
-  return (
-    <CareContext.Provider
-      value={{
-        firebaseUser,
-        careUser,
-        authLoading,
-        dataLoading,
-        monthKey,
-        prevMonthKey,
-        setMonthKey,
-        fullHierarchy,
-        scopedHierarchy,
-        recordsByMember,
-        prevRecordsByMember,
-        academiesByMember,
-        allUsers,
-        logout,
-      }}
-    >
-      {children}
-    </CareContext.Provider>
+  const contextValue = useMemo<CareContextValue>(
+    () => ({
+      firebaseUser,
+      careUser,
+      authLoading,
+      dataLoading,
+      monthKey,
+      prevMonthKey,
+      setMonthKey,
+      fullHierarchy,
+      scopedHierarchy,
+      recordsByMember,
+      prevRecordsByMember,
+      academiesByMember,
+      allUsers,
+      logout,
+    }),
+    [
+      firebaseUser,
+      careUser,
+      authLoading,
+      dataLoading,
+      monthKey,
+      prevMonthKey,
+      fullHierarchy,
+      scopedHierarchy,
+      recordsByMember,
+      prevRecordsByMember,
+      academiesByMember,
+      allUsers,
+      logout,
+    ]
   );
+
+  return <CareContext.Provider value={contextValue}>{children}</CareContext.Provider>;
 };
 
 export function useCare() {

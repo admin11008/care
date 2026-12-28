@@ -1,18 +1,45 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useCare } from './context/CareContext';
 import { AuthScreen } from './components/AuthScreen';
-import { AdminPanel } from './components/AdminPanel';
-import { AcademyView } from './components/AcademyView';
-import { AttendanceView } from './components/AttendanceView';
-import { DashboardView } from './components/DashboardView';
-import { MembersView } from './components/MembersView';
-import { MissionView } from './components/MissionView';
-import { PreachingView } from './components/PreachingView';
 import { INITIAL_SCOPE, ScopeTabsBar, type ScopeSelection } from './components/ScopeTabsBar';
-import { TitheView } from './components/TitheView';
-import { VisitView } from './components/VisitView';
 import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
 import { AutoScrollStrip } from './components/AutoScrollStrip';
+
+// Code-split heavy views so initial load is blazing fast!
+const DashboardView = lazy(() =>
+  import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const AttendanceView = lazy(() =>
+  import('./components/AttendanceView').then((m) => ({ default: m.AttendanceView }))
+);
+const TitheView = lazy(() =>
+  import('./components/TitheView').then((m) => ({ default: m.TitheView }))
+);
+const PreachingView = lazy(() =>
+  import('./components/PreachingView').then((m) => ({ default: m.PreachingView }))
+);
+const AcademyView = lazy(() =>
+  import('./components/AcademyView').then((m) => ({ default: m.AcademyView }))
+);
+const VisitView = lazy(() =>
+  import('./components/VisitView').then((m) => ({ default: m.VisitView }))
+);
+const MissionView = lazy(() =>
+  import('./components/MissionView').then((m) => ({ default: m.MissionView }))
+);
+const MembersView = lazy(() =>
+  import('./components/MembersView').then((m) => ({ default: m.MembersView }))
+);
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
+);
+
+const TabFallback = () => (
+  <div className="care-card rounded-3xl p-8 flex items-center justify-center gap-3 text-xs font-extrabold text-violet-800">
+    <span className="w-4 h-4 rounded-full border-2 border-amber-500 border-t-transparent animate-spin" />
+    Loading...
+  </div>
+);
 import type { InputSubTab, MainTab } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
@@ -349,113 +376,115 @@ export function App() {
         {/* Scope Drill-Down Tabs (shown on all tracking/dashboard tabs, hidden on Admin tab) */}
         {activeTab !== 'admin' && <ScopeTabsBar scope={scope} onChange={setScope} />}
 
-        {activeTab === 'dashboard' && (
-          <DashboardView
-            scope={scope}
-            onScopeChange={setScope}
-            onJumpToMission={handleJumpToMission}
-          />
-        )}
+        <Suspense fallback={<TabFallback />}>
+          {activeTab === 'dashboard' && (
+            <DashboardView
+              scope={scope}
+              onScopeChange={setScope}
+              onJumpToMission={handleJumpToMission}
+            />
+          )}
 
-        {activeTab === 'input' && (
-          <div className="space-y-4">
-            {/* Input Sub-Tabs: Attendance | Tithe | Preaching | Elohim Academy | Preaching Academy */}
-            <AutoScrollStrip className="care-card rounded-2xl p-1.5 flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setInputSubTab('attendance')}
-                className={`flex-1 min-w-[105px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                  inputSubTab === 'attendance'
-                    ? 'bg-gradient-to-r from-violet-700 to-purple-800 border-amber-300 text-white shadow-md'
-                    : 'bg-white border-purple-200 text-slate-700 hover:bg-purple-50'
-                }`}
-              >
-                <CalendarCheck2 className="w-4 h-4 shrink-0" />
-                Attendance
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputSubTab('tithe')}
-                className={`flex-1 min-w-[85px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                  inputSubTab === 'tithe'
-                    ? 'bg-gradient-to-r from-amber-600 to-orange-600 border-amber-200 text-white shadow-md'
-                    : 'bg-white border-amber-200 text-slate-700 hover:bg-amber-50'
-                }`}
-              >
-                <Coins className="w-4 h-4 shrink-0" />
-                Tithe
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputSubTab('preaching')}
-                className={`flex-1 min-w-[100px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                  inputSubTab === 'preaching'
-                    ? 'bg-gradient-to-r from-sky-600 to-blue-700 border-sky-200 text-white shadow-md'
-                    : 'bg-white border-sky-200 text-slate-700 hover:bg-sky-50'
-                }`}
-              >
-                <Megaphone className="w-4 h-4 shrink-0" />
-                Preaching
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputSubTab('elohim')}
-                className={`flex-1 min-w-[135px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                  inputSubTab === 'elohim'
-                    ? 'bg-gradient-to-r from-indigo-900 via-purple-800 to-pink-700 border-amber-300 text-white shadow-md'
-                    : 'bg-white border-indigo-200 text-slate-700 hover:bg-pink-50'
-                }`}
-              >
-                <GraduationCap className="w-4 h-4 shrink-0" />
-                Elohim Academy
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputSubTab('preaching_academy')}
-                className={`flex-1 min-w-[148px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                  inputSubTab === 'preaching_academy'
-                    ? 'bg-gradient-to-r from-teal-700 via-emerald-700 to-sky-700 border-emerald-200 text-white shadow-md'
-                    : 'bg-white border-emerald-200 text-slate-700 hover:bg-emerald-50'
-                }`}
-              >
-                <BookOpen className="w-4 h-4 shrink-0" />
-                Preaching Academy
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputSubTab('visit')}
-                className={`flex-1 min-w-[92px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                  inputSubTab === 'visit'
-                    ? 'bg-gradient-to-r from-rose-700 via-pink-700 to-purple-800 border-amber-300 text-white shadow-md'
-                    : 'bg-white border-rose-200 text-slate-700 hover:bg-rose-50'
-                }`}
-              >
-                <Home className="w-4 h-4 shrink-0" />
-                Visit
-              </button>
-            </AutoScrollStrip>
+          {activeTab === 'input' && (
+            <div className="space-y-4">
+              {/* Input Sub-Tabs: Attendance | Tithe | Preaching | Elohim Academy | Preaching Academy */}
+              <AutoScrollStrip className="care-card rounded-2xl p-1.5 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setInputSubTab('attendance')}
+                  className={`flex-1 min-w-[105px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
+                    inputSubTab === 'attendance'
+                      ? 'bg-gradient-to-r from-violet-700 to-purple-800 border-amber-300 text-white shadow-md'
+                      : 'bg-white border-purple-200 text-slate-700 hover:bg-purple-50'
+                  }`}
+                >
+                  <CalendarCheck2 className="w-4 h-4 shrink-0" />
+                  Attendance
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputSubTab('tithe')}
+                  className={`flex-1 min-w-[85px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
+                    inputSubTab === 'tithe'
+                      ? 'bg-gradient-to-r from-amber-600 to-orange-600 border-amber-200 text-white shadow-md'
+                      : 'bg-white border-amber-200 text-slate-700 hover:bg-amber-50'
+                  }`}
+                >
+                  <Coins className="w-4 h-4 shrink-0" />
+                  Tithe
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputSubTab('preaching')}
+                  className={`flex-1 min-w-[100px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
+                    inputSubTab === 'preaching'
+                      ? 'bg-gradient-to-r from-sky-600 to-blue-700 border-sky-200 text-white shadow-md'
+                      : 'bg-white border-sky-200 text-slate-700 hover:bg-sky-50'
+                  }`}
+                >
+                  <Megaphone className="w-4 h-4 shrink-0" />
+                  Preaching
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputSubTab('elohim')}
+                  className={`flex-1 min-w-[135px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
+                    inputSubTab === 'elohim'
+                      ? 'bg-gradient-to-r from-indigo-900 via-purple-800 to-pink-700 border-amber-300 text-white shadow-md'
+                      : 'bg-white border-indigo-200 text-slate-700 hover:bg-pink-50'
+                  }`}
+                >
+                  <GraduationCap className="w-4 h-4 shrink-0" />
+                  Elohim Academy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputSubTab('preaching_academy')}
+                  className={`flex-1 min-w-[148px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
+                    inputSubTab === 'preaching_academy'
+                      ? 'bg-gradient-to-r from-teal-700 via-emerald-700 to-sky-700 border-emerald-200 text-white shadow-md'
+                      : 'bg-white border-emerald-200 text-slate-700 hover:bg-emerald-50'
+                  }`}
+                >
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  Preaching Academy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputSubTab('visit')}
+                  className={`flex-1 min-w-[92px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
+                    inputSubTab === 'visit'
+                      ? 'bg-gradient-to-r from-rose-700 via-pink-700 to-purple-800 border-amber-300 text-white shadow-md'
+                      : 'bg-white border-rose-200 text-slate-700 hover:bg-rose-50'
+                  }`}
+                >
+                  <Home className="w-4 h-4 shrink-0" />
+                  Visit
+                </button>
+              </AutoScrollStrip>
 
-            {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
-            {inputSubTab === 'tithe' && <TitheView scope={scope} />}
-            {inputSubTab === 'preaching' && <PreachingView scope={scope} />}
-            {inputSubTab === 'elohim' && <AcademyView mode="elohim" scope={scope} />}
-            {inputSubTab === 'preaching_academy' && (
-              <AcademyView mode="preachingAcademy" scope={scope} />
-            )}
-            {inputSubTab === 'visit' && <VisitView scope={scope} />}
-          </div>
-        )}
+              {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
+              {inputSubTab === 'tithe' && <TitheView scope={scope} />}
+              {inputSubTab === 'preaching' && <PreachingView scope={scope} />}
+              {inputSubTab === 'elohim' && <AcademyView mode="elohim" scope={scope} />}
+              {inputSubTab === 'preaching_academy' && (
+                <AcademyView mode="preachingAcademy" scope={scope} />
+              )}
+              {inputSubTab === 'visit' && <VisitView scope={scope} />}
+            </div>
+          )}
 
-        {activeTab === 'mission' && <MissionView scope={scope} initialBucket={missionBucket} />}
-        {activeTab === 'members' && <MembersView scope={scope} />}
-        {activeTab === 'admin' && isAdmin && <AdminPanel />}
-        {activeTab === 'admin' && !isAdmin && (
-          <DashboardView
-            scope={scope}
-            onScopeChange={setScope}
-            onJumpToMission={handleJumpToMission}
-          />
-        )}
+          {activeTab === 'mission' && <MissionView scope={scope} initialBucket={missionBucket} />}
+          {activeTab === 'members' && <MembersView scope={scope} />}
+          {activeTab === 'admin' && isAdmin && <AdminPanel />}
+          {activeTab === 'admin' && !isAdmin && (
+            <DashboardView
+              scope={scope}
+              onScopeChange={setScope}
+              onJumpToMission={handleJumpToMission}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* Install App Popup */}

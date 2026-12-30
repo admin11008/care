@@ -17,21 +17,42 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const proxyRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
-  const syncingRef = useRef<'main' | 'proxy' | null>(null);
   const [overflows, setOverflows] = useState(false);
 
   useEffect(() => {
     const main = scrollerRef.current;
+    const proxy = proxyRef.current;
     if (!main) return;
 
-    let rafId = 0;
-    let lastOffset = -1;
+    // Cached DOM refs & metrics (avoids querying DOM on every scroll frame!)
+    let cachedThead: HTMLElement | null = main.querySelector('thead');
+    let cachedTable: HTMLElement | null = main.querySelector('table');
     let cachedMaxOffset = 0;
+    let headerOffsetApplied = false;
+    let lastOffset = -1;
+    let vRafId = 0;
+
+    // One-way owner-locked horizontal scroll sync (eliminates ping-pong stutter!)
+    let activeOwner: 'main' | 'proxy' | null = null;
+    let ownerResetTimer = 0;
+    let hRafId = 0;
+    let pendingFrom: 'main' | 'proxy' | null = null;
+    let lastMainTarget = -1;
+    let lastProxyTarget = -1;
+
+    const refreshRefs = () => {
+      cachedThead = main.querySelector('thead');
+      cachedTable = main.querySelector('table');
+      if (cachedThead && cachedTable) {
+        cachedMaxOffset = Math.max(0, Math.round(cachedTable.offsetHeight - cachedThead.offsetHeight));
+      } else {
+        cachedMaxOffset = 0;
+      }
+    };
 
     const updateStickyHeader = () => {
-      rafId = 0;
-      const thead = main.querySelector('thead') as HTMLElement | null;
-      if (!thead) return;
+      vRafId = 0;
+      if (!cachedThead) return;
 
       const top = main.getBoundingClientRect().top;
       const offset = top < 0 ? Math.min(Math.round(-top), cachedMaxOffset) : 0;
@@ -39,21 +60,90 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
       lastOffset = offset;
 
       if (offset > 0) {
-        thead.style.position = 'relative';
-        thead.style.zIndex = '35';
-        thead.style.willChange = 'transform';
-        thead.style.transform = `translate3d(0, ${offset}px, 0)`;
-        thead.style.boxShadow = '0 8px 20px -6px rgba(21, 17, 54, 0.35)';
-      } else {
-        thead.style.willChange = '';
-        thead.style.transform = '';
-        thead.style.boxShadow = '';
+        if (!headerOffsetApplied) {
+          headerOffsetApplied = true;
+          cachedThead.style.position = 'relative';
+          cachedThead.style.zIndex = '35';
+          cachedThead.style.willChange = 'transform';
+          cachedThead.style.boxShadow = '0 6px 14px -6px rgba(21, 17, 54, 0.30)';
+        }
+        cachedThead.style.transform = `translate3d(0, ${offset}px, 0)`;
+      } else if (headerOffsetApplied) {
+        headerOffsetApplied = false;
+        cachedThead.style.transform = '';
+        cachedThead.style.boxShadow = '';
       }
     };
 
     const scheduleHeaderUpdate = () => {
-      if (!rafId) rafId = requestAnimationFrame(updateStickyHeader);
+      if (!vRafId) vRafId = requestAnimationFrame(updateStickyHeader);
     };
+
+    const clearOwnerSoon = () => {
+      if (ownerResetTimer) window.clearTimeout(ownerResetTimer);
+      ownerResetTimer = window.setTimeout(() => {
+        activeOwner = null;
+        ownerResetTimer = 0;
+      }, 180);
+    };
+
+    const setOwner = (who: 'main' | 'proxy') => {
+      activeOwner = who;
+      clearOwnerSoon();
+    };
+
+    const flushHorizontalSync = () => {
+      hRafId = 0;
+      if (!proxy) return;
+      const from = pendingFrom;
+      pendingFrom = null;
+      if (from === 'main' && activeOwner !== 'proxy') {
+        const x = main.scrollLeft;
+        if (Math.abs(proxy.scrollLeft - x) >= 1) {
+          lastProxyTarget = x;
+          proxy.scrollLeft = x;
+        }
+      } else if (from === 'proxy' && activeOwner !== 'main') {
+        const x = proxy.scrollLeft;
+        if (Math.abs(main.scrollLeft - x) >= 1) {
+          lastMainTarget = x;
+          main.scrollLeft = x;
+        }
+      }
+    };
+
+    const onMainScroll = () => {
+      if (!proxy) return;
+      // Ignore echo triggered by syncing from proxy
+      if (activeOwner === 'proxy') return;
+      if (lastMainTarget >= 0 && Math.abs(main.scrollLeft - lastMainTarget) < 1.5) {
+        lastMainTarget = -1;
+        return;
+      }
+      lastMainTarget = -1;
+      activeOwner = 'main';
+      clearOwnerSoon();
+      pendingFrom = 'main';
+      if (!hRafId) hRafId = requestAnimationFrame(flushHorizontalSync);
+    };
+
+    const onProxyScroll = () => {
+      if (!proxy) return;
+      // Ignore echo triggered by syncing from main
+      if (activeOwner === 'main') return;
+      if (lastProxyTarget >= 0 && Math.abs(proxy.scrollLeft - lastProxyTarget) < 1.5) {
+        lastProxyTarget = -1;
+        return;
+      }
+      lastProxyTarget = -1;
+      activeOwner = 'proxy';
+      clearOwnerSoon();
+      pendingFrom = 'proxy';
+      if (!hRafId) hRafId = requestAnimationFrame(flushHorizontalSync);
+    };
+
+    const onMainInteract = () => setOwner('main');
+    const onProxyInteract = () => setOwner('proxy');
 
     const measure = () => {
       const hasOverflow = main.scrollWidth > main.clientWidth + 2;
@@ -61,13 +151,10 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
       if (innerRef.current) {
         innerRef.current.style.width = `${main.scrollWidth}px`;
       }
-      const thead = main.querySelector('thead') as HTMLElement | null;
-      const table = main.querySelector('table') as HTMLElement | null;
-      if (thead && table) {
-        cachedMaxOffset = Math.max(0, Math.round(table.offsetHeight - thead.offsetHeight));
-      }
-      if (proxyRef.current && Math.abs(proxyRef.current.scrollLeft - main.scrollLeft) > 1) {
-        proxyRef.current.scrollLeft = main.scrollLeft;
+      refreshRefs();
+      if (proxy && Math.abs(proxy.scrollLeft - main.scrollLeft) >= 1) {
+        lastProxyTarget = main.scrollLeft;
+        proxy.scrollLeft = main.scrollLeft;
       }
       scheduleHeaderUpdate();
     };
@@ -77,49 +164,51 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
     ro.observe(main);
     if (main.firstElementChild) ro.observe(main.firstElementChild);
 
+    main.addEventListener('scroll', onMainScroll, { passive: true });
+    main.addEventListener('pointerdown', onMainInteract, { passive: true });
+    main.addEventListener('touchstart', onMainInteract, { passive: true });
+    main.addEventListener('wheel', onMainInteract, { passive: true });
+
+    if (proxy) {
+      proxy.addEventListener('scroll', onProxyScroll, { passive: true });
+      proxy.addEventListener('pointerdown', onProxyInteract, { passive: true });
+      proxy.addEventListener('touchstart', onProxyInteract, { passive: true });
+      proxy.addEventListener('wheel', onProxyInteract, { passive: true });
+    }
+
     window.addEventListener('resize', measure, { passive: true });
     window.addEventListener('scroll', scheduleHeaderUpdate, { passive: true });
+
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      if (vRafId) cancelAnimationFrame(vRafId);
+      if (hRafId) cancelAnimationFrame(hRafId);
+      if (ownerResetTimer) window.clearTimeout(ownerResetTimer);
       ro.disconnect();
+      main.removeEventListener('scroll', onMainScroll);
+      main.removeEventListener('pointerdown', onMainInteract);
+      main.removeEventListener('touchstart', onMainInteract);
+      main.removeEventListener('wheel', onMainInteract);
+      if (proxy) {
+        proxy.removeEventListener('scroll', onProxyScroll);
+        proxy.removeEventListener('pointerdown', onProxyInteract);
+        proxy.removeEventListener('touchstart', onProxyInteract);
+        proxy.removeEventListener('wheel', onProxyInteract);
+      }
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', scheduleHeaderUpdate);
-      const thead = main.querySelector('thead') as HTMLElement | null;
-      if (thead) {
-        thead.style.transform = '';
-        thead.style.boxShadow = '';
+      if (cachedThead) {
+        cachedThead.style.transform = '';
+        cachedThead.style.boxShadow = '';
+        cachedThead.style.willChange = '';
       }
     };
   }, []);
-
-  const handleMainScroll = () => {
-    const main = scrollerRef.current;
-    const proxy = proxyRef.current;
-    if (!main || !proxy || syncingRef.current === 'proxy') return;
-    syncingRef.current = 'main';
-    proxy.scrollLeft = main.scrollLeft;
-    requestAnimationFrame(() => {
-      syncingRef.current = null;
-    });
-  };
-
-  const handleProxyScroll = () => {
-    const main = scrollerRef.current;
-    const proxy = proxyRef.current;
-    if (!main || !proxy || syncingRef.current === 'main') return;
-    syncingRef.current = 'proxy';
-    main.scrollLeft = proxy.scrollLeft;
-    requestAnimationFrame(() => {
-      syncingRef.current = null;
-    });
-  };
 
   return (
     <div className="relative">
       <div
         ref={scrollerRef}
-        onScroll={handleMainScroll}
-        className={`overflow-x-auto care-scroll ${className}`}
+        className={`overflow-x-auto care-table-scroller ${className}`}
       >
         {children}
       </div>
@@ -131,8 +220,7 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
       >
         <div
           ref={proxyRef}
-          onScroll={handleProxyScroll}
-          className="overflow-x-auto care-sticky-hbar"
+          className="overflow-x-auto care-table-scroller care-sticky-hbar"
           aria-label="Horizontal table scrollbar"
         >
           <div ref={innerRef} style={{ height: '1px' }} />

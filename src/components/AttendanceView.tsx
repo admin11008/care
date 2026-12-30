@@ -868,7 +868,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                     return (
                     <tr
                       key={member.id}
-                      className="hover:bg-pink-50/40 transition-colors border-b border-purple-50"
+                      className="hover:bg-pink-50/40 border-b border-purple-50"
                     >
                       <td
                         style={{ width: `${ATT_MEMBER_COL_W}px`, minWidth: `${ATT_MEMBER_COL_W}px`, maxWidth: `${ATT_MEMBER_COL_W}px` }}

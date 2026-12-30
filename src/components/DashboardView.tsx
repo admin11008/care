@@ -1704,7 +1704,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {breakdownRows.map((r) => (
                     <tr
                       key={r.id}
-                      className="border-b border-purple-100 hover:bg-amber-50/40 transition-colors"
+                      className="border-b border-purple-100 hover:bg-amber-50/40"
                     >
                       {breakdown.kind === 'area' ? (
                         <>

@@ -401,7 +401,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                         setSelectedMemberId(member.id);
                         setView('input');
                       }}
-                      className="border-b border-purple-50 hover:bg-pink-50/40 cursor-pointer transition-colors"
+                      className="border-b border-purple-50 hover:bg-pink-50/40 cursor-pointer"
                     >
                       <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
                         <button

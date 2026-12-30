@@ -254,7 +254,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                   pagination.pageItems.map(({ member, record, stats }, rowIdx) => (
                     <tr
                       key={member.id}
-                      className="border-b border-purple-50 hover:bg-amber-50/40 transition-colors"
+                      className="border-b border-purple-50 hover:bg-amber-50/40"
                     >
                       <td className="sticky left-0 z-20 bg-white px-3 py-3 border-r border-purple-100 sticky-col-shadow">
                         <div className="flex items-center gap-2">

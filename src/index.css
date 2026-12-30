@@ -680,45 +680,54 @@ html.dark .care-sticky-hbar {
   scrollbar-width: none;
 }
 
-/* Sticky table column shadow */
-.sticky-col-shadow {
-  box-shadow: 4px 0 14px -4px rgba(21, 17, 54, 0.24);
+/* Smooth GPU-friendly table horizontal scrolling */
+.care-table-scroller {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
 }
 
-/* Soft blinking prompts for Attendance Reason cells when input is needed */
+/* Sticky table column shadow (lightweight for 60-120fps scrolling) */
+.sticky-col-shadow {
+  box-shadow: 3px 0 6px -3px rgba(21, 17, 54, 0.22);
+}
+
+/* Soft blinking prompts for Attendance Reason cells (GPU opacity-only, zero repaint jank!) */
 @keyframes careReasonBlinkRose {
   0%, 100% {
-    background-color: #fff1f2;
-    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.35);
     opacity: 1;
   }
   50% {
-    background-color: #ffe4e6;
-    box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.22);
-    opacity: 0.72;
+    opacity: 0.42;
   }
 }
 @keyframes careReasonBlinkEmerald {
   0%, 100% {
-    background-color: #ecfdf5;
-    box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.35);
     opacity: 1;
   }
   50% {
-    background-color: #d1fae5;
-    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.22);
-    opacity: 0.72;
+    opacity: 0.42;
   }
 }
 .care-reason-blink-rose {
+  background-color: #ffe4e6;
   animation: careReasonBlinkRose 1.9s ease-in-out infinite;
+  will-change: opacity;
 }
 .care-reason-blink-emerald {
+  background-color: #d1fae5;
   animation: careReasonBlinkEmerald 1.9s ease-in-out infinite;
+  will-change: opacity;
+}
+html.dark .care-reason-blink-rose {
+  background-color: rgba(244, 63, 94, 0.26);
+}
+html.dark .care-reason-blink-emerald {
+  background-color: rgba(16, 185, 129, 0.26);
 }
 
 html.dark .sticky-col-shadow {
-  box-shadow: 4px 0 16px -4px rgba(0, 0, 0, 0.65);
+  box-shadow: 3px 0 6px -3px rgba(0, 0, 0, 0.55);
 }
 
 @keyframes popIn {

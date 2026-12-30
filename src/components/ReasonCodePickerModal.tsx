@@ -130,51 +130,81 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
                 : 'No reasons match your search.'}
             </p>
           ) : (
-            filteredGroups.map((g) => (
-              <div key={g.id} className="rounded-2xl border border-amber-300/60 bg-white overflow-hidden shadow-xs">
-                <div className={`px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider flex items-center justify-between ${g.headerCls}`}>
-                  <span>{g.title}</span>
-                  <span className="text-[10px] opacity-85">{g.options.length}</span>
-                </div>
-                <div className="divide-y divide-purple-50">
-                  {g.options.map((o) => {
-                    const selected = activeCode === o.code;
-                    return (
-                      <button
-                        key={o.code}
-                        type="button"
-                        onClick={() => {
-                          if (o.code === '312') {
-                            const note = otherNote.trim();
-                            onSelect(note ? `312: ${note.slice(0, 150)}` : '312');
-                          } else {
-                            onSelect(o.code);
-                          }
-                          onClose();
-                        }}
-                        className={`w-full px-3 py-2 flex items-center gap-2.5 text-left transition-all cursor-pointer ${
-                          selected
-                            ? 'bg-amber-50 ring-1 ring-inset ring-amber-400'
-                            : 'hover:bg-purple-50/60'
-                        }`}
+            filteredGroups.map((g) => {
+              // Group options inside this Category by Main Item (preserving chart order!)
+              const subGroups: { mainItem: string; options: typeof g.options }[] = [];
+              g.options.forEach((opt) => {
+                let sg = subGroups.find((x) => x.mainItem === opt.mainItem);
+                if (!sg) {
+                  sg = { mainItem: opt.mainItem, options: [] };
+                  subGroups.push(sg);
+                }
+                sg.options.push(opt);
+              });
+
+              return (
+                <div key={g.id} className="rounded-2xl border-2 border-amber-300/70 bg-white overflow-hidden shadow-xs">
+                  {/* Category Header */}
+                  <div className={`px-3.5 py-2 text-xs font-black uppercase tracking-wider flex items-center justify-between ${g.headerCls}`}>
+                    <span>{g.title}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold tabular-nums">
+                      {g.options.length}
+                    </span>
+                  </div>
+
+                  {/* Nested Main Items inside Category */}
+                  <div className="p-2 space-y-2 bg-slate-50/70">
+                    {subGroups.map((sg) => (
+                      <div
+                        key={sg.mainItem}
+                        className="rounded-xl border border-purple-200/90 bg-white overflow-hidden"
                       >
-                        <span
-                          className={`min-w-[42px] px-1.5 py-0.5 rounded-lg border text-[11px] font-black text-center tabular-nums shrink-0 ${
-                            selected ? 'bg-indigo-950 border-amber-400 text-amber-200' : g.badgeCls
-                          }`}
-                        >
-                          {o.code}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-slate-800 leading-snug">{o.label}</p>
-                          <p className="text-[10px] font-bold text-slate-500">{o.mainItem}</p>
+                        <div className={`px-3 py-1 text-[10px] font-extrabold uppercase tracking-wide flex items-center justify-between border-b border-purple-100 ${g.badgeCls}`}>
+                          <span>{sg.mainItem}</span>
+                          <span className="opacity-85 tabular-nums">{sg.options.length}</span>
                         </div>
-                      </button>
-                    );
-                  })}
+                        <div className="divide-y divide-purple-50">
+                          {sg.options.map((o) => {
+                            const selected = activeCode === o.code;
+                            return (
+                              <button
+                                key={o.code}
+                                type="button"
+                                onClick={() => {
+                                  if (o.code === '312') {
+                                    const note = otherNote.trim();
+                                    onSelect(note ? `312: ${note.slice(0, 150)}` : '312');
+                                  } else {
+                                    onSelect(o.code);
+                                  }
+                                  onClose();
+                                }}
+                                className={`w-full px-3 py-2 flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                                  selected
+                                    ? 'bg-amber-50 ring-1 ring-inset ring-amber-400'
+                                    : 'hover:bg-purple-50/60'
+                                }`}
+                              >
+                                <span
+                                  className={`min-w-[42px] px-1.5 py-0.5 rounded-lg border text-[11px] font-black text-center tabular-nums shrink-0 ${
+                                    selected ? 'bg-indigo-950 border-amber-400 text-amber-200' : g.badgeCls
+                                  }`}
+                                >
+                                  {o.code}
+                                </span>
+                                <p className="text-xs font-bold text-slate-800 leading-snug flex-1 min-w-0">
+                                  {o.label}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
 
           {/* Optional note field for code 312 ("Write other reasons") */}

@@ -64,10 +64,9 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
           headerOffsetApplied = true;
           cachedThead.style.position = 'relative';
           cachedThead.style.zIndex = '35';
-          cachedThead.style.willChange = 'transform';
-          cachedThead.style.boxShadow = '0 6px 14px -6px rgba(21, 17, 54, 0.30)';
+          cachedThead.style.boxShadow = '0 4px 10px -2px rgba(21, 17, 54, 0.28)';
         }
-        cachedThead.style.transform = `translate3d(0, ${offset}px, 0)`;
+        cachedThead.style.transform = `translateY(${offset}px)`;
       } else if (headerOffsetApplied) {
         headerOffsetApplied = false;
         cachedThead.style.transform = '';

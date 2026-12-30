@@ -171,9 +171,19 @@ table {
   border-color: #c69a2f;
 }
 
+/* Sharp Solid Opaque Table Headers (Zero Blur, Zero Bleed-Through!) */
+table thead {
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 table thead th {
   border-color: rgba(253, 230, 138, 0.45) !important;
   letter-spacing: 0.02em;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 table tbody tr {
@@ -276,9 +286,9 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.28);
 }
 
-/* Header & Bottom Nav crisp styling */
+/* Header & Bottom Nav crisp 100% solid styling (zero blur!) */
 .care-header {
-  background: rgba(255, 253, 248, 0.96);
+  background: #fffdf8;
   border-bottom: 2px solid #c69a2f;
   box-shadow: 0 4px 16px -6px rgba(21, 17, 54, 0.16);
 }
@@ -289,7 +299,7 @@ select:focus {
 }
 
 .care-bottom-nav {
-  background: rgba(255, 253, 248, 0.97);
+  background: #fffdf8;
   border-top: 2px solid #c69a2f;
   box-shadow: 0 -6px 20px -6px rgba(21, 17, 54, 0.18);
 }
@@ -339,18 +349,18 @@ html.dark .care-btn-primary {
 }
 
 html.dark .care-header {
-  background: rgba(18, 14, 44, 0.96);
+  background: #120e2c;
   border-bottom: 2px solid rgba(229, 185, 76, 0.68);
   box-shadow: 0 6px 22px -6px rgba(0, 0, 0, 0.55);
 }
 
 html.dark .care-header-nav {
-  background: rgba(24, 19, 58, 0.95);
+  background: #18133a;
   border-top: 1px solid rgba(229, 185, 76, 0.38);
 }
 
 html.dark .care-bottom-nav {
-  background: rgba(18, 14, 44, 0.97);
+  background: #120e2c;
   border-top: 2px solid rgba(229, 185, 76, 0.68);
   box-shadow: 0 -8px 24px -6px rgba(0, 0, 0, 0.65);
 }
@@ -578,6 +588,18 @@ html.dark table {
 html.dark table thead th {
   border-color: rgba(253, 230, 138, 0.38) !important;
 }
+html.dark table thead th.bg-rose-100 { background-color: #4c1d2e !important; }
+html.dark table thead th.bg-emerald-100 { background-color: #0d3b2e !important; }
+html.dark table thead th.bg-violet-100 { background-color: #2f1d59 !important; }
+html.dark table thead th.bg-indigo-100 { background-color: #1f2459 !important; }
+html.dark table thead th.bg-sky-100 { background-color: #0f3250 !important; }
+html.dark table thead th.bg-slate-200 { background-color: #2d2856 !important; }
+html.dark table thead th.bg-pink-100 { background-color: #491a3d !important; }
+html.dark table thead th.bg-pink-50 { background-color: #3a1732 !important; }
+html.dark table thead th.bg-violet-50 { background-color: #271a4d !important; }
+html.dark table thead th.bg-sky-50 { background-color: #0e2a45 !important; }
+html.dark table thead th.bg-emerald-50 { background-color: #0d3026 !important; }
+html.dark table thead th.bg-amber-50 { background-color: #3e280a !important; }
 
 html.dark table tbody tr {
   border-bottom: 1.5px solid rgba(229, 185, 76, 0.32) !important;

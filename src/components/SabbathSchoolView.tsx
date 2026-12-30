@@ -61,11 +61,11 @@ interface SSExtraColMeta {
 }
 
 const SS_EXTRA_COLS: SSExtraColMeta[] = [
-  { key: 'thisMonth', label: 'This Month', width: 84, headerCls: 'text-violet-900 bg-violet-100/90' },
-  { key: 'lastMonth', label: 'Last Month', width: 80, headerCls: 'text-indigo-900 bg-indigo-100/85' },
-  { key: 'twoMonths', label: 'Two Months Ago', width: 86, headerCls: 'text-sky-900 bg-sky-100/85' },
-  { key: 'threeMonths', label: 'Three Months Ago', width: 88, headerCls: 'text-slate-900 bg-slate-200/85' },
-  { key: 'status', label: 'Status', width: 82, headerCls: 'text-pink-900 bg-pink-100/90' },
+  { key: 'thisMonth', label: 'This Month', width: 84, headerCls: 'text-violet-900 bg-violet-100' },
+  { key: 'lastMonth', label: 'Last Month', width: 80, headerCls: 'text-indigo-900 bg-indigo-100' },
+  { key: 'twoMonths', label: 'Two Months Ago', width: 86, headerCls: 'text-sky-900 bg-sky-100' },
+  { key: 'threeMonths', label: 'Three Months Ago', width: 88, headerCls: 'text-slate-900 bg-slate-200' },
+  { key: 'status', label: 'Status', width: 82, headerCls: 'text-pink-900 bg-pink-100' },
 ];
 
 const SS_MEMBER_COL_W = 160;
@@ -369,11 +369,11 @@ export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope }) =
   };
 
   const weekBgPalette = [
-    'bg-pink-50/70 border-pink-100',
-    'bg-violet-50/70 border-violet-100',
-    'bg-sky-50/70 border-sky-100',
-    'bg-emerald-50/70 border-emerald-100',
-    'bg-amber-50/70 border-amber-100',
+    'bg-pink-50 border-pink-100',
+    'bg-violet-50 border-violet-100',
+    'bg-sky-50 border-sky-100',
+    'bg-emerald-50 border-emerald-100',
+    'bg-amber-50 border-amber-100',
   ];
 
   const weekHeaderPalette = [

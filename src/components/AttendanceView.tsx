@@ -80,13 +80,13 @@ interface AttExtraColMeta {
 }
 
 const ATT_EXTRA_COLS: AttExtraColMeta[] = [
-  { key: 'reasonNon', label: 'Reason for Nonattendance', width: 140, headerCls: 'text-rose-900 bg-rose-100/85' },
-  { key: 'reasonAtt', label: 'Reason for Attendance', width: 140, headerCls: 'text-emerald-900 bg-emerald-100/85' },
-  { key: 'thisMonth', label: 'This Month', width: 84, headerCls: 'text-violet-900 bg-violet-100/90' },
-  { key: 'lastMonth', label: 'Last Month', width: 80, headerCls: 'text-indigo-900 bg-indigo-100/85' },
-  { key: 'twoMonths', label: 'Two Months Ago', width: 86, headerCls: 'text-sky-900 bg-sky-100/85' },
-  { key: 'threeMonths', label: 'Three Months Ago', width: 88, headerCls: 'text-slate-900 bg-slate-200/85' },
-  { key: 'status', label: 'Status', width: 86, headerCls: 'text-pink-900 bg-pink-100/90' },
+  { key: 'reasonNon', label: 'Reason for Nonattendance', width: 140, headerCls: 'text-rose-900 bg-rose-100' },
+  { key: 'reasonAtt', label: 'Reason for Attendance', width: 140, headerCls: 'text-emerald-900 bg-emerald-100' },
+  { key: 'thisMonth', label: 'This Month', width: 84, headerCls: 'text-violet-900 bg-violet-100' },
+  { key: 'lastMonth', label: 'Last Month', width: 80, headerCls: 'text-indigo-900 bg-indigo-100' },
+  { key: 'twoMonths', label: 'Two Months Ago', width: 86, headerCls: 'text-sky-900 bg-sky-100' },
+  { key: 'threeMonths', label: 'Three Months Ago', width: 88, headerCls: 'text-slate-900 bg-slate-200' },
+  { key: 'status', label: 'Status', width: 86, headerCls: 'text-pink-900 bg-pink-100' },
 ];
 
 const ATT_MEMBER_COL_W = 160;
@@ -410,11 +410,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   };
 
   const weekBgPalette = [
-    'bg-pink-50/70 border-pink-100',
-    'bg-violet-50/70 border-violet-100',
-    'bg-sky-50/70 border-sky-100',
-    'bg-emerald-50/70 border-emerald-100',
-    'bg-amber-50/70 border-amber-100',
+    'bg-pink-50 border-pink-100',
+    'bg-violet-50 border-violet-100',
+    'bg-sky-50 border-sky-100',
+    'bg-emerald-50 border-emerald-100',
+    'bg-amber-50 border-amber-100',
   ];
 
   const weekHeaderPalette = [

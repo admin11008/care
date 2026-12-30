@@ -14,7 +14,7 @@ import {
   type AcademySectionDef,
 } from '../utils/academies';
 import { getMemberHierarchyFields } from '../utils/scope';
-import { stripPrefixNum } from '../utils/ordering';
+import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { emitOpenMemberProfile } from '../utils/careEvents';
 import {
   ATTENDANCE_REASON_GROUPS,
@@ -31,6 +31,8 @@ import {
   BookMarked,
   BookOpen,
   CalendarCheck2,
+  ChevronDown,
+  ChevronRight,
   Coins,
   GraduationCap,
   Home,
@@ -362,8 +364,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [compareMode, setCompareMode] = useState<CompareMode>('prev');
   const [customCompareMonth, setCustomCompareMonth] = useState(() => shiftMonthKey(globalMonthKey, -1));
   const [subTab, setSubTab] = useState<string>('overview');
-  const [rankBy, setRankBy] = useState<'zion' | 'age' | 'group' | 'unit'>('zion');
-  const [rankDir, setRankDir] = useState<'top' | 'lower' | 'growth'>('growth');
+  const [rankDir, setRankDir] = useState<'structure' | 'top' | 'lower' | 'growth'>('structure');
+  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  const toggleNode = (key: string) => {
+    setExpandedNodes((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
   const [monthCache, setMonthCache] = useState<Record<string, Record<string, MemberMonthRecord>>>({});
   const fetchedMonthsRef = useRef<Set<string>>(new Set());
   const [loadingCount, setLoadingCount] = useState(0);
@@ -668,104 +678,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     ];
   }, [category]);
 
-  // Unified Zion / Age / Group / Unit Top & Lower Ranking for the active category!
-  const rankingRows = useMemo(() => {
-    const groups = new Map<string, { label: string; members: Member[] }>();
-    scopedMembers.forEach((m) => {
-      const f = getMemberHierarchyFields(m, fullHierarchy);
-      let key = '';
-      let label = '';
-      if (rankBy === 'zion') {
-        key = m.areaId || f.area;
-        label = f.area;
-      } else if (rankBy === 'age') {
-        key = f.age;
-        label = f.age;
-      } else if (rankBy === 'group') {
-        const g = stripPrefixNum(f.group);
-        key = `${f.area}|${f.age}|${g}`;
-        label = `${f.area} · ${f.age} · G${g}`;
-      } else {
-        const g = stripPrefixNum(f.group);
-        const u = stripPrefixNum(f.unit);
-        key = m.unitId || `${f.area}|${f.age}|${g}|${u}`;
-        label = `${f.area} · ${f.age} · G${g} · U${u}`;
-      }
-      const entry = groups.get(key) || { label, members: [] };
-      entry.members.push(m);
-      groups.set(key, entry);
-    });
-
-    const isHave = (m: Member): boolean => {
-      if (category === 'attendance') return baseSnap.att1W.some((x) => x.id === m.id);
-      if (category === 'sabbath_school') return baseSnap.ssAny.some((x) => x.id === m.id);
-      if (category === 'tithe') return baseSnap.tithers.some((x) => x.id === m.id);
-      if (category === 'preaching') return baseSnap.pActive.some((x) => x.id === m.id);
-      if (category === 'visit') return baseSnap.vVisited.some((x) => x.id === m.id);
-      const field = category === 'elohim' ? 'elohim' : 'preachingAcademy';
-      const sections = category === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
-      const map = academiesByMember[m.id]?.[field] || {};
-      for (const sec of sections) {
-        for (const item of sec.items) {
-          const slots = map[item.key];
-          if (slots && ACADEMY_SLOT_KEYS.some((sk) => slots[sk]?.checked)) return true;
-        }
-      }
-      return false;
-    };
-
-    // O(1) lookup set instead of .some() per member
-    const haveIdSet = new Set<string>();
-    const cmpHaveIdSet = new Set<string>();
-    if (category === 'attendance') {
-      baseSnap.att1W.forEach((x) => haveIdSet.add(x.id));
-      cmpSnap.att1W.forEach((x) => cmpHaveIdSet.add(x.id));
-    } else if (category === 'sabbath_school') {
-      baseSnap.ssAny.forEach((x) => haveIdSet.add(x.id));
-      cmpSnap.ssAny.forEach((x) => cmpHaveIdSet.add(x.id));
-    } else if (category === 'tithe') {
-      baseSnap.tithers.forEach((x) => haveIdSet.add(x.id));
-      cmpSnap.tithers.forEach((x) => cmpHaveIdSet.add(x.id));
-    } else if (category === 'preaching') {
-      baseSnap.pActive.forEach((x) => haveIdSet.add(x.id));
-      cmpSnap.pActive.forEach((x) => cmpHaveIdSet.add(x.id));
-    } else if (category === 'visit') {
-      baseSnap.vVisited.forEach((x) => haveIdSet.add(x.id));
-      cmpSnap.vVisited.forEach((x) => cmpHaveIdSet.add(x.id));
-    } else {
-      scopedMembers.forEach((m) => { if (isHave(m)) haveIdSet.add(m.id); });
-    }
-
-    const list = Array.from(groups.entries()).map(([id, entry]) => {
-      const haveMembers = entry.members.filter((m) => haveIdSet.has(m.id));
-      const cmpCount = entry.members.reduce((sum, m) => sum + (cmpHaveIdSet.has(m.id) ? 1 : 0), 0);
-      const p = pct(haveMembers.length, entry.members.length);
-      return {
-        id,
-        label: entry.label,
-        members: entry.members,
-        haveMembers,
-        cmpCount,
-        growthDelta: haveMembers.length - cmpCount,
-        pct: p,
-      };
-    });
-
-    list.sort((a, b) => {
-      if (rankDir === 'growth') {
-        if (a.growthDelta !== b.growthDelta) return b.growthDelta - a.growthDelta;
-      }
-      if (a.pct !== b.pct) return rankDir === 'lower' ? a.pct - b.pct : b.pct - a.pct;
-      if (a.haveMembers.length !== b.haveMembers.length) {
-        return rankDir === 'lower'
-          ? a.haveMembers.length - b.haveMembers.length
-          : b.haveMembers.length - a.haveMembers.length;
-      }
-      return a.label.localeCompare(b.label);
-    });
-    return list;
-  }, [scopedMembers, fullHierarchy, rankBy, rankDir, category, baseSnap, cmpSnap, academiesByMember]);
-
   // Growth / Increase Focus Metrics (Newly Increased, Dropped, Next Milestone Target!)
   const growthFocus = useMemo(() => {
     if (!isMonthly) return null;
@@ -809,6 +721,217 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       needed,
     };
   }, [isMonthly, category, baseSnap, cmpSnap, totalM]);
+
+  // Nested canonical drill-down tree: Zion -> Age -> Group -> Unit!
+  const hierarchyTree = useMemo(() => {
+    interface TreeNode {
+      key: string;
+      label: string;
+      orderRank: number;
+      members: Member[];
+      haveMembers: Member[];
+      cmpCount: number;
+      growthDelta: number;
+      pct: number;
+      children: TreeNode[];
+    }
+
+    const haveIdSet = new Set<string>();
+    const cmpHaveIdSet = new Set<string>();
+    if (category === 'attendance') {
+      baseSnap.att1W.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.att1W.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else if (category === 'sabbath_school') {
+      baseSnap.ssAny.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.ssAny.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else if (category === 'tithe') {
+      baseSnap.tithers.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.tithers.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else if (category === 'preaching') {
+      baseSnap.pActive.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.pActive.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else if (category === 'visit') {
+      baseSnap.vVisited.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.vVisited.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else {
+      const field = category === 'elohim' ? 'elohim' : 'preachingAcademy';
+      const sections = category === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
+      scopedMembers.forEach((m) => {
+        const map = academiesByMember[m.id]?.[field] || {};
+        for (const sec of sections) {
+          for (const item of sec.items) {
+            const slots = map[item.key];
+            if (slots && ACADEMY_SLOT_KEYS.some((sk) => slots[sk]?.checked)) {
+              haveIdSet.add(m.id);
+              return;
+            }
+          }
+        }
+      });
+    }
+
+    const areaOrder = [
+      'Nellore', 'Gudur', 'Guduru', 'Buchi', 'Vakadu', 'Ongole',
+      'Tirupathi', 'Madanapalle', 'Kandukur', 'Kandukuru', 'Podili',
+      'Chinarikatla', 'Sullurupeta', 'Sullutupeta',
+    ];
+    const getAreaRank = (name: string) => {
+      const idx = areaOrder.findIndex((a) => a.toLowerCase() === name.toLowerCase());
+      return idx >= 0 ? idx : 999;
+    };
+
+    const buildStats = (
+      key: string,
+      label: string,
+      orderRank: number,
+      members: Member[],
+      children: TreeNode[]
+    ): TreeNode => {
+      const haveMembers = members.filter((m) => haveIdSet.has(m.id));
+      const cmpCount = members.reduce((s, m) => s + (cmpHaveIdSet.has(m.id) ? 1 : 0), 0);
+      return {
+        key,
+        label,
+        orderRank,
+        members,
+        haveMembers,
+        cmpCount,
+        growthDelta: haveMembers.length - cmpCount,
+        pct: pct(haveMembers.length, members.length),
+        children,
+      };
+    };
+
+    const sortNodes = (nodes: TreeNode[]): TreeNode[] => {
+      const copy = [...nodes];
+      copy.sort((a, b) => {
+        if (rankDir === 'structure') {
+          if (a.orderRank !== b.orderRank) return a.orderRank - b.orderRank;
+          return a.label.localeCompare(b.label, undefined, { numeric: true });
+        }
+        if (rankDir === 'growth' && a.growthDelta !== b.growthDelta) {
+          return b.growthDelta - a.growthDelta;
+        }
+        if (a.pct !== b.pct) return rankDir === 'lower' ? a.pct - b.pct : b.pct - a.pct;
+        if (a.haveMembers.length !== b.haveMembers.length) {
+          return rankDir === 'lower'
+            ? a.haveMembers.length - b.haveMembers.length
+            : b.haveMembers.length - a.haveMembers.length;
+        }
+        return a.label.localeCompare(b.label, undefined, { numeric: true });
+      });
+      return copy;
+    };
+
+    const zionMap = new Map<
+      string,
+      {
+        label: string;
+        members: Member[];
+        ages: Map<
+          string,
+          {
+            label: string;
+            members: Member[];
+            groups: Map<
+              string,
+              {
+                label: string;
+                num: number;
+                members: Member[];
+                units: Map<string, { label: string; num: number; members: Member[] }>;
+              }
+            >;
+          }
+        >;
+      }
+    >();
+
+    scopedMembers.forEach((m) => {
+      const f = getMemberHierarchyFields(m, fullHierarchy);
+      const zKey = f.area || '—';
+      const aKey = f.age || '—';
+      const gNumStr = stripPrefixNum(f.group);
+      const uNumStr = stripPrefixNum(f.unit);
+      const gKey = `G${gNumStr}`;
+      const uKey = `U${uNumStr}`;
+
+      let z = zionMap.get(zKey);
+      if (!z) {
+        z = { label: zKey, members: [], ages: new Map() };
+        zionMap.set(zKey, z);
+      }
+      z.members.push(m);
+
+      let a = z.ages.get(aKey);
+      if (!a) {
+        a = { label: aKey, members: [], groups: new Map() };
+        z.ages.set(aKey, a);
+      }
+      a.members.push(m);
+
+      let g = a.groups.get(gKey);
+      if (!g) {
+        g = { label: gKey, num: Number(gNumStr) || 999, members: [], units: new Map() };
+        a.groups.set(gKey, g);
+      }
+      g.members.push(m);
+
+      let u = g.units.get(uKey);
+      if (!u) {
+        u = { label: uKey, num: Number(uNumStr) || 999, members: [] };
+        g.units.set(uKey, u);
+      }
+      u.members.push(m);
+    });
+
+    const zionNodes: TreeNode[] = [];
+    const allExpandableKeys: string[] = [];
+
+    zionMap.forEach((z, zKey) => {
+      const zNodeKey = `z:${zKey}`;
+      allExpandableKeys.push(zNodeKey);
+      const ageNodes: TreeNode[] = [];
+
+      z.ages.forEach((a, aKey) => {
+        const aNodeKey = `z:${zKey}|a:${aKey}`;
+        allExpandableKeys.push(aNodeKey);
+        const groupNodes: TreeNode[] = [];
+
+        a.groups.forEach((g, gKey) => {
+          const gNodeKey = `z:${zKey}|a:${aKey}|g:${gKey}`;
+          allExpandableKeys.push(gNodeKey);
+          const unitNodes: TreeNode[] = [];
+
+          g.units.forEach((u, uKey) => {
+            unitNodes.push(
+              buildStats(`${gNodeKey}|u:${uKey}`, u.label, u.num, u.members, [])
+            );
+          });
+
+          groupNodes.push(
+            buildStats(gNodeKey, g.label, g.num, g.members, sortNodes(unitNodes))
+          );
+        });
+
+        ageNodes.push(
+          buildStats(
+            aNodeKey,
+            a.label,
+            getAgeOrderIndex({ name: a.label }),
+            a.members,
+            sortNodes(groupNodes)
+          )
+        );
+      });
+
+      zionNodes.push(
+        buildStats(zNodeKey, z.label, getAreaRank(z.label), z.members, sortNodes(ageNodes))
+      );
+    });
+
+    return { roots: sortNodes(zionNodes), allExpandableKeys };
+  }, [scopedMembers, fullHierarchy, category, baseSnap, cmpSnap, academiesByMember, rankDir]);
 
   const rankingLabels = useMemo(() => {
     if (category === 'attendance') return { have: '1W+', miss: '0W', bar: 'bg-violet-600' };
@@ -1537,35 +1660,22 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
       )}
 
-      {/* UNIFIED TOP & LOWER RANKING (Zion / Age / Group / Unit) FOR ALL 7 CATEGORIES */}
+      {/* NESTED MEMBERS STRUCTURE TREE: Zion -> Age -> Group -> Unit */}
       {subTab === 'ranking' && (
-        <div className="care-card rounded-3xl p-4 space-y-3">
+        <div className="care-card rounded-3xl p-3 sm:p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1">
-              {(
-                [
-                  { id: 'zion', label: 'Zion' },
-                  { id: 'age', label: 'Age' },
-                  { id: 'group', label: 'Group' },
-                  { id: 'unit', label: 'Unit' },
-                ] as { id: 'zion' | 'age' | 'group' | 'unit'; label: string }[]
-              ).map((dim) => (
-                <button
-                  key={dim.id}
-                  type="button"
-                  onClick={() => setRankBy(dim.id)}
-                  className={`px-3 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer ${
-                    rankBy === dim.id
-                      ? 'bg-indigo-950 border-amber-400 text-amber-200 shadow-xs'
-                      : 'bg-purple-50 border-purple-200 text-indigo-950 hover:border-amber-400'
-                  }`}
-                >
-                  {dim.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setRankDir('structure')}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer ${
+                  rankDir === 'structure'
+                    ? 'bg-indigo-950 border-amber-400 text-amber-200 shadow-xs'
+                    : 'bg-purple-50 border-purple-200 text-indigo-950'
+                }`}
+              >
+                Structure Order
+              </button>
               {isMonthly && (
                 <button
                   type="button"
@@ -1590,7 +1700,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 }`}
               >
                 <ArrowUp className="w-3 h-3" />
-                Top Ranking
+                Top
               </button>
               <button
                 type="button"
@@ -1602,65 +1712,138 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 }`}
               >
                 <ArrowDown className="w-3 h-3" />
-                Lower Ranking
+                Lower
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setExpandedNodes(new Set(hierarchyTree.allExpandableKeys))}
+                className="px-2.5 py-1 rounded-lg border border-purple-200 bg-white hover:bg-purple-50 text-[10px] font-extrabold text-indigo-950 cursor-pointer"
+              >
+                Expand All
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpandedNodes(new Set())}
+                className="px-2.5 py-1 rounded-lg border border-purple-200 bg-white hover:bg-purple-50 text-[10px] font-extrabold text-slate-700 cursor-pointer"
+              >
+                Collapse All
               </button>
             </div>
           </div>
 
+          <p className="text-[10px] font-bold text-slate-500">
+            Tap any <strong>Zion → Age → Group → Unit</strong> row to open inside it · Tap green/rose pill for names list!
+          </p>
+
           <div className="space-y-2">
-            {rankingRows.map((row, idx) => {
-              const rankBadgeCls =
-                rankDir === 'top' && idx === 0
-                  ? 'bg-amber-400 border-amber-600 text-indigo-950'
-                  : rankDir === 'top' && idx === 1
-                  ? 'bg-slate-200 border-slate-500 text-slate-900'
-                  : rankDir === 'top' && idx === 2
-                  ? 'bg-orange-200 border-orange-500 text-orange-950'
-                  : rankDir === 'lower' && idx < 3
-                  ? 'bg-rose-100 border-rose-500 text-rose-900'
-                  : 'bg-purple-50 border-purple-300 text-indigo-950';
-              return (
-                <div key={row.id} className="flex items-start gap-2">
-                  <span
-                    className={`min-w-[26px] h-6 mt-2.5 px-1 rounded-lg border-2 text-[11px] font-black tabular-nums flex items-center justify-center shrink-0 ${rankBadgeCls}`}
-                  >
-                    {idx + 1}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <MemberPairRow
-                      label={row.label}
-                      sublabel={`${row.members.length} members`}
-                      haveCount={row.haveMembers.length}
-                      total={row.members.length}
-                      compareHave={isMonthly ? row.cmpCount : undefined}
-                      barCls={rankingLabels.bar}
-                      haveLabel={rankingLabels.have}
-                      missingLabel={rankingLabels.miss}
-                      onClickHave={() =>
-                        openList(
-                          row.label,
-                          row.haveMembers,
-                          row.members,
-                          rankingLabels.have,
-                          rankingLabels.miss,
-                          'have'
-                        )
-                      }
-                      onClickMissing={() =>
-                        openList(
-                          row.label,
-                          row.haveMembers,
-                          row.members,
-                          rankingLabels.have,
-                          rankingLabels.miss,
-                          'missing'
-                        )
-                      }
-                    />
+            {(() => {
+              const levelMeta = [
+                { badge: 'bg-indigo-950 text-amber-200 border-amber-400', tag: 'Zion', indent: 'pl-0', border: 'border-amber-300' },
+                { badge: 'bg-pink-100 text-pink-900 border-pink-400', tag: 'Age', indent: 'pl-3 sm:pl-5', border: 'border-pink-300' },
+                { badge: 'bg-violet-100 text-violet-900 border-violet-400', tag: 'Group', indent: 'pl-6 sm:pl-10', border: 'border-violet-300' },
+                { badge: 'bg-sky-100 text-sky-900 border-sky-400', tag: 'Unit', indent: 'pl-9 sm:pl-14', border: 'border-sky-300' },
+              ];
+
+              const renderNode = (
+                node: (typeof hierarchyTree.roots)[number],
+                depth: number,
+                pathLabel: string
+              ): React.ReactNode => {
+                const lm = levelMeta[Math.min(depth, 3)];
+                const hasKids = node.children.length > 0;
+                const isOpen = expandedNodes.has(node.key);
+                const fullPath = pathLabel ? `${pathLabel} · ${node.label}` : node.label;
+                const missingCount = Math.max(0, node.members.length - node.haveMembers.length);
+
+                return (
+                  <div key={node.key} className="space-y-1.5">
+                    <div className={lm.indent}>
+                      <div className={`p-2 rounded-2xl bg-slate-50 border ${lm.border} space-y-1.5`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => hasKids && toggleNode(node.key)}
+                            className={`inline-flex items-center gap-1.5 text-left min-w-0 ${hasKids ? 'cursor-pointer' : 'cursor-default'}`}
+                          >
+                            {hasKids ? (
+                              isOpen ? (
+                                <ChevronDown className="w-4 h-4 text-indigo-950 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4 text-indigo-950 shrink-0" />
+                              )
+                            ) : (
+                              <span className="w-4 shrink-0" />
+                            )}
+                            <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-black shrink-0 ${lm.badge}`}>
+                              {node.label}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-500 whitespace-nowrap">
+                              {lm.tag} · {node.members.length} members
+                            </span>
+                          </button>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isMonthly && (
+                              <DeltaBadge current={node.haveMembers.length} compare={node.cmpCount} />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openList(
+                                  fullPath,
+                                  node.haveMembers,
+                                  node.members,
+                                  rankingLabels.have,
+                                  rankingLabels.miss,
+                                  'have'
+                                )
+                              }
+                              className="px-2 py-0.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 border border-emerald-500 text-emerald-900 text-[10px] font-black tabular-nums cursor-pointer"
+                            >
+                              {rankingLabels.have}: {node.haveMembers.length} ({node.pct}%)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openList(
+                                  fullPath,
+                                  node.haveMembers,
+                                  node.members,
+                                  rankingLabels.have,
+                                  rankingLabels.miss,
+                                  'missing'
+                                )
+                              }
+                              className="px-2 py-0.5 rounded-lg bg-rose-100 hover:bg-rose-200 border border-rose-400 text-rose-800 text-[10px] font-black tabular-nums cursor-pointer"
+                            >
+                              {rankingLabels.miss}: {missingCount} ({pct(missingCount, node.members.length)}%)
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="h-1.5 w-full rounded-full bg-rose-200 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${rankingLabels.bar}`}
+                            style={{ width: `${Math.min(100, Math.max(0, node.pct))}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {hasKids && isOpen && (
+                      <div className="space-y-1.5">
+                        {node.children.map((ch) => renderNode(ch, depth + 1, fullPath))}
+                      </div>
+                    )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              };
+
+              return hierarchyTree.roots.map((r) => renderNode(r, 0, ''));
+            })()}
           </div>
         </div>
       )}

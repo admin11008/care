@@ -780,3 +780,108 @@ export async function saveAcademySlot(
   );
   touchLastActive(actor.uid);
 }
+
+export interface SaveRecommendationInput {
+  member: Member;
+  appliedPosition: string;
+  appliedTitle?: string;
+  targetAreaName?: string;
+  targetGroup?: string;
+  targetUnit?: string;
+  qualifications?: string[];
+  strengths?: string;
+  reason: string;
+}
+
+export async function createRecommendation(
+  input: SaveRecommendationInput,
+  actor: CareUser
+): Promise<string> {
+  const now = Date.now();
+  const payload = {
+    memberId: input.member.id,
+    memberName: input.member.name,
+    lifeNumber: input.member.lifeNumber || '',
+    projectId: input.member.projectId,
+    areaId: input.member.areaId,
+    ageId: input.member.ageId,
+    groupId: input.member.groupId,
+    unitId: input.member.unitId,
+    currentPosition: input.member.position || '',
+    currentTitle: input.member.title || '',
+    appliedPosition: input.appliedPosition.trim().slice(0, 80),
+    appliedTitle: (input.appliedTitle || '').trim().slice(0, 60),
+    targetAreaName: (input.targetAreaName || '').trim().slice(0, 120),
+    targetGroup: (input.targetGroup || '').trim().slice(0, 60),
+    targetUnit: (input.targetUnit || '').trim().slice(0, 60),
+    qualifications: (input.qualifications || []).slice(0, 12),
+    strengths: (input.strengths || '').trim().slice(0, 2000),
+    reason: input.reason.trim().slice(0, 5000),
+    status: 'pending' as const,
+    recommendedByUid: actor.uid,
+    recommendedByName: resolveActorName(actor),
+    createdAt: now,
+    updatedAt: now,
+  };
+  const ref = await addDoc(collection(db, 'recommendations'), payload);
+  touchLastActive(actor.uid);
+  return ref.id;
+}
+
+export async function updateRecommendation(
+  recId: string,
+  patch: Partial<{
+    appliedPosition: string;
+    appliedTitle: string;
+    targetAreaName: string;
+    targetGroup: string;
+    targetUnit: string;
+    qualifications: string[];
+    strengths: string;
+    reason: string;
+  }>
+): Promise<void> {
+  await updateDoc(doc(db, 'recommendations', recId), {
+    ...patch,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function reviewRecommendation(
+  rec: {
+    id: string;
+    memberId: string;
+    appliedPosition: string;
+    appliedTitle?: string;
+  },
+  decision: 'approved' | 'rejected',
+  adminNote: string,
+  actor: CareUser,
+  applyToMember: boolean
+): Promise<void> {
+  const now = Date.now();
+  await updateDoc(doc(db, 'recommendations', rec.id), {
+    status: decision,
+    adminNote: adminNote.trim().slice(0, 1000),
+    reviewedAt: now,
+    reviewedBy: actor.uid,
+    reviewedByName: resolveActorName(actor),
+    updatedAt: now,
+  });
+
+  if (decision === 'approved' && applyToMember) {
+    const memberPatch: Record<string, string> = {
+      position: rec.appliedPosition,
+    };
+    if (rec.appliedTitle) {
+      memberPatch.title = rec.appliedTitle;
+    }
+    await updateDoc(doc(db, 'members', rec.memberId), memberPatch);
+    emitHierarchyRefresh();
+  }
+  touchLastActive(actor.uid);
+}
+
+export async function deleteRecommendation(recId: string): Promise<void> {
+  await deleteDoc(doc(db, 'recommendations', recId));
+}

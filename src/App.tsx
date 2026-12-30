@@ -44,6 +44,9 @@ const MissionView = lazy(() =>
 const MembersView = lazy(() =>
   import('./components/MembersView').then((m) => ({ default: m.MembersView }))
 );
+const CultivateView = lazy(() =>
+  import('./components/CultivateView').then((m) => ({ default: m.CultivateView }))
+);
 const AdminPanel = lazy(() =>
   import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
 );
@@ -83,6 +86,7 @@ import {
   LogOut,
   Megaphone,
   Moon,
+  Sprout,
   Sun,
   Table2,
   Trash2,
@@ -476,6 +480,20 @@ export function App() {
         { id: 'summary', label: 'Summary View', sublabel: 'Counts per Unit', icon: <BarChart3 className="w-4 h-4" />, active: activeTab === 'members' && requestedMembersView?.mode === 'summary', onSelect: () => { setActiveTab('members'); setRequestedMembersView({ mode: 'summary', ts: now }); } },
       ];
     }
+    if (tab === 'cultivate') {
+      return [
+        {
+          id: 'personal_recommendation',
+          label: 'Personal Recommendation',
+          sublabel: 'Apply & recommend positions',
+          icon: <Sprout className="w-4 h-4" />,
+          active: activeTab === 'cultivate',
+          onSelect: () => {
+            setActiveTab('cultivate');
+          },
+        },
+      ];
+    }
     return [
       { id: 'structure', label: 'Structure', sublabel: 'Main Zions, Ages, Groups, Units', icon: <FolderTree className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'structure', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'structure', ts: now }); } },
       { id: 'leaders', label: 'Leaders & Access', sublabel: 'Appoint, link & input dates', icon: <Users className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'leaders', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'leaders', ts: now }); } },
@@ -513,6 +531,12 @@ export function App() {
       label: 'Members',
       icon: <Users className="w-4 h-4" />,
       activeColor: 'from-emerald-950 via-teal-900 to-indigo-950 border border-amber-400/70',
+    },
+    {
+      id: 'cultivate',
+      label: 'Cultivate',
+      icon: <Sprout className="w-4 h-4" />,
+      activeColor: 'from-teal-950 via-emerald-900 to-amber-900 border border-amber-400/70',
     },
   ];
 
@@ -703,6 +727,7 @@ export function App() {
           {activeTab === 'members' && (
             <MembersView scope={scope} requestedViewMode={requestedMembersView} />
           )}
+          {activeTab === 'cultivate' && <CultivateView scope={scope} />}
           {activeTab === 'admin' && isAdmin && (
             <AdminPanel requestedSubTab={requestedAdminSubTab} />
           )}
@@ -767,8 +792,8 @@ export function App() {
       )}
 
       {/* Mobile Bottom Tab Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 care-bottom-nav px-1.5 py-1.5">
-        <div className="flex items-center justify-around gap-0.5">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 care-bottom-nav px-1 py-1.5">
+        <div className="flex items-center justify-around gap-0.5 overflow-x-auto no-scrollbar">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -776,14 +801,14 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setOpenMobileMenu(item.id)}
-                className={`flex flex-col items-center justify-center min-w-[56px] py-1.5 px-2 rounded-2xl transition-all cursor-pointer shrink-0 ${
+                className={`flex flex-col items-center justify-center flex-1 min-w-[50px] py-1.5 px-1 rounded-2xl transition-all cursor-pointer shrink-0 ${
                   active
                     ? `bg-gradient-to-br ${item.activeColor} text-amber-50 shadow-sm`
                     : 'text-indigo-950/65 hover:text-indigo-950'
                 }`}
               >
                 {item.icon}
-                <span className="text-[10px] font-extrabold mt-0.5 leading-none">{item.label}</span>
+                <span className="text-[9.5px] font-extrabold mt-0.5 leading-none truncate max-w-full">{item.label}</span>
               </button>
             );
           })}

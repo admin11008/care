@@ -182,6 +182,37 @@ rules_version = '2';
 //   - updatedBy: string (optional, 1..128, == auth.uid)
 //   - updatedByName: string (optional, 0..120)
 //
+// Collection: recommendations
+// Document ID: {recId}
+// Fields:
+//   - memberId: string (required, 1..128, immutable)
+//   - memberName: string (required, 1..120)
+//   - lifeNumber: string (optional, 0..64)
+//   - projectId: string (required, 1..128)
+//   - areaId: string (required, 1..128)
+//   - ageId: string (required, 1..128)
+//   - groupId: string (required, 1..128)
+//   - unitId: string (required, 1..128)
+//   - currentPosition: string (optional, 0..80)
+//   - currentTitle: string (optional, 0..60)
+//   - appliedPosition: string (required, 1..80)
+//   - appliedTitle: string (optional, 0..60)
+//   - targetAreaName: string (optional, 0..120)
+//   - targetGroup: string (optional, 0..60)
+//   - targetUnit: string (optional, 0..60)
+//   - qualifications: list of strings (optional, max 12 items, each <= 200 chars)
+//   - strengths: string (optional, 0..2000)
+//   - reason: string (required, 0..5000)
+//   - status: string (required, enum: 'pending' | 'approved' | 'rejected')
+//   - recommendedByUid: string (required, 1..128, == request.auth.uid on create, immutable)
+//   - recommendedByName: string (required, 0..120)
+//   - adminNote: string (optional, 0..1000)
+//   - reviewedAt: int (optional, >= 0)
+//   - reviewedBy: string (optional, 0..128)
+//   - reviewedByName: string (optional, 0..120)
+//   - createdAt: int (optional, > 0, immutable)
+//   - updatedAt: int (optional, >= 0)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -776,6 +807,95 @@ service cloud.firestore {
              isValidOptionalString(data, 'updatedByName', 0, 120);
     }
 
+    function isValidQualificationList(items) {
+      return isValidList(items, 12) &&
+        (items.size() < 1 || (items[0] is string && items[0].size() <= 200)) &&
+        (items.size() < 2 || (items[1] is string && items[1].size() <= 200)) &&
+        (items.size() < 3 || (items[2] is string && items[2].size() <= 200)) &&
+        (items.size() < 4 || (items[3] is string && items[3].size() <= 200)) &&
+        (items.size() < 5 || (items[4] is string && items[4].size() <= 200)) &&
+        (items.size() < 6 || (items[5] is string && items[5].size() <= 200)) &&
+        (items.size() < 7 || (items[6] is string && items[6].size() <= 200)) &&
+        (items.size() < 8 || (items[7] is string && items[7].size() <= 200)) &&
+        (items.size() < 9 || (items[8] is string && items[8].size() <= 200)) &&
+        (items.size() < 10 || (items[9] is string && items[9].size() <= 200)) &&
+        (items.size() < 11 || (items[10] is string && items[10].size() <= 200)) &&
+        (items.size() < 12 || (items[11] is string && items[11].size() <= 200));
+    }
+
+    function isValidRecommendation(data) {
+      return hasOnlyAllowedFields(data, [
+               'memberId',
+               'memberName',
+               'lifeNumber',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'currentPosition',
+               'currentTitle',
+               'appliedPosition',
+               'appliedTitle',
+               'targetAreaName',
+               'targetGroup',
+               'targetUnit',
+               'qualifications',
+               'strengths',
+               'reason',
+               'status',
+               'recommendedByUid',
+               'recommendedByName',
+               'adminNote',
+               'reviewedAt',
+               'reviewedBy',
+               'reviewedByName',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'memberId',
+               'memberName',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'appliedPosition',
+               'reason',
+               'status',
+               'recommendedByUid',
+               'recommendedByName'
+             ]) &&
+             isNonEmptyString(data.memberId, 128) &&
+             isNonEmptyString(data.memberName, 120) &&
+             isValidOptionalString(data, 'lifeNumber', 0, 64) &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.groupId, 128) &&
+             isNonEmptyString(data.unitId, 128) &&
+             isValidOptionalString(data, 'currentPosition', 0, 80) &&
+             isValidOptionalString(data, 'currentTitle', 0, 60) &&
+             isNonEmptyString(data.appliedPosition, 80) &&
+             isValidOptionalString(data, 'appliedTitle', 0, 60) &&
+             isValidOptionalString(data, 'targetAreaName', 0, 120) &&
+             isValidOptionalString(data, 'targetGroup', 0, 60) &&
+             isValidOptionalString(data, 'targetUnit', 0, 60) &&
+             (!('qualifications' in data) || isValidQualificationList(data.qualifications)) &&
+             isValidOptionalString(data, 'strengths', 0, 2000) &&
+             data.reason is string && data.reason.size() <= 5000 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             isNonEmptyString(data.recommendedByUid, 128) &&
+             data.recommendedByName is string && data.recommendedByName.size() <= 120 &&
+             isValidOptionalString(data, 'adminNote', 0, 1000) &&
+             isValidOptionalInt(data, 'reviewedAt', 0) &&
+             isValidOptionalString(data, 'reviewedBy', 0, 128) &&
+             isValidOptionalString(data, 'reviewedByName', 0, 120) &&
+             isValidOptionalInt(data, 'createdAt', 1) &&
+             isValidOptionalInt(data, 'updatedAt', 0);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -979,7 +1099,43 @@ service cloud.firestore {
       allow delete: if isActiveAdmin();
     }
 
-    // 7. Default Deny for All Other Paths
+    // 7. Position Recommendations Collection (Cultivate -> Personal Recommendation)
+    match /recommendations/{recId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff() &&
+        isValidRecommendation(request.resource.data) &&
+        request.resource.data.recommendedByUid == request.auth.uid &&
+        (
+          isActiveAdmin() ||
+          (request.resource.data.status == 'pending' &&
+           !('reviewedBy' in request.resource.data) &&
+           !('reviewedByName' in request.resource.data) &&
+           !('reviewedAt' in request.resource.data) &&
+           !('adminNote' in request.resource.data))
+        );
+      allow update: if isValidRecommendation(request.resource.data) &&
+        areImmutableFieldsUnchanged(['memberId', 'recommendedByUid', 'createdAt']) &&
+        (
+          isActiveAdmin() ||
+          (isActiveStaff() &&
+           resource.data.recommendedByUid == request.auth.uid &&
+           resource.data.status == 'pending' &&
+           request.resource.data.status == 'pending' &&
+           !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+             'status',
+             'adminNote',
+             'reviewedAt',
+             'reviewedBy',
+             'reviewedByName'
+           ]))
+        );
+      allow delete: if isActiveAdmin() ||
+        (isActiveStaff() &&
+         resource.data.recommendedByUid == request.auth.uid &&
+         resource.data.status == 'pending');
+    }
+
+    // 8. Default Deny for All Other Paths
     match /{document=**} {
       allow read, write: if false;
     }

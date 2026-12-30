@@ -265,7 +265,43 @@ export type MainTab =
   | 'input'
   | 'mission'
   | 'members'
+  | 'cultivate'
   | 'admin';
+
+export type CultivateSubTab = 'personal_recommendation';
+
+export type RecommendationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PositionRecommendation {
+  id: string;
+  memberId: string;
+  memberName: string;
+  lifeNumber?: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  groupId: string;
+  unitId: string;
+  currentPosition?: string;
+  currentTitle?: string;
+  appliedPosition: string;
+  appliedTitle?: string;
+  targetAreaName?: string;
+  targetGroup?: string;
+  targetUnit?: string;
+  qualifications?: string[];
+  strengths?: string;
+  reason: string;
+  status: RecommendationStatus;
+  recommendedByUid: string;
+  recommendedByName: string;
+  adminNote?: string;
+  reviewedAt?: number;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
 
 export type InputSubTab =
   | 'attendance'

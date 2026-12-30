@@ -5,7 +5,12 @@ import { useCare } from '../context/CareContext';
 import { saveAttendanceReason, toggleAttendanceSlot } from '../services/careService';
 import type { AttendanceCellValue, AttendanceSlot, Member, MemberMonthRecord } from '../types/care';
 import { getAttendanceCodeMeta, type AttendanceSlotValue } from '../utils/attendanceCodes';
-import { ATTENDANCE_REASONS, NON_ATTENDANCE_REASONS } from '../utils/memberMeta';
+import {
+  ATTENDANCE_REASON_GROUPS,
+  getReasonCodeMeta,
+  NON_ATTENDANCE_REASON_GROUPS,
+} from '../utils/memberMeta';
+import { ReasonCodePickerModal } from './ReasonCodePickerModal';
 import { AttendanceCodePicker } from './AttendanceCodePicker';
 import {
   buildAttendanceBreakdown,
@@ -121,6 +126,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [reasonPicker, setReasonPicker] = useState<{
+    member: Member;
+    field: 'reasonNonattendance' | 'reasonAttendance';
+    currentValue: string;
+  } | null>(null);
   const [pinnedCols, setPinnedCols] = useState<AttExtraColKey[]>(loadAttPinned);
 
   const togglePinCol = (key: AttExtraColKey) => {
@@ -597,47 +607,63 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           }`;
           if (meta.key === 'reasonNon') {
             const val = row.record?.reasonNonattendance || '';
+            const info = getReasonCodeMeta(val, NON_ATTENDANCE_REASON_GROUPS);
             return (
               <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} ${isPinned ? '' : 'bg-rose-50/20'}`}>
-                <CuteSelect
-                  value={val}
-                  onChange={(v) => {
-                    if (!careUser) return;
-                    void saveAttendanceReason(monthKey, row.member, 'reasonNonattendance', v, careUser);
-                  }}
-                  tone="pink"
-                  size="xs"
-                  align="center"
-                  menuTitle="Reason for Nonattendance"
-                  className="w-full"
-                  options={[
-                    { value: '', label: NON_ATTENDANCE_REASONS.length ? '—' : 'Pending list' },
-                    ...NON_ATTENDANCE_REASONS.map((r) => ({ value: r, label: r })),
-                  ]}
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReasonPicker({
+                      member: row.member,
+                      field: 'reasonNonattendance',
+                      currentValue: val,
+                    })
+                  }
+                  title={info ? `${info.code}: ${info.label} (${info.category})` : val || 'Select Reason for Nonattendance'}
+                  className={`w-full min-h-[28px] px-1.5 py-1 rounded-lg border text-[11px] font-extrabold tabular-nums truncate cursor-pointer transition-all ${
+                    info
+                      ? `${info.badgeCls} shadow-xs`
+                      : val
+                      ? 'bg-rose-100 border-rose-400 text-rose-900'
+                      : 'bg-white border-purple-200 text-slate-400 hover:border-rose-400'
+                  }`}
+                >
+                  {info ? info.code : val || '—'}
+                </button>
               </td>
             );
           }
           if (meta.key === 'reasonAtt') {
             const val = row.record?.reasonAttendance || '';
+            const info = getReasonCodeMeta(val, ATTENDANCE_REASON_GROUPS);
             return (
               <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} ${isPinned ? '' : 'bg-emerald-50/20'}`}>
-                <CuteSelect
-                  value={val}
-                  onChange={(v) => {
-                    if (!careUser) return;
-                    void saveAttendanceReason(monthKey, row.member, 'reasonAttendance', v, careUser);
-                  }}
-                  tone="emerald"
-                  size="xs"
-                  align="center"
-                  menuTitle="Reason for Attendance"
-                  className="w-full"
-                  options={[
-                    { value: '', label: ATTENDANCE_REASONS.length ? '—' : 'Pending list' },
-                    ...ATTENDANCE_REASONS.map((r) => ({ value: r, label: r })),
-                  ]}
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReasonPicker({
+                      member: row.member,
+                      field: 'reasonAttendance',
+                      currentValue: val,
+                    })
+                  }
+                  title={
+                    info
+                      ? `${info.code}: ${info.label}`
+                      : ATTENDANCE_REASON_GROUPS.length
+                      ? 'Select Reason for Attendance'
+                      : 'Pending list'
+                  }
+                  className={`w-full min-h-[28px] px-1.5 py-1 rounded-lg border text-[11px] font-extrabold tabular-nums truncate cursor-pointer transition-all ${
+                    info
+                      ? `${info.badgeCls} shadow-xs`
+                      : val
+                      ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
+                      : 'bg-white border-purple-200 text-slate-400 hover:border-emerald-400'
+                  }`}
+                >
+                  {info ? info.code : val || '—'}
+                </button>
               </td>
             );
           }
@@ -1276,6 +1302,28 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           }
         }}
         onClose={() => setPickerState(null)}
+      />
+
+      <ReasonCodePickerModal
+        open={Boolean(reasonPicker)}
+        title={
+          reasonPicker?.field === 'reasonNonattendance'
+            ? 'Reason for Nonattendance'
+            : 'Reason for Attendance'
+        }
+        memberName={reasonPicker?.member.name || ''}
+        currentValue={reasonPicker?.currentValue || ''}
+        groups={
+          reasonPicker?.field === 'reasonNonattendance'
+            ? NON_ATTENDANCE_REASON_GROUPS
+            : ATTENDANCE_REASON_GROUPS
+        }
+        onSelect={(val) => {
+          if (reasonPicker && careUser) {
+            void saveAttendanceReason(monthKey, reasonPicker.member, reasonPicker.field, val, careUser);
+          }
+        }}
+        onClose={() => setReasonPicker(null)}
       />
     </div>
   );

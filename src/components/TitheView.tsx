@@ -12,7 +12,7 @@ import { LeaderInputAccessBadge } from './InputWindowControl';
 import { getWeekEditStatus } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
-import { emitOpenMemberProfile } from '../utils/careEvents';
+import { emitOpenMemberProfile, useHierarchyTagsVisible } from '../utils/careEvents';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { ArrowUpDown, Check, Coins, Filter, X } from 'lucide-react';
@@ -36,6 +36,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
     effectiveInputRule,
   } = useCare();
   const isAdmin = careUser?.role === 'admin';
+  const tagsVisible = useHierarchyTagsVisible();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<TitheFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -278,12 +279,14 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                             >
                               {member.name}
                             </button>
-                            <p className="text-[10px] font-bold text-slate-500 truncate max-w-[115px] sm:max-w-[140px]">
-                              {(() => {
-                                const f = getMemberHierarchyFields(member, fullHierarchy);
-                                return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}`;
-                              })()}
-                            </p>
+                            {tagsVisible && (
+                              <p className="text-[10px] font-bold text-slate-500 truncate max-w-[115px] sm:max-w-[140px]">
+                                {(() => {
+                                  const f = getMemberHierarchyFields(member, fullHierarchy);
+                                  return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}`;
+                                })()}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>

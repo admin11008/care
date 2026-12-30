@@ -17,7 +17,7 @@ import { LeaderInputAccessBadge } from './InputWindowControl';
 import { getDateEditStatus } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
-import { emitOpenMemberProfile } from '../utils/careEvents';
+import { emitOpenMemberProfile, useHierarchyTagsVisible } from '../utils/careEvents';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { PreachingCodePicker } from './PreachingCodePicker';
@@ -70,6 +70,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     effectiveInputRule,
   } = useCare();
   const isAdmin = careUser?.role === 'admin';
+  const tagsVisible = useHierarchyTagsVisible();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<PreachingFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -478,12 +479,14 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                                 >
                                   {member.name}
                                 </button>
-                                <p className="text-[10px] font-bold text-slate-500 truncate">
-                                  {(() => {
-                                    const f = getMemberHierarchyFields(member, fullHierarchy);
-                                    return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}`;
-                                  })()}
-                                </p>
+                                {tagsVisible && (
+                                  <p className="text-[10px] font-bold text-slate-500 truncate">
+                                    {(() => {
+                                      const f = getMemberHierarchyFields(member, fullHierarchy);
+                                      return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}`;
+                                    })()}
+                                  </p>
+                                )}
                               </div>
                             </div>
                             <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-extrabold">

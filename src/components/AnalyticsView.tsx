@@ -363,7 +363,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [customCompareMonth, setCustomCompareMonth] = useState(() => shiftMonthKey(globalMonthKey, -1));
   const [subTab, setSubTab] = useState<string>('overview');
   const [rankBy, setRankBy] = useState<'zion' | 'age' | 'group' | 'unit'>('zion');
-  const [rankDir, setRankDir] = useState<'top' | 'lower'>('top');
+  const [rankDir, setRankDir] = useState<'top' | 'lower' | 'growth'>('growth');
   const [monthCache, setMonthCache] = useState<Record<string, Record<string, MemberMonthRecord>>>({});
   const fetchedMonthsRef = useRef<Set<string>>(new Set());
   const [loadingCount, setLoadingCount] = useState(0);
@@ -716,30 +716,99 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
     // O(1) lookup set instead of .some() per member
     const haveIdSet = new Set<string>();
-    if (category === 'attendance') baseSnap.att1W.forEach((x) => haveIdSet.add(x.id));
-    else if (category === 'sabbath_school') baseSnap.ssAny.forEach((x) => haveIdSet.add(x.id));
-    else if (category === 'tithe') baseSnap.tithers.forEach((x) => haveIdSet.add(x.id));
-    else if (category === 'preaching') baseSnap.pActive.forEach((x) => haveIdSet.add(x.id));
-    else if (category === 'visit') baseSnap.vVisited.forEach((x) => haveIdSet.add(x.id));
-    else scopedMembers.forEach((m) => { if (isHave(m)) haveIdSet.add(m.id); });
+    const cmpHaveIdSet = new Set<string>();
+    if (category === 'attendance') {
+      baseSnap.att1W.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.att1W.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else if (category === 'sabbath_school') {
+      baseSnap.ssAny.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.ssAny.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else if (category === 'tithe') {
+      baseSnap.tithers.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.tithers.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else if (category === 'preaching') {
+      baseSnap.pActive.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.pActive.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else if (category === 'visit') {
+      baseSnap.vVisited.forEach((x) => haveIdSet.add(x.id));
+      cmpSnap.vVisited.forEach((x) => cmpHaveIdSet.add(x.id));
+    } else {
+      scopedMembers.forEach((m) => { if (isHave(m)) haveIdSet.add(m.id); });
+    }
 
     const list = Array.from(groups.entries()).map(([id, entry]) => {
       const haveMembers = entry.members.filter((m) => haveIdSet.has(m.id));
+      const cmpCount = entry.members.reduce((sum, m) => sum + (cmpHaveIdSet.has(m.id) ? 1 : 0), 0);
       const p = pct(haveMembers.length, entry.members.length);
-      return { id, label: entry.label, members: entry.members, haveMembers, pct: p };
+      return {
+        id,
+        label: entry.label,
+        members: entry.members,
+        haveMembers,
+        cmpCount,
+        growthDelta: haveMembers.length - cmpCount,
+        pct: p,
+      };
     });
 
     list.sort((a, b) => {
-      if (a.pct !== b.pct) return rankDir === 'top' ? b.pct - a.pct : a.pct - b.pct;
+      if (rankDir === 'growth') {
+        if (a.growthDelta !== b.growthDelta) return b.growthDelta - a.growthDelta;
+      }
+      if (a.pct !== b.pct) return rankDir === 'lower' ? a.pct - b.pct : b.pct - a.pct;
       if (a.haveMembers.length !== b.haveMembers.length) {
-        return rankDir === 'top'
-          ? b.haveMembers.length - a.haveMembers.length
-          : a.haveMembers.length - b.haveMembers.length;
+        return rankDir === 'lower'
+          ? a.haveMembers.length - b.haveMembers.length
+          : b.haveMembers.length - a.haveMembers.length;
       }
       return a.label.localeCompare(b.label);
     });
     return list;
-  }, [scopedMembers, fullHierarchy, rankBy, rankDir, category, baseSnap, academiesByMember]);
+  }, [scopedMembers, fullHierarchy, rankBy, rankDir, category, baseSnap, cmpSnap, academiesByMember]);
+
+  // Growth / Increase Focus Metrics (Newly Increased, Dropped, Next Milestone Target!)
+  const growthFocus = useMemo(() => {
+    if (!isMonthly) return null;
+    const baseHave =
+      category === 'attendance'
+        ? baseSnap.att1W
+        : category === 'sabbath_school'
+        ? baseSnap.ssAny
+        : category === 'tithe'
+        ? baseSnap.tithers
+        : category === 'preaching'
+        ? baseSnap.pActive
+        : baseSnap.vVisited;
+    const cmpHave =
+      category === 'attendance'
+        ? cmpSnap.att1W
+        : category === 'sabbath_school'
+        ? cmpSnap.ssAny
+        : category === 'tithe'
+        ? cmpSnap.tithers
+        : category === 'preaching'
+        ? cmpSnap.pActive
+        : cmpSnap.vVisited;
+
+    const baseIds = new Set(baseHave.map((m) => m.id));
+    const cmpIds = new Set(cmpHave.map((m) => m.id));
+    const newlyIncreased = baseHave.filter((m) => !cmpIds.has(m.id));
+    const dropped = cmpHave.filter((m) => !baseIds.has(m.id));
+    const currentPct = pct(baseHave.length, totalM);
+    const nextMilestone =
+      currentPct < 25 ? 25 : currentPct < 50 ? 50 : currentPct < 75 ? 75 : 100;
+    const targetCount = Math.ceil((nextMilestone / 100) * totalM);
+    const needed = Math.max(0, targetCount - baseHave.length);
+    return {
+      baseHave,
+      newlyIncreased,
+      dropped,
+      netDiff: baseHave.length - cmpHave.length,
+      currentPct,
+      nextMilestone,
+      needed,
+    };
+  }, [isMonthly, category, baseSnap, cmpSnap, totalM]);
 
   const rankingLabels = useMemo(() => {
     if (category === 'attendance') return { have: '1W+', miss: '0W', bar: 'bg-violet-600' };
@@ -965,6 +1034,93 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* GROWTH / INCREASE FOCUS SPOTLIGHT */}
+      {isMonthly && growthFocus && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              openList(
+                `Newly Increased (${compareLabel})`,
+                growthFocus.newlyIncreased,
+                scopedMembers,
+                'Newly Increased',
+                'Others',
+                'have'
+              )
+            }
+            className="care-card rounded-2xl p-3 border-l-4 border-l-emerald-600 text-left cursor-pointer hover:ring-2 hover:ring-emerald-400"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] font-extrabold uppercase text-emerald-800">
+                ↑ Newly Increased
+              </span>
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-500 text-emerald-900 text-[10px] font-black tabular-nums">
+                Net {growthFocus.netDiff >= 0 ? `+${growthFocus.netDiff}` : growthFocus.netDiff}
+              </span>
+            </div>
+            <p className="text-xl font-black text-emerald-700 tabular-nums mt-0.5">
+              +{growthFocus.newlyIncreased.length} members
+            </p>
+            <p className="text-[10px] font-bold text-slate-500">Tap to view names →</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              openList(
+                `Dropped (${compareLabel}) · Follow-up Care`,
+                growthFocus.dropped,
+                scopedMembers,
+                'Dropped',
+                'Others',
+                'have'
+              )
+            }
+            className="care-card rounded-2xl p-3 border-l-4 border-l-rose-600 text-left cursor-pointer hover:ring-2 hover:ring-rose-400"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] font-extrabold uppercase text-rose-800">
+                ↓ Dropped (Care Focus)
+              </span>
+              <span className="text-[10px] font-extrabold text-rose-700">Win Back</span>
+            </div>
+            <p className="text-xl font-black text-rose-700 tabular-nums mt-0.5">
+              {growthFocus.dropped.length} members
+            </p>
+            <p className="text-[10px] font-bold text-slate-500">Tap for follow-up list →</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              openList(
+                `Next Goal: ${growthFocus.nextMilestone}%`,
+                growthFocus.baseHave,
+                scopedMembers,
+                rankingLabels.have,
+                'Need to Grow',
+                'missing'
+              )
+            }
+            className="care-card rounded-2xl p-3 border-l-4 border-l-amber-500 text-left cursor-pointer hover:ring-2 hover:ring-amber-400"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] font-extrabold uppercase text-amber-800">
+                Next Target: {growthFocus.nextMilestone}%
+              </span>
+              <span className="text-[10px] font-black text-violet-700 tabular-nums">
+                Now {growthFocus.currentPct}%
+              </span>
+            </div>
+            <p className="text-xl font-black text-indigo-950 tabular-nums mt-0.5">
+              +{growthFocus.needed} needed
+            </p>
+            <p className="text-[10px] font-bold text-slate-500">Tap to care &amp; increase →</p>
+          </button>
+        </div>
+      )}
 
       {/* WEEKS COMPARISON PANEL (W1..W5 vs Compare Month same week!) */}
       {isMonthly && compareMode === 'weeks' && (
@@ -1409,7 +1565,21 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
+              {isMonthly && (
+                <button
+                  type="button"
+                  onClick={() => setRankDir('growth')}
+                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                    rankDir === 'growth'
+                      ? 'bg-violet-700 border-amber-300 text-amber-100 shadow-xs'
+                      : 'bg-white border-purple-200 text-slate-700'
+                  }`}
+                >
+                  <TrendingUp className="w-3 h-3" />
+                  Most Improved
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setRankDir('top')}
@@ -1462,6 +1632,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                       sublabel={`${row.members.length} members`}
                       haveCount={row.haveMembers.length}
                       total={row.members.length}
+                      compareHave={isMonthly ? row.cmpCount : undefined}
                       barCls={rankingLabels.bar}
                       haveLabel={rankingLabels.have}
                       missingLabel={rankingLabels.miss}

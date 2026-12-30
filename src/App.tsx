@@ -115,7 +115,7 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 export function App() {
-  const { careUser, authLoading, monthKey, setMonthKey, scopedHierarchy, fullHierarchy, logout } = useCare();
+  const { careUser, authLoading, monthKey, setMonthKey, scopedHierarchy, fullHierarchy, pendingRecs, logout } = useCare();
   const [activeTab, setActiveTabState] = useState<MainTab>(() =>
     readStored<MainTab>(STORAGE_KEYS.tab, 'dashboard')
   );
@@ -514,6 +514,7 @@ export function App() {
     return [
       { id: 'structure', label: 'Structure', sublabel: 'Main Zions, Ages, Groups, Units', icon: <FolderTree className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'structure', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'structure', ts: now }); } },
       { id: 'leaders', label: 'Leaders & Access', sublabel: 'Appoint, link & input dates', icon: <Users className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'leaders', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'leaders', ts: now }); } },
+      { id: 'requests', label: pendingRecs.length > 0 ? `Requests (${pendingRecs.length})` : 'Requests', sublabel: 'Position approval inbox', icon: <ClipboardCheck className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'requests', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'requests', ts: now }); } },
       { id: 'trash', label: 'Trash', sublabel: 'Restore or delete', icon: <Trash2 className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'trash', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'trash', ts: now }); } },
       { id: 'drive', label: 'Drive Storage', sublabel: 'Care (App) connection', icon: <HardDrive className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'drive', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'drive', ts: now }); } },
     ];
@@ -699,6 +700,11 @@ export function App() {
                 >
                   {item.icon}
                   {item.label}
+                  {(item.id === 'admin' || item.id === 'cultivate') && pendingRecs.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none tabular-nums animate-pulse">
+                      {pendingRecs.length}
+                    </span>
+                  )}
                   <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform ${
                       menuOpen ? 'rotate-180 text-amber-300' : 'opacity-70'
@@ -838,7 +844,12 @@ export function App() {
                 }`}
               >
                 {item.icon}
-                <span className="text-[9.5px] font-extrabold mt-0.5 leading-none truncate max-w-full">{item.label}</span>
+                <span className="text-[9.5px] font-extrabold mt-0.5 leading-none truncate max-w-full">
+                  {item.label}
+                  {(item.id === 'admin' || item.id === 'cultivate') && pendingRecs.length > 0
+                    ? ` (${pendingRecs.length})`
+                    : ''}
+                </span>
               </button>
             );
           })}

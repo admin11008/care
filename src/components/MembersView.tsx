@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCare } from '../context/CareContext';
-import type { Member, MemberLocation, MemberPhoto, UnitNode } from '../types/care';
+import type { Member, MemberLocation, MemberPhoto, PositionRecommendation, UnitNode } from '../types/care';
+import { RecommendationReviewModal } from './RecommendationReviewModal';
 import {
   batchAssignMemberOrders,
   batchPatchMembers,
@@ -198,7 +199,8 @@ interface MembersViewProps {
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMode }) => {
-  const { careUser, scopedHierarchy, fullHierarchy, refreshHierarchy } = useCare();
+  const { careUser, scopedHierarchy, fullHierarchy, pendingRecByMember, refreshHierarchy } = useCare();
+  const [reviewingRec, setReviewingRec] = useState<PositionRecommendation | null>(null);
   const hIndex = useMemo(() => getHierarchyIndex(fullHierarchy), [fullHierarchy]);
   const [syncingStruct, setSyncingStruct] = useState(false);
   const [search, setSearch] = useState('');
@@ -1877,28 +1879,43 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                               <span className="text-slate-400 font-bold">—</span>
                             );
                           } else if (col.key === 'position') {
-                            content = isAdmin ? (
-                              <CuteSelect
-                                value={m.position || ''}
-                                onChange={(val) => {
-                                  void updateMemberField(m.id, 'position', val);
-                                }}
-                                tone="violet"
-                                size="xs"
-                                align="center"
-                                menuTitle={`Position · ${m.name}`}
-                                className="w-full"
-                                options={[
-                                  { value: '', label: '—' },
-                                  ...MEMBER_POSITION_OPTIONS.map((p) => ({ value: p, label: p })),
-                                ]}
-                              />
-                            ) : m.position ? (
-                              <span className="inline-block px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-300 text-indigo-900 text-[10px] font-extrabold truncate max-w-full" title={m.position}>
-                                {m.position}
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 font-bold">—</span>
+                            const pendingRec = pendingRecByMember[m.id];
+                            content = (
+                              <div className="flex flex-col items-center gap-1 w-full">
+                                {isAdmin ? (
+                                  <CuteSelect
+                                    value={m.position || ''}
+                                    onChange={(val) => {
+                                      void updateMemberField(m.id, 'position', val);
+                                    }}
+                                    tone="violet"
+                                    size="xs"
+                                    align="center"
+                                    menuTitle={`Position · ${m.name}`}
+                                    className="w-full"
+                                    options={[
+                                      { value: '', label: '—' },
+                                      ...MEMBER_POSITION_OPTIONS.map((p) => ({ value: p, label: p })),
+                                    ]}
+                                  />
+                                ) : m.position ? (
+                                  <span className="inline-block px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-300 text-indigo-900 text-[10px] font-extrabold truncate max-w-full" title={m.position}>
+                                    {m.position}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400 font-bold">—</span>
+                                )}
+                                {pendingRec && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setReviewingRec(pendingRec)}
+                                    title={`Pending Recommendation by ${pendingRec.recommendedByName}: Click to ${isAdmin ? 'Approve & Apply Position' : 'view'}`}
+                                    className="w-full px-1.5 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 border border-amber-500 text-amber-900 text-[9px] font-black truncate cursor-pointer animate-pulse"
+                                  >
+                                    ⏳ → {pendingRec.appliedPosition}
+                                  </button>
+                                )}
+                              </div>
                             );
                           } else if (col.key === 'title') {
                             content = isAdmin ? (
@@ -2644,6 +2661,20 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
           />
         </React.Suspense>
       )}
+
+      <RecommendationReviewModal
+        rec={reviewingRec}
+        careUser={careUser}
+        isAdmin={isAdmin}
+        onClose={() => setReviewingRec(null)}
+        onReviewed={(decision, rec) => {
+          showNotice(
+            decision === 'approved'
+              ? `Approved! ${rec.memberName} → ${rec.appliedPosition} updated!`
+              : `Rejected recommendation for ${rec.memberName}`
+          );
+        }}
+      />
 
       {memoTarget && (
         <MemoEditorModal

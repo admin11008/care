@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { CuteSelect } from './CuteSelect';
 import { DriveSettingsPanel } from './DriveSettingsPanel';
+import { RecommendationReviewModal } from './RecommendationReviewModal';
 import { GlobalInputWindowCard, LeaderInputWindowRow } from './InputWindowControl';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import {
@@ -23,6 +24,7 @@ import {
   type HierarchyLevel,
   type LeaderAssignment,
   type Member,
+  type PositionRecommendation,
   type UnitNode,
 } from '../types/care';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -72,18 +74,19 @@ function timeAgo(ts?: number): string {
   return `${days}d ago`;
 }
 
-export type AdminSubTab = 'structure' | 'leaders' | 'trash' | 'drive';
+export type AdminSubTab = 'structure' | 'leaders' | 'requests' | 'trash' | 'drive';
 
 interface AdminPanelProps {
   requestedSubTab?: { tab: AdminSubTab; ts: number } | null;
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
-  const { careUser, fullHierarchy, allUsers, globalInputRule } = useCare();
+  const { careUser, fullHierarchy, allUsers, pendingRecs, globalInputRule } = useCare();
+  const [reviewingRec, setReviewingRec] = useState<PositionRecommendation | null>(null);
   const [subTab, setSubTabState] = useState<AdminSubTab>(() => {
     try {
       const saved = localStorage.getItem('care_admin_subtab');
-      if (saved === 'structure' || saved === 'leaders' || saved === 'trash' || saved === 'drive') {
+      if (saved === 'structure' || saved === 'leaders' || saved === 'requests' || saved === 'trash' || saved === 'drive') {
         return saved;
       }
     } catch {}
@@ -99,7 +102,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
     }
   }, [requestedSubTab?.ts, requestedSubTab?.tab]);
 
-  const setSubTab = (next: 'structure' | 'leaders' | 'trash' | 'drive') => {
+  const setSubTab = (next: AdminSubTab) => {
     setSubTabState(next);
     try {
       localStorage.setItem('care_admin_subtab', next);
@@ -534,6 +537,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
           >
             <Shield className="w-4 h-4" />
             Leaders ({allUsers.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('requests')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'requests'
+                ? 'bg-white text-amber-800 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <span>Requests</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                pendingRecs.length > 0
+                  ? 'bg-rose-600 text-white animate-pulse'
+                  : 'bg-slate-200 text-slate-600'
+              }`}
+            >
+              {pendingRecs.length}
+            </span>
           </button>
           <button
             type="button"
@@ -1592,8 +1615,61 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
         </div>
       )}
 
+      {/* SUB-TAB 3b: PENDING POSITION RECOMMENDATION REQUESTS */}
+      {subTab === 'requests' && (
+        <div className="space-y-3">
+          {pendingRecs.length === 0 ? (
+            <div className="care-card rounded-3xl p-8 text-center">
+              <p className="text-sm font-extrabold text-indigo-950">No pending position recommendations</p>
+              <p className="text-xs font-semibold text-slate-500 mt-1">
+                When leaders submit from Cultivate → Personal Recommendation, they appear here instantly.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {pendingRecs.map((rec) => (
+                <div key={rec.id} className="care-card rounded-3xl p-4 space-y-2.5 border-l-4 border-l-amber-500">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-black text-indigo-950">{rec.memberName}</p>
+                      <p className="text-[11px] font-bold text-slate-600">
+                        {rec.currentPosition || 'No position'} →{' '}
+                        <span className="text-violet-800 font-extrabold">{rec.appliedPosition}</span>
+                        {rec.appliedTitle ? ` · ${rec.appliedTitle}` : ''}
+                      </p>
+                      <p className="text-[10px] font-bold text-slate-500 mt-0.5">
+                        Recommended by {rec.recommendedByName}
+                        {rec.targetAreaName ? ` · Target: ${rec.targetAreaName}` : ''}
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-500 text-amber-900 text-[10px] font-extrabold">
+                      Pending
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 font-medium line-clamp-2">{rec.reason}</p>
+                  <button
+                    type="button"
+                    onClick={() => setReviewingRec(rec)}
+                    className="w-full care-btn-primary py-2 rounded-xl text-xs font-extrabold cursor-pointer"
+                  >
+                    Review · Approve &amp; Apply Position
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* SUB-TAB 4: GOOGLE DRIVE STORAGE (Care (App) under admin11008@gmail.com) */}
       {subTab === 'drive' && <DriveSettingsPanel uid={careUser.uid} />}
+
+      <RecommendationReviewModal
+        rec={reviewingRec}
+        careUser={careUser}
+        isAdmin={true}
+        onClose={() => setReviewingRec(null)}
+      />
 
       {/* Shift Members Modal */}
       <ShiftMembersModal

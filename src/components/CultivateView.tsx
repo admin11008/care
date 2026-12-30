@@ -119,8 +119,15 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
   // Review / Detail modal state
   const [viewingRec, setViewingRec] = useState<PositionRecommendation | null>(null);
   const [adminNote, setAdminNote] = useState('');
-  const [applyToMember, setApplyToMember] = useState(true);
   const [reviewing, setReviewing] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const flashToast = (msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => {
+      setToastMsg((cur) => (cur === msg ? null : cur));
+    }, 4000);
+  };
 
   useEffect(() => {
     if (!careUser || careUser.status === 'inactive') return;
@@ -273,6 +280,11 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
         );
       }
       setFormOpen(false);
+      flashToast(
+        editingRec
+          ? `Updated recommendation for ${editingRec.memberName}!`
+          : `Sent ${selectedMember?.name || ''} → ${appliedPosition} to Admin! Position updates automatically in Members Table once approved.`
+      );
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to save recommendation.');
     } finally {
@@ -283,7 +295,6 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
   const openReviewModal = (rec: PositionRecommendation) => {
     setViewingRec(rec);
     setAdminNote(rec.adminNote || '');
-    setApplyToMember(true);
   };
 
   const handleDecision = async (decision: 'approved' | 'rejected') => {
@@ -295,7 +306,12 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
         decision,
         adminNote,
         careUser,
-        decision === 'approved' && applyToMember
+        decision === 'approved' // Always auto-apply Position & Title on approval!
+      );
+      flashToast(
+        decision === 'approved'
+          ? `Approved! ${viewingRec.memberName}'s Position updated to "${viewingRec.appliedPosition}" in Members Table.`
+          : `Rejected recommendation for ${viewingRec.memberName}.`
       );
       setViewingRec(null);
     } finally {
@@ -318,6 +334,14 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
 
   return (
     <div className="space-y-3">
+      {toastMsg && (
+        <div className="px-4 py-2.5 rounded-2xl bg-emerald-100 border-2 border-emerald-500 text-emerald-950 text-xs font-extrabold flex items-center justify-between gap-2 shadow-sm">
+          <span>✓ {toastMsg}</span>
+          <button type="button" onClick={() => setToastMsg(null)} className="text-emerald-900 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       {/* Header Banner */}
       <div className="care-card rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-gradient-to-r from-emerald-950 via-teal-900 to-indigo-950 border-2 border-amber-400/70">
         <div className="flex items-center gap-3">
@@ -989,15 +1013,9 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
                       placeholder="Optional remark for approval or rejection..."
                       className="w-full px-3 py-2 rounded-xl border-2 border-purple-200 text-xs font-semibold outline-none"
                     />
-                    <label className="flex items-center gap-2 text-[11px] font-extrabold text-emerald-900 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={applyToMember}
-                        onChange={(e) => setApplyToMember(e.target.checked)}
-                        className="w-4 h-4 accent-emerald-600"
-                      />
-                      Auto-update member&apos;s Position &amp; Title when Approved
-                    </label>
+                    <p className="text-[10px] font-extrabold uppercase text-emerald-800">
+                      ✓ Approving automatically updates Position{viewingRec.appliedTitle ? ' & Title' : ''} in Members Table!
+                    </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -1006,7 +1024,7 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
                         className="flex-1 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        Approve
+                        Approve &amp; Update Position
                       </button>
                       <button
                         type="button"

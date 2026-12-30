@@ -21,6 +21,7 @@ import type {
   Member,
   MemberAcademyRecord,
   MemberMonthRecord,
+  PositionRecommendation,
   ProjectNode,
   UnitNode,
 } from '../types/care';
@@ -56,6 +57,8 @@ interface CareContextValue {
   prevRecordsByMember: Record<string, MemberMonthRecord>;
   academiesByMember: Record<string, MemberAcademyRecord>;
   allUsers: CareUser[];
+  pendingRecs: PositionRecommendation[];
+  pendingRecByMember: Record<string, PositionRecommendation>;
   globalInputRule: InputWindowRule;
   effectiveInputRule: InputWindowRule;
   refreshHierarchy: () => Promise<void>;
@@ -119,6 +122,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }>({ groups: [], units: [] });
 
   const [allUsers, setAllUsers] = useState<CareUser[]>([]);
+  const [pendingRecs, setPendingRecs] = useState<PositionRecommendation[]>([]);
   const [globalInputRule, setGlobalInputRule] = useState<InputWindowRule>(DEFAULT_INPUT_WINDOW_RULE);
   const [dataLoading, setDataLoading] = useState<boolean>(
     () => fastCacheSync.getMembers().length === 0 && fastCacheSync.getProjects().length === 0
@@ -493,6 +497,27 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsub();
   }, [hasFirebaseAuth, careUser?.role]);
 
+  // 4b. Live Pending Position Recommendations Listener (connects Cultivate <-> Admin <-> Members Position column!)
+  useEffect(() => {
+    if (!canSyncFirestore) {
+      setPendingRecs([]);
+      return;
+    }
+    const unsub = onSnapshot(
+      query(collection(db, 'recommendations'), where('status', '==', 'pending')),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...(d.data() as Omit<PositionRecommendation, 'id'>), id: d.id }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setPendingRecs(list);
+      },
+      () => {
+        setPendingRecs([]);
+      }
+    );
+    return () => unsub();
+  }, [canSyncFirestore]);
+
   // 5. Global Input Window Rule Listener (Real-time for all active staff!)
   useEffect(() => {
     if (!canSyncFirestore) return;
@@ -549,6 +574,14 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await signOut(auth);
   }, []);
 
+  const pendingRecByMember = useMemo(() => {
+    const map: Record<string, PositionRecommendation> = {};
+    for (const r of pendingRecs) {
+      if (!map[r.memberId]) map[r.memberId] = r;
+    }
+    return map;
+  }, [pendingRecs]);
+
   const contextValue = useMemo<CareContextValue>(
     () => ({
       firebaseUser,
@@ -564,6 +597,8 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       prevRecordsByMember,
       academiesByMember,
       allUsers,
+      pendingRecs,
+      pendingRecByMember,
       globalInputRule,
       effectiveInputRule,
       refreshHierarchy: fetchBigHierarchy,
@@ -583,6 +618,8 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       prevRecordsByMember,
       academiesByMember,
       allUsers,
+      pendingRecs,
+      pendingRecByMember,
       globalInputRule,
       effectiveInputRule,
       fetchBigHierarchy,

@@ -10,7 +10,7 @@ import {
 } from './CodeBreakdownPanel';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getHierarchyIndex, getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
-import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
+import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
@@ -22,20 +22,22 @@ import { emitOpenMemberProfile } from '../utils/careEvents';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   CalendarCheck2,
   Filter,
-  Search,
   Sparkles,
   Users,
 } from 'lucide-react';
+import { CompactSearch } from './CompactSearch';
 
 interface AttendanceViewProps {
   scope: ScopeSelection;
 }
 
 type AttendanceFilter = 'all' | '0w' | '1w_plus' | '4w_plus' | 'exact_1' | 'exact_2' | 'exact_3';
-type SortBy = 'format' | 'name_asc' | 'name_desc' | 'total_desc' | 'total_asc';
+type SortBy = 'format' | 'name_asc' | 'name_desc' | 'total_desc' | 'total_asc' | 'status_desc' | 'status_asc';
 
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const {
@@ -51,6 +53,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<AttendanceFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
+  const [slotSort, setSlotSort] = useState<{ dateStr: string; slot: AttendanceSlot; dir: 'desc' | 'asc' } | null>(null);
   const [hFilter, setHFilter] = useState<MiniHierarchyFilter>(EMPTY_MINI_FILTER);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<ViewMode>('table');
@@ -79,11 +82,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
       return { member, record, stats };
     });
   }, [scopedMembers, recordsByMember, weeks, daysInMonth]);
-
-  const { displayOrderById } = useMemo(
-    () => computeHistoricalOrderMap(fullHierarchy.members),
-    [fullHierarchy.members]
-  );
 
   const hFilterOptions = useMemo(() => {
     const ages = new Set<string>();
@@ -124,16 +122,54 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     if (filter === 'exact_2') list = list.filter((r) => r.stats.attendanceTotal === 2);
     if (filter === 'exact_3') list = list.filter((r) => r.stats.attendanceTotal === 3);
 
+    if (slotSort) {
+      const slotRank = (val: AttendanceCellValue | undefined): number => {
+        if (val === undefined || val === null || val === false) return -1;
+        if (val === true) return 1000;
+        return typeof val === 'number' ? val : 0;
+      };
+      return [...list].sort((a, b) => {
+        const av = slotRank(a.record?.attendance?.[slotSort.dateStr]?.[slotSort.slot]);
+        const bv = slotRank(b.record?.attendance?.[slotSort.dateStr]?.[slotSort.slot]);
+        if (av !== bv) return slotSort.dir === 'desc' ? bv - av : av - bv;
+        return a.member.name.localeCompare(b.member.name);
+      });
+    }
+
     if (sortBy === 'format') return list;
     return [...list].sort((a, b) => {
       if (sortBy === 'name_asc') return a.member.name.localeCompare(b.member.name);
       if (sortBy === 'name_desc') return b.member.name.localeCompare(a.member.name);
       if (sortBy === 'total_desc') return b.stats.attendanceTotal - a.stats.attendanceTotal;
-      return a.stats.attendanceTotal - b.stats.attendanceTotal;
+      if (sortBy === 'total_asc') return a.stats.attendanceTotal - b.stats.attendanceTotal;
+      const rank = (s: typeof a.stats) => (s.is4W ? 2 : s.is1W ? 1 : 0);
+      const diff = rank(b.stats) - rank(a.stats);
+      if (sortBy === 'status_desc') return diff !== 0 ? diff : b.stats.attendanceTotal - a.stats.attendanceTotal;
+      return diff !== 0 ? -diff : a.stats.attendanceTotal - b.stats.attendanceTotal;
     });
-  }, [rows, search, hFilter, filter, sortBy, fullHierarchy]);
+  }, [rows, search, hFilter, filter, sortBy, slotSort, fullHierarchy]);
 
-  const attResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filter}|${sortBy}|${hFilter.age}|${hFilter.group}|${hFilter.unit}`;
+  const toggleSlotSort = (dateStr: string | null | undefined, slot: AttendanceSlot) => {
+    if (!dateStr) return;
+    setSortBy('format');
+    setSlotSort((prev) => {
+      if (!prev || prev.dateStr !== dateStr || prev.slot !== slot) return { dateStr, slot, dir: 'desc' };
+      if (prev.dir === 'desc') return { dateStr, slot, dir: 'asc' };
+      return null;
+    });
+  };
+
+  const toggleTotalSort = () => {
+    setSlotSort(null);
+    setSortBy((prev) => (prev === 'total_desc' ? 'total_asc' : prev === 'total_asc' ? 'format' : 'total_desc'));
+  };
+
+  const toggleStatusSort = () => {
+    setSlotSort(null);
+    setSortBy((prev) => (prev === 'status_desc' ? 'status_asc' : prev === 'status_asc' ? 'format' : 'status_desc'));
+  };
+
+  const attResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filter}|${sortBy}|${slotSort ? `${slotSort.dateStr}:${slotSort.slot}:${slotSort.dir}` : ''}|${hFilter.age}|${hFilter.group}|${hFilter.unit}`;
   const pagination = usePagination(filteredRows, 50, attResetKey);
 
   const allSelected =
@@ -271,16 +307,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
       {/* Compact Filter, Search, Sort & View Mode Bar */}
       <div className="care-card rounded-xl px-2 py-1.5 flex flex-col lg:flex-row lg:items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5 flex-1">
-          <div className="relative flex-1 min-w-[130px] max-w-[190px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name / Life No..."
-              className="w-full pl-7 pr-2 py-1 rounded-lg bg-white border border-purple-100 text-[11px] font-semibold outline-none focus:border-pink-400"
-            />
-          </div>
+          <CompactSearch value={search} onChange={setSearch} focusRingClass="focus:border-pink-400" />
           <div className="flex items-center gap-1">
             <Filter className="w-3 h-3 text-pink-500 hidden sm:block" />
             <CuteSelect
@@ -304,7 +331,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
             <ArrowUpDown className="w-3 h-3 text-violet-500" />
             <CuteSelect
               value={sortBy}
-              onChange={(v) => setSortBy(v as SortBy)}
+              onChange={(v) => {
+                setSlotSort(null);
+                setSortBy(v as SortBy);
+              }}
               tone="violet"
               size="xs"
               menuTitle="Sort Members"
@@ -314,6 +344,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                 { value: 'name_desc', label: 'Name Z → A' },
                 { value: 'total_desc', label: 'Most Attended' },
                 { value: 'total_asc', label: 'Least Attended' },
+                { value: 'status_desc', label: 'Status 4W → 0W' },
+                { value: 'status_asc', label: 'Status 0W → 4W' },
               ]}
             />
           </div>
@@ -363,36 +395,76 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                   ))}
                   <th
                     rowSpan={3}
-                    className="px-3 py-3 text-center font-extrabold text-violet-800 bg-violet-100/80 border-b border-l border-purple-200 min-w-[78px]"
+                    onClick={toggleTotalSort}
+                    title="Click to sort by Total attendance"
+                    className="px-3 py-3 text-center font-extrabold text-violet-800 bg-violet-100/80 hover:bg-violet-200/80 border-b border-l border-purple-200 min-w-[78px] cursor-pointer select-none transition-colors"
                   >
-                    Total
+                    <span className="inline-flex items-center justify-center gap-1">
+                      Total
+                      {sortBy === 'total_desc' ? (
+                        <ArrowDown className="w-3 h-3 text-violet-900" />
+                      ) : sortBy === 'total_asc' ? (
+                        <ArrowUp className="w-3 h-3 text-violet-900" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 opacity-45" />
+                      )}
+                    </span>
                   </th>
                   <th
                     rowSpan={3}
-                    className="px-3 py-3 text-center font-extrabold text-pink-800 bg-pink-100/80 border-b border-l border-pink-200 min-w-[84px]"
+                    onClick={toggleStatusSort}
+                    title="Click to sort by Status (4W / 1W / 0W)"
+                    className="px-3 py-3 text-center font-extrabold text-pink-800 bg-pink-100/80 hover:bg-pink-200/80 border-b border-l border-pink-200 min-w-[84px] cursor-pointer select-none transition-colors"
                   >
-                    Status
+                    <span className="inline-flex items-center justify-center gap-1">
+                      Status
+                      {sortBy === 'status_desc' ? (
+                        <ArrowDown className="w-3 h-3 text-pink-900" />
+                      ) : sortBy === 'status_asc' ? (
+                        <ArrowUp className="w-3 h-3 text-pink-900" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 opacity-45" />
+                      )}
+                    </span>
                   </th>
                 </tr>
 
-                {/* Row 2: T, S1, S2, S3 */}
+                {/* Row 2: T, S1, S2, S3 (Clickable Sort!) */}
                 <tr>
                   {weeks.map((w, idx) => {
                     const bg = weekBgPalette[idx % weekBgPalette.length];
+                    const renderSlotTh = (
+                      slot: AttendanceSlot,
+                      dateStr: string | null | undefined,
+                      textCls: string,
+                      extraCls = ''
+                    ) => {
+                      const activeDir =
+                        slotSort && slotSort.dateStr === dateStr && slotSort.slot === slot
+                          ? slotSort.dir
+                          : null;
+                      return (
+                        <th
+                          onClick={() => toggleSlotSort(dateStr, slot)}
+                          title={dateStr ? `Click to sort by ${w.label} ${slot}` : undefined}
+                          className={`px-1 py-1.5 text-center font-extrabold ${textCls} border-b ${extraCls} ${bg} ${
+                            dateStr ? 'cursor-pointer hover:brightness-95 select-none' : ''
+                          }`}
+                        >
+                          <span className="inline-flex items-center justify-center gap-0.5">
+                            {slot}
+                            {activeDir === 'desc' && <ArrowDown className="w-2.5 h-2.5" />}
+                            {activeDir === 'asc' && <ArrowUp className="w-2.5 h-2.5" />}
+                          </span>
+                        </th>
+                      );
+                    };
                     return (
                       <React.Fragment key={`${w.weekKey}-slots`}>
-                        <th className={`px-1.5 py-1.5 text-center font-extrabold text-rose-600 border-b ${bg}`}>
-                          T
-                        </th>
-                        <th className={`px-1.5 py-1.5 text-center font-extrabold text-violet-700 border-b ${bg}`}>
-                          S1
-                        </th>
-                        <th className={`px-1.5 py-1.5 text-center font-extrabold text-sky-700 border-b ${bg}`}>
-                          S2
-                        </th>
-                        <th className={`px-1.5 py-1.5 text-center font-extrabold text-emerald-700 border-b border-r ${bg}`}>
-                          S3
-                        </th>
+                        {renderSlotTh('T', w.tuesdayDate, 'text-rose-600')}
+                        {renderSlotTh('S1', w.saturdayDate, 'text-violet-700')}
+                        {renderSlotTh('S2', w.saturdayDate, 'text-sky-700')}
+                        {renderSlotTh('S3', w.saturdayDate, 'text-emerald-700', 'border-r')}
                       </React.Fragment>
                     );
                   })}
@@ -455,8 +527,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                             <p className="text-[10px] font-bold text-slate-500 truncate max-w-[115px] sm:max-w-[140px]">
                               {(() => {
                                 const f = getMemberHierarchyFields(member, fullHierarchy);
-                                const ord = displayOrderById[member.id];
-                                return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}${ord ? ` · #${ord}` : ''}`;
+                                return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}`;
                               })()}
                             </p>
                           </div>

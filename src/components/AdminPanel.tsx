@@ -1780,7 +1780,7 @@ const HierarchyColumn: React.FC<HierarchyColumnProps> = ({
                           setEditingId(null);
                         }
                       }}
-                      placeholder="#"
+                      placeholder="No"
                       title="Fixed number (e.g. 1)"
                       className="w-11 px-1 py-0.5 rounded bg-white text-slate-900 border border-amber-400 text-center text-xs font-extrabold outline-none shrink-0"
                     />

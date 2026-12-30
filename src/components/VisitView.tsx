@@ -4,7 +4,7 @@ import { saveVisitWeek } from '../services/careService';
 import type { HierarchyState, Member, VisitWeekEntry } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
-import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
+import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { MemberSearchPicker } from './MemberSearchPicker';
@@ -23,9 +23,9 @@ import {
   HeartHandshake,
   Home,
   Save,
-  Search,
   Sparkles,
 } from 'lucide-react';
+import { CompactSearch } from './CompactSearch';
 
 interface VisitViewProps {
   scope: ScopeSelection;
@@ -58,11 +58,6 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
   const scopedMembers = useMemo(
     () => filterMembersByScope(scopedHierarchy.members, scope),
     [scopedHierarchy.members, scope]
-  );
-
-  const { displayOrderById } = useMemo(
-    () => computeHistoricalOrderMap(fullHierarchy.members),
-    [fullHierarchy.members]
   );
 
   const hFilterOptions = useMemo(() => {
@@ -199,16 +194,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
       {/* Compact Controls & View Switcher */}
       <div className="care-card rounded-xl px-2 py-1.5 flex flex-col lg:flex-row lg:items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5 flex-1">
-          <div className="relative flex-1 min-w-[130px] max-w-[190px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name / Life No..."
-              className="w-full pl-7 pr-2 py-1 rounded-lg bg-white border border-purple-100 text-[11px] font-semibold outline-none focus:border-rose-400"
-            />
-          </div>
+          <CompactSearch value={search} onChange={setSearch} focusRingClass="focus:border-rose-400" />
           <div className="flex items-center gap-1">
             <Filter className="w-3 h-3 text-rose-500 hidden sm:block" />
             <CuteSelect
@@ -320,8 +306,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                             <p className="text-[10px] font-bold text-slate-500 truncate max-w-[115px] sm:max-w-[138px]">
                               {(() => {
                                 const f = getMemberHierarchyFields(member, fullHierarchy);
-                                const ord = displayOrderById[member.id];
-                                return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}${ord ? ` · #${ord}` : ''}`;
+                                return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}`;
                               })()}
                             </p>
                           </div>

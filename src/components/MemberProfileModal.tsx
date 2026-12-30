@@ -44,7 +44,6 @@ interface MemberProfileModalProps {
 export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
   open,
   member,
-  orderNumber,
   isAdmin,
   canManage,
   onOpenPhoto,
@@ -149,11 +148,6 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 className="text-lg sm:text-xl font-extrabold truncate flex items-center gap-2"
               >
                 <span className="truncate">{member.name}</span>
-                {typeof orderNumber === 'number' && orderNumber > 0 && (
-                  <span className="px-2 py-0.5 rounded-lg bg-sky-400/25 border border-sky-200/70 text-sky-100 text-[11px] font-extrabold shrink-0">
-                    #{orderNumber}
-                  </span>
-                )}
               </h2>
               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                 {member.lifeNumber && (

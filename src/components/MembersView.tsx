@@ -1697,7 +1697,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                               min={1}
                               value={colFilters.order}
                               onChange={(e) => setColFilter('order', e.target.value)}
-                              placeholder="#"
+                              placeholder="No"
                               className={`${inputCls} text-center`}
                             />
                           )}
@@ -2028,7 +2028,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                                   if (nextNum === m.order) return;
                                   await updateMember(m.id, { order: nextNum });
                                   pushHistory({
-                                    label: `Order #${nextNum} for ${m.name}`,
+                                    label: `Order ${nextNum} for ${m.name}`,
                                     before: [{ id: m.id, patch: { order: m.order } }],
                                     after: [{ id: m.id, patch: { order: nextNum } }],
                                   });
@@ -2243,9 +2243,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                     ) : (
                       <>
                         <p className="text-sm font-extrabold text-slate-800 truncate flex items-center gap-1.5">
-                          <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
-                            #{displayOrderById[m.id] || '—'}
-                          </span>
                           <button
                             type="button"
                             onClick={() => setProfileTarget(m)}
@@ -2360,9 +2357,6 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                   </button>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-extrabold text-slate-800 truncate flex items-center gap-1.5">
-                      <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
-                        #{displayOrderById[m.id] || '—'}
-                      </span>
                       <button
                         type="button"
                         onClick={() => setProfileTarget(m)}
@@ -2690,10 +2684,10 @@ const InlineOrderInput: React.FC<{
           }
         }
       }}
-      placeholder="#"
+      placeholder="No"
       title={
         isSaved
-          ? 'Edit only this member’s Order # (Enter = save & jump to next row)'
+          ? 'Edit only this member’s Order (Enter = save & jump to next row)'
           : 'History order — editing saves only this member (Enter = next row)'
       }
       className={`w-full min-w-[42px] px-1 py-1 rounded-lg text-center text-xs font-extrabold outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-50 ${

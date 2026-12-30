@@ -634,7 +634,7 @@ export const MissionView: React.FC<MissionViewProps> = ({
                         min={1}
                         value={filterOrder}
                         onChange={(e) => setFilterOrder(e.target.value)}
-                        placeholder="#"
+                        placeholder="No"
                         className="w-12 mx-auto block px-1 py-0.5 rounded bg-white border border-purple-300 text-[10px] font-bold text-center outline-none"
                       />
                     </th>

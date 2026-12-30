@@ -131,21 +131,154 @@ export const ELOHIM_SECTIONS: AcademySectionDef[] = [
   },
 ];
 
-export const PREACHING_ACADEMY_SECTIONS: AcademySectionDef[] = Array.from({ length: 12 }, (_, bIdx) => ({
-  id: `B${bIdx + 1}`,
-  label: `Book ${bIdx + 1}`,
-  shortLabel: `B${bIdx + 1}`,
-  items: Array.from({ length: 10 }, (_, sIdx) => ({
-    key: `B${bIdx + 1}_S${sIdx + 1}`,
-    label: `Subject ${sIdx + 1}`,
-  })),
-}));
+export const PREACHING_ACADEMY_SECTIONS: AcademySectionDef[] = [
+  {
+    id: 'B1',
+    label: 'Book 1',
+    shortLabel: 'B1',
+    items: [
+      { key: 'B1_S1', label: '1-1 God Refers to Himself as "Us"' },
+      { key: 'B1_S2', label: '1-2 God the Mother Testified by All Creatures' },
+      { key: 'B1_S3', label: '1-3 God the Father & God the Mother' },
+      { key: 'B1_S4', label: '1-4 Spirit & Bride' },
+      { key: 'B1_S5', label: '1-5 Elohim & God the Mother' },
+      { key: 'B1_S6', label: '1-6 God the Father and Mother Working Together since the Creation' },
+      { key: 'B1_S7', label: '1-7 Bride in the Heavenly Wedding Banquet' },
+      { key: 'B1_S8', label: '1-8 Why Do They Not Know God the Mother?' },
+      { key: 'B1_S9', label: '1-9 The Bible Testifies that the Sabbath Is Saturday' },
+      { key: 'B1_S10', label: '1-10 Jesus and the Apostles Kept the Sabbath Day' },
+    ],
+  },
+  {
+    id: 'B2',
+    label: 'Book 2',
+    shortLabel: 'B2',
+    items: [
+      { key: 'B2_S1', label: '2-1 The Sabbath Day Must Be Kept until the End of the Age' },
+      { key: 'B2_S2', label: '2-2 The Ten Commandments & the Sabbath Day' },
+      { key: 'B2_S3', label: '2-3 The Old Covenant Sabbath & the New Covenant Sabbath' },
+      { key: 'B2_S4', label: '2-4 Those Who Take Away the Sabbath and Add Sunday' },
+      { key: 'B2_S5', label: '2-5 Sunday Worship, a Different Gospel' },
+      { key: 'B2_S6', label: '2-6 Sunday Law & Sun-god Worship' },
+      { key: 'B2_S7', label: '2-7 Goal of Faith & the Passover' },
+      { key: 'B2_S8', label: '2-8 The Last Supper & the Passover' },
+      { key: 'B2_S9', label: '2-9 Jesus and the Apostles Kept the Passover' },
+      { key: 'B2_S10', label: '2-10 The Old Covenant Passover & the New Covenant Passover' },
+    ],
+  },
+  {
+    id: 'B3',
+    label: 'Book 3',
+    shortLabel: 'B3',
+    items: [
+      { key: 'B3_S1', label: '3-1 Melchizedek & the Passover' },
+      { key: 'B3_S2', label: '3-2 God’s People & the Passover of the New Covenant' },
+      { key: 'B3_S3', label: '3-3 Everlasting Covenant & Judgment Day' },
+      { key: 'B3_S4', label: '3-4 The Last Disaster & the Blood of the Passover Lamb' },
+      { key: 'B3_S5', label: '3-5 The Passover That Destroys Other Gods' },
+      { key: 'B3_S6', label: '3-6 The Passover That Enables Us to Love God with All Our Heart' },
+      { key: 'B3_S7', label: '3-7 The Church of God' },
+      { key: 'B3_S8', label: '3-8 Regulation of Veil' },
+      { key: 'B3_S9', label: '3-9 The Second Commandment & the Cross' },
+      { key: 'B3_S10', label: '3-10 Church History & Introduction of the Cross' },
+    ],
+  },
+  {
+    id: 'B4',
+    label: 'Book 4',
+    shortLabel: 'B4',
+    items: [
+      { key: 'B4_S1', label: '4-1 Origin of Christmas' },
+      { key: 'B4_S2', label: '4-2 Origin of Christmas & Church History' },
+      { key: 'B4_S3', label: '4-3 Easter & Wrong Customs' },
+      { key: 'B4_S4', label: '4-4 Law of Christ' },
+      { key: 'B4_S5', label: '4-5 Those Who Keep God’s Commandments' },
+      { key: 'B4_S6', label: '4-6 Ten Commandments & Feasts' },
+      { key: 'B4_S7', label: '4-7 Zion Where God’s Feasts Are Celebrated' },
+      { key: 'B4_S8', label: '4-8 Name of the Holy Spirit' },
+      { key: 'B4_S9', label: '4-9 Jesus’ Second Coming Before the Last Judgment' },
+      { key: 'B4_S10', label: '4-10 Days of Noah & Days of Lot' },
+    ],
+  },
+  {
+    id: 'B5',
+    label: 'Book 5',
+    shortLabel: 'B5',
+    items: [
+      { key: 'B5_S1', label: '5-1 Reasons for Jesus’ Second Coming in the Flesh' },
+      { key: 'B5_S2', label: '5-2 The Perfect Reformation' },
+      { key: 'B5_S3', label: '5-3 The Root of David' },
+      { key: 'B5_S4', label: '5-4 God Coming as a Stumbling Stone' },
+      { key: 'B5_S5', label: '5-5 Jesus’ Life & Environment' },
+      { key: 'B5_S6', label: '5-6 God’s People Who Have Overcome Satan’s Temptations and Received Christ' },
+      { key: 'B5_S7', label: '5-7 Life as Strangers & Heavenly Home' },
+      { key: 'B5_S8', label: '5-8 Angels Who Sinned & Human Beings' },
+      { key: 'B5_S9', label: '5-9 Parable of the One Hundred Sheep' },
+      { key: 'B5_S10', label: '5-10 Jesus’ Soul & Our Souls' },
+    ],
+  },
+  {
+    id: 'B6',
+    label: 'Book 6',
+    shortLabel: 'B6',
+    items: [
+      { key: 'B6_S1', label: '6-1 The Trinity' },
+      { key: 'B6_S2', label: '6-2 The Savior of Each Age & the New Name' },
+      { key: 'B6_S3', label: "6-3 Jesus' Second Coming & the Last Judgment" },
+      { key: 'B6_S4', label: '6-4 Coming on the Clouds' },
+      { key: 'B6_S5', label: '6-5 The Lesson From the Fig Tree' },
+      { key: 'B6_S6', label: '6-6 The Tree of Life and Christ Ahnsahnghong' },
+      { key: 'B6_S7', label: '6-7 King David and Christ Ahnsahnghong' },
+      { key: 'B6_S8', label: '6-8 God Who Built Zion' },
+      { key: 'B6_S9', label: '6-9 The Order of Melchizedek' },
+      { key: 'B6_S10', label: '6-10 The Secret of the Forgiveness of Sins and Christ Ahnsahnghong' },
+    ],
+  },
+  {
+    id: 'B7',
+    label: 'Book 7',
+    shortLabel: 'B7',
+    items: [
+      { key: 'B7_S1', label: '7-1 Heavenly Family & Earthly Family' },
+      { key: 'B7_S2', label: '7-2 Jerusalem Mother' },
+      { key: 'B7_S3', label: '7-3 Heavenly Wedding Banquet' },
+      { key: 'B7_S4', label: "7-4 The History of Abraham's Family" },
+      { key: 'B7_S5', label: '7-5 Mother, the Source of the Water of Life' },
+      { key: 'B7_S6', label: '7-6 Weeds and Wheat' },
+      { key: 'B7_S7', label: '7-7 What Is the Gospel?' },
+      { key: 'B7_S8', label: '7-8 Whom Does the Bible Testify About?' },
+      { key: 'B7_S9', label: '7-9 The Bible Is Fact' },
+      { key: 'B7_S10', label: '7-10 The Bible Is a Book of Prophecy' },
+    ],
+  },
+  {
+    id: 'B8',
+    label: 'Book 8',
+    shortLabel: 'B8',
+    items: [
+      { key: 'B8_S1', label: '8-1 Keep the Sabbath Day Holy' },
+      { key: 'B8_S2', label: '8-2 Passover' },
+      { key: 'B8_S3', label: '8-3 The Work of God’s Putting a Seal' },
+      { key: 'B8_S4', label: '8-4 God’s Coming From the East' },
+      { key: 'B8_S5', label: '8-5 Cross-Reverence Is Idolatry' },
+      { key: 'B8_S6', label: '8-6 Be Baptized Immediately' },
+      { key: 'B8_S7', label: '8-7 The City of Refuge and the Earth' },
+      { key: 'B8_S8', label: '8-8 The Law of Tithe' },
+      { key: 'B8_S9', label: '8-9 The Book of Life' },
+      { key: 'B8_S10', label: '8-10 The Soul Exists' },
+    ],
+  },
+];
 
-export const ELOHIM_TOTAL_SUBJECTS = 70; // 5 levels * 10 + Staff of Moses * 20
+const PREACHING_ACADEMY_KEY_SET = new Set(
+  PREACHING_ACADEMY_SECTIONS.flatMap((s) => s.items.map((it) => it.key))
+);
+
+export const ELOHIM_TOTAL_SUBJECTS = 70; // 5 levels * 10 + Staff of Moses Part 1 (10) + Part 2 (10)
 export const ELOHIM_TOTAL_SLOTS = ELOHIM_TOTAL_SUBJECTS * 5; // 350
 
-export const PREACHING_ACADEMY_TOTAL_SUBJECTS = 120; // 12 books * 10
-export const PREACHING_ACADEMY_TOTAL_SLOTS = PREACHING_ACADEMY_TOTAL_SUBJECTS * 5; // 600
+export const PREACHING_ACADEMY_TOTAL_SUBJECTS = 80; // 8 books * 10
+export const PREACHING_ACADEMY_TOTAL_SLOTS = PREACHING_ACADEMY_TOTAL_SUBJECTS * 5; // 400
 
 export interface AcademySummary {
   elohimChecks: number;
@@ -174,8 +307,8 @@ export function computeAcademySummary(record?: MemberAcademyRecord): AcademySumm
   let preachingChecks = 0;
   let preachingCompleted = 0;
   if (record?.preachingAcademy) {
-    Object.values(record.preachingAcademy).forEach((slots) => {
-      if (!slots) return;
+    Object.entries(record.preachingAcademy).forEach(([key, slots]) => {
+      if (!slots || !PREACHING_ACADEMY_KEY_SET.has(key)) return;
       let c = 0;
       ACADEMY_SLOT_KEYS.forEach((k) => {
         if (slots[k]?.checked) c += 1;

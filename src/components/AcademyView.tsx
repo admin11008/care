@@ -712,9 +712,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                                 : 'bg-purple-100 text-violet-900'
                             }`}
                           >
-                            {mode === 'elohim'
-                              ? item.label
-                              : `${activeSection.label} · ${item.label}`}
+                            {item.label}
                           </span>
                           <span className="text-[11px] font-extrabold text-slate-500 shrink-0">
                             {doneCount} / {SLOTS.length} ({itemPct}%)

@@ -132,7 +132,7 @@ export const MobileTabSheet: React.FC<MobileTabSheetProps> = ({ open, title, ite
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10120] bg-indigo-950/70 flex items-end justify-center p-2.5 sm:p-4 lg:hidden"
+      className="fixed top-0 left-0 right-0 bottom-[64px] z-[10120] bg-indigo-950/60 flex items-end justify-center p-2.5 sm:p-4 lg:hidden"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

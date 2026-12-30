@@ -827,27 +827,30 @@ export function App() {
         />
       )}
 
-      {/* Mobile Bottom Tab Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 care-bottom-nav px-1 py-1.5">
-        <div className="flex items-center justify-around gap-0.5 overflow-x-auto no-scrollbar">
+      {/* Mobile Bottom Tab Navigation (stays ALWAYS visible above menu sheets!) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-[10130] care-bottom-nav px-1 py-1.5 h-[64px] flex items-center">
+        <div className="flex items-center justify-between gap-0.5 w-full overflow-x-auto no-scrollbar">
           {navItems.map((item) => {
             const active = activeTab === item.id;
+            const sheetOpen = openMobileMenu === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setOpenMobileMenu(item.id)}
-                className={`flex flex-col items-center justify-center flex-1 min-w-[50px] py-1.5 px-1 rounded-2xl transition-all cursor-pointer shrink-0 ${
-                  active
+                onClick={() =>
+                  setOpenMobileMenu((prev) => (prev === item.id ? null : item.id))
+                }
+                className={`flex flex-col items-center justify-center flex-1 min-w-[44px] py-1.5 px-0.5 rounded-xl transition-all cursor-pointer ${
+                  active || sheetOpen
                     ? `bg-gradient-to-br ${item.activeColor} text-amber-50 shadow-sm`
-                    : 'text-indigo-950/65 hover:text-indigo-950'
+                    : 'text-indigo-950 hover:bg-amber-50'
                 }`}
               >
                 {item.icon}
-                <span className="text-[9.5px] font-extrabold mt-0.5 leading-none truncate max-w-full">
+                <span className="text-[8.5px] font-extrabold mt-0.5 leading-tight tracking-tight truncate max-w-full">
                   {item.label}
                   {(item.id === 'admin' || item.id === 'cultivate') && pendingRecs.length > 0
-                    ? ` (${pendingRecs.length})`
+                    ? `(${pendingRecs.length})`
                     : ''}
                 </span>
               </button>

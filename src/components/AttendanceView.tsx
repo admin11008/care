@@ -608,6 +608,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           if (meta.key === 'reasonNon') {
             const val = row.record?.reasonNonattendance || '';
             const info = getReasonCodeMeta(val, NON_ATTENDANCE_REASON_GROUPS);
+            const needsNonReason = row.lastTotal > 0 && row.stats.attendanceTotal === 0 && !val.trim();
             return (
               <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} ${isPinned ? '' : 'bg-rose-50/20'}`}>
                 <button
@@ -619,16 +620,24 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                       currentValue: val,
                     })
                   }
-                  title={info ? `${info.code}: ${info.label} (${info.category})` : val || 'Select Reason for Nonattendance'}
+                  title={
+                    info
+                      ? `${info.code}: ${info.label} (${info.category})`
+                      : needsNonReason
+                      ? 'Attended last month, 0 this month — please select Reason for Nonattendance'
+                      : val || 'Select Reason for Nonattendance'
+                  }
                   className={`w-full min-h-[28px] px-1.5 py-1 rounded-lg border text-[11px] font-extrabold tabular-nums truncate cursor-pointer transition-all ${
                     info
                       ? `${info.badgeCls} shadow-xs`
                       : val
                       ? 'bg-rose-100 border-rose-400 text-rose-900'
+                      : needsNonReason
+                      ? 'care-reason-blink-rose border-rose-500 text-rose-700'
                       : 'bg-white border-purple-200 text-slate-400 hover:border-rose-400'
                   }`}
                 >
-                  {info ? info.code : val || '—'}
+                  {info ? info.code : val || (needsNonReason ? 'Add!' : '—')}
                 </button>
               </td>
             );
@@ -636,6 +645,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
           if (meta.key === 'reasonAtt') {
             const val = row.record?.reasonAttendance || '';
             const info = getReasonCodeMeta(val, ATTENDANCE_REASON_GROUPS);
+            const needsAttReason = row.lastTotal === 0 && row.stats.attendanceTotal > 0 && !val.trim();
             return (
               <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} ${isPinned ? '' : 'bg-emerald-50/20'}`}>
                 <button
@@ -650,19 +660,21 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                   title={
                     info
                       ? `${info.code}: ${info.label}`
-                      : ATTENDANCE_REASON_GROUPS.length
-                      ? 'Select Reason for Attendance'
-                      : 'Pending list'
+                      : needsAttReason
+                      ? "0 last month, attended this month — please select Reason for Attendance"
+                      : val || 'Select Reason for Attendance'
                   }
                   className={`w-full min-h-[28px] px-1.5 py-1 rounded-lg border text-[11px] font-extrabold tabular-nums truncate cursor-pointer transition-all ${
                     info
                       ? `${info.badgeCls} shadow-xs`
                       : val
                       ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
+                      : needsAttReason
+                      ? 'care-reason-blink-emerald border-emerald-500 text-emerald-800'
                       : 'bg-white border-purple-200 text-slate-400 hover:border-emerald-400'
                   }`}
                 >
-                  {info ? info.code : val || '—'}
+                  {info ? info.code : val || (needsAttReason ? 'Add!' : '—')}
                 </button>
               </td>
             );

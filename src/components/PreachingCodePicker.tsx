@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eraser, Search, X } from 'lucide-react';
-import { useCodeTranslator } from '../utils/codeTranslator';
+import { setCodeLang, useCodeTranslator } from '../utils/codeTranslator';
 import { CodeLangButton } from './CodeLangButton';
 import {
   PREACHING_CODE_GROUPS,
@@ -48,6 +48,7 @@ export const PreachingCodePicker: React.FC<PreachingCodePickerProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    setCodeLang('en');
     setQuery('');
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';

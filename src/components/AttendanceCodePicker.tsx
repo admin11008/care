@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eraser, X } from 'lucide-react';
-import { useCodeTranslator } from '../utils/codeTranslator';
+import { setCodeLang, useCodeTranslator } from '../utils/codeTranslator';
 import { CodeLangButton } from './CodeLangButton';
 import {
   ATTENDANCE_CODE_GROUPS,
@@ -47,6 +47,7 @@ export const AttendanceCodePicker: React.FC<AttendanceCodePickerProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    setCodeLang('en');
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {

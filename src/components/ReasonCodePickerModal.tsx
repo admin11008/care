@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReasonCategoryGroup } from '../utils/memberMeta';
-import { useCodeTranslator } from '../utils/codeTranslator';
+import { setCodeLang, useCodeTranslator } from '../utils/codeTranslator';
 import { CodeLangButton } from './CodeLangButton';
 import { Eraser, Search, X } from 'lucide-react';
 
@@ -29,6 +29,7 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    setCodeLang('en');
     setSearch('');
     const cur = currentValue.trim();
     if (cur.startsWith('312:') || cur.startsWith('496:')) setOtherNote(cur.slice(4).trim());

@@ -118,23 +118,17 @@ export const WORLD_LANGUAGES: WorldLanguage[] = [
   { code: 'haw', name: 'Hawaiian', nativeName: 'ʻŌlelo Hawaiʻi' },
 ];
 
-const LANG_KEY = 'care_code_lang';
 const CACHE_PREFIX = 'care_tr_v1_';
 const LANG_EVENT = 'care:code-lang-changed';
+let currentSessionLang = 'en';
 
 export function getCodeLang(): string {
-  try {
-    return localStorage.getItem(LANG_KEY) || 'en';
-  } catch {
-    return 'en';
-  }
+  return currentSessionLang;
 }
 
 export function setCodeLang(code: string): void {
-  try {
-    localStorage.setItem(LANG_KEY, code);
-  } catch {}
-  window.dispatchEvent(new CustomEvent<string>(LANG_EVENT, { detail: code }));
+  currentSessionLang = code || 'en';
+  window.dispatchEvent(new CustomEvent<string>(LANG_EVENT, { detail: currentSessionLang }));
 }
 
 export function useCodeLang(): [string, (code: string) => void] {

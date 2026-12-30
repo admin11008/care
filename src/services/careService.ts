@@ -320,12 +320,15 @@ export async function updateMember(id: string, data: Partial<Member>): Promise<v
   await updateDoc(doc(db, 'members', id), data);
 }
 
+export type MemberLocationField = 'location' | 'location2' | 'location3';
+
 export async function updateMemberLocation(
   id: string,
-  location: Member['location'] | null
+  location: Member['location'] | null,
+  field: MemberLocationField = 'location'
 ): Promise<void> {
   if (!location) {
-    await updateDoc(doc(db, 'members', id), { location: deleteField() });
+    await updateDoc(doc(db, 'members', id), { [field]: deleteField() });
   } else {
     const clean: Record<string, unknown> = {
       lat: Number(location.lat),
@@ -334,7 +337,7 @@ export async function updateMemberLocation(
     if (location.label && location.label.trim()) {
       clean.label = location.label.trim().slice(0, 200);
     }
-    await updateDoc(doc(db, 'members', id), { location: clean });
+    await updateDoc(doc(db, 'members', id), { [field]: clean });
   }
 }
 

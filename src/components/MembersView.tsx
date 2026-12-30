@@ -9,6 +9,7 @@ import {
   softDeleteMembers,
   updateMember,
   updateMemberLocation,
+  type MemberLocationField,
 } from '../services/careService';
 import {
   computeHistoricalOrderMap,
@@ -75,6 +76,8 @@ type MemberColKey =
   | 'order'
   | 'phone'
   | 'location'
+  | 'location2'
+  | 'location3'
   | 'action';
 
 interface MemberColMeta {
@@ -94,7 +97,9 @@ const ALL_MEMBER_COLS: MemberColMeta[] = [
   { key: 'unit', label: 'Unit', align: 'center', headerBg: 'bg-emerald-950', defaultW: 64 },
   { key: 'order', label: 'Order', align: 'center', headerBg: 'bg-sky-950', defaultW: 66 },
   { key: 'phone', label: 'Phone', align: 'left', headerBg: 'bg-slate-900', defaultW: 136 },
-  { key: 'location', label: 'Location', align: 'center', headerBg: 'bg-rose-900', defaultW: 108 },
+  { key: 'location', label: 'Location 1', align: 'center', headerBg: 'bg-rose-900', defaultW: 112 },
+  { key: 'location2', label: 'Location 2', align: 'center', headerBg: 'bg-pink-900', defaultW: 112 },
+  { key: 'location3', label: 'Location 3', align: 'center', headerBg: 'bg-fuchsia-900', defaultW: 112 },
   { key: 'action', label: 'Action', align: 'center', headerBg: 'bg-rose-950', defaultW: 96 },
 ];
 
@@ -111,6 +116,8 @@ interface ColumnFilters {
   order: string;
   phone: string;
   location: string;
+  location2: string;
+  location3: string;
 }
 
 const EMPTY_COL_FILTERS: ColumnFilters = {
@@ -123,6 +130,8 @@ const EMPTY_COL_FILTERS: ColumnFilters = {
   order: '',
   phone: '',
   location: '',
+  location2: '',
+  location3: '',
 };
 
 const PINNED_STORAGE_KEY = 'care_members_pinned_cols';
@@ -257,7 +266,11 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
   // Inline edit state (including direct Group / Unit / Order edit in table!)
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [locationTarget, setLocationTarget] = useState<Member | null>(null);
+  const [locationTarget, setLocationTarget] = useState<{
+    member: Member;
+    field: MemberLocationField;
+    label: string;
+  } | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editOrder, setEditOrder] = useState<string>('');
@@ -477,6 +490,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         }
         if (colFilters.location === 'pinned' && !m.location) return false;
         if (colFilters.location === 'none' && Boolean(m.location)) return false;
+        if (colFilters.location2 === 'pinned' && !m.location2) return false;
+        if (colFilters.location2 === 'none' && Boolean(m.location2)) return false;
+        if (colFilters.location3 === 'pinned' && !m.location3) return false;
+        if (colFilters.location3 === 'none' && Boolean(m.location3)) return false;
         return true;
       });
     }
@@ -511,6 +528,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           cmp = NATURAL_COLLATOR.compare(a.phone || '', b.phone || '');
         } else if (colSort.key === 'location') {
           cmp = (a.location ? 1 : 0) - (b.location ? 1 : 0);
+        } else if (colSort.key === 'location2') {
+          cmp = (a.location2 ? 1 : 0) - (b.location2 ? 1 : 0);
+        } else if (colSort.key === 'location3') {
+          cmp = (a.location3 ? 1 : 0) - (b.location3 ? 1 : 0);
         }
         return cmp * mult;
       });
@@ -684,7 +705,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     });
   };
 
-  const membersResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${sortOrder}|${colSort?.key || ''}|${colSort?.dir || ''}|${colFilters.member}|${colFilters.project}|${colFilters.area}|${colFilters.age}|${colFilters.group}|${colFilters.unit}|${colFilters.order}|${colFilters.phone}|${colFilters.location}`;
+  const membersResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${sortOrder}|${colSort?.key || ''}|${colSort?.dir || ''}|${colFilters.member}|${colFilters.project}|${colFilters.area}|${colFilters.age}|${colFilters.group}|${colFilters.unit}|${colFilters.order}|${colFilters.phone}|${colFilters.location}|${colFilters.location2}|${colFilters.location3}`;
   const pagination = usePagination(members, 50, membersResetKey);
 
   // Only compute unitCounts in Summary view & use O(1) Map lookups (kills 11M-iteration render freeze!)
@@ -1608,14 +1629,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               className={inputCls}
                             />
                           )}
-                          {col.key === 'location' && (
+                          {(col.key === 'location' || col.key === 'location2' || col.key === 'location3') && (
                             <CuteSelect
-                              value={colFilters.location}
-                              onChange={(v) => setColFilter('location', v)}
+                              value={colFilters[col.key]}
+                              onChange={(v) => setColFilter(col.key as keyof ColumnFilters, v)}
                               tone="pink"
                               size="xs"
                               align="center"
-                              menuTitle="Filter Location"
+                              menuTitle={`Filter ${col.label}`}
                               className="w-full"
                               options={[
                                 { value: '', label: 'All' },
@@ -1885,15 +1906,24 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             ) : (
                               <span className="text-slate-500 font-bold">—</span>
                             );
-                          } else if (col.key === 'location') {
-                            const loc = m.location;
+                          } else if (
+                            col.key === 'location' ||
+                            col.key === 'location2' ||
+                            col.key === 'location3'
+                          ) {
+                            const locField: MemberLocationField = col.key;
+                            const loc = m[locField];
                             content = loc ? (
                               <div className="inline-flex items-center gap-1 max-w-full">
                                 <a
                                   href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  title={loc.label ? `Open Map: ${loc.label}` : `Open Map (${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)})`}
+                                  title={
+                                    loc.label
+                                      ? `Open ${col.label}: ${loc.label}`
+                                      : `Open ${col.label} (${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)})`
+                                  }
                                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-100 border border-sky-500 text-sky-900 font-extrabold text-[11px] hover:bg-sky-200 transition-colors"
                                 >
                                   <MapPin className="w-3 h-3 text-rose-600 shrink-0" />
@@ -1902,8 +1932,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 {canManage && (
                                   <button
                                     type="button"
-                                    onClick={() => setLocationTarget(m)}
-                                    title="Edit pinned location on map"
+                                    onClick={() =>
+                                      setLocationTarget({ member: m, field: locField, label: col.label })
+                                    }
+                                    title={`Edit ${col.label} on map`}
                                     className="p-1 rounded-md text-slate-600 hover:text-violet-700 hover:bg-violet-50 cursor-pointer shrink-0"
                                   >
                                     <Edit3 className="w-3 h-3" />
@@ -1913,9 +1945,11 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             ) : canManage ? (
                               <button
                                 type="button"
-                                onClick={() => setLocationTarget(m)}
+                                onClick={() =>
+                                  setLocationTarget({ member: m, field: locField, label: col.label })
+                                }
                                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-400 text-rose-800 font-extrabold text-[10px] cursor-pointer transition-all"
-                                title="Open full-screen map to pin location"
+                                title={`Open full-screen map to pin ${col.label}`}
                               >
                                 <MapPin className="w-3 h-3" />
                                 Add Pin
@@ -2286,11 +2320,15 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         <React.Suspense fallback={null}>
           <LocationPickerModal
             open={true}
-            memberName={locationTarget.name}
-            initialLocation={locationTarget.location}
+            memberName={`${locationTarget.member.name} · ${locationTarget.label}`}
+            initialLocation={locationTarget.member[locationTarget.field]}
             onSave={async (loc: MemberLocation | null) => {
-              await updateMemberLocation(locationTarget.id, loc);
-              showNotice(loc ? `Saved location for ${locationTarget.name}` : `Removed location for ${locationTarget.name}`);
+              await updateMemberLocation(locationTarget.member.id, loc, locationTarget.field);
+              showNotice(
+                loc
+                  ? `Saved ${locationTarget.label} for ${locationTarget.member.name}`
+                  : `Removed ${locationTarget.label} for ${locationTarget.member.name}`
+              );
             }}
             onClose={() => setLocationTarget(null)}
           />

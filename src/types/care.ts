@@ -99,7 +99,9 @@ export interface Member {
   name: string;
   order?: number; // Numeric order within Unit (1, 2, 3...)
   phone?: string;
-  location?: MemberLocation;
+  location?: MemberLocation;  // Location 1 (preserves all existing pins!)
+  location2?: MemberLocation; // Location 2
+  location3?: MemberLocation; // Location 3
   notes?: string;
   active?: boolean;
   deleted?: boolean;

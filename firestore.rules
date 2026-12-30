@@ -107,6 +107,8 @@ rules_version = '2';
 //   - order: int (optional, >= 0)
 //   - phone: string (optional, 0..40)
 //   - location: map | null (optional, { lat: number [-90..90], lng: number [-180..180], label?: string [0..200] })
+//   - location2: map | null (optional, { lat: number [-90..90], lng: number [-180..180], label?: string [0..200] })
+//   - location3: map | null (optional, { lat: number [-90..90], lng: number [-180..180], label?: string [0..200] })
 //   - notes: string (optional, 0..1000)
 //   - active: bool (optional)
 //   - deleted: bool (optional)
@@ -497,6 +499,8 @@ service cloud.firestore {
                'order',
                'phone',
                'location',
+               'location2',
+               'location3',
                'notes',
                'active',
                'deleted',
@@ -522,6 +526,8 @@ service cloud.firestore {
              isValidOptionalInt(data, 'order', 0) &&
              isValidOptionalString(data, 'phone', 0, 40) &&
              (!('location' in data) || isValidLocation(data.location)) &&
+             (!('location2' in data) || isValidLocation(data.location2)) &&
+             (!('location3' in data) || isValidLocation(data.location3)) &&
              isValidOptionalString(data, 'notes', 0, 1000) &&
              isValidOptionalBool(data, 'active') &&
              isValidSoftDeleteFields(data) &&
@@ -751,7 +757,7 @@ service cloud.firestore {
         deletedByMatchesAuthOnCreate(request.resource.data);
       // Updates:
       // - Active admins may update any allowed member field (moving units, soft-deleting, notes, etc.).
-      // - Non-admin leaders with canAddMembers may ONLY change name, order, phone, and location.
+      // - Non-admin leaders with canAddMembers may ONLY change name, order, phone, location, location2, and location3.
       allow update: if canManageMembers() &&
         isValidMember(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
@@ -762,7 +768,9 @@ service cloud.firestore {
             'name',
             'order',
             'phone',
-            'location'
+            'location',
+            'location2',
+            'location3'
           ])
         );
       allow delete: if isActiveAdmin();

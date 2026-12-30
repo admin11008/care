@@ -261,6 +261,7 @@ export interface MemberAcademyRecord {
 }
 
 export type MainTab =
+  | 'analytics'
   | 'dashboard'
   | 'input'
   | 'mission'

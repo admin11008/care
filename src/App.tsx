@@ -17,6 +17,9 @@ import {
 import { computeHistoricalOrderMap } from './utils/ordering';
 
 // Code-split heavy views so initial load is blazing fast!
+const AnalyticsView = lazy(() =>
+  import('./components/AnalyticsView').then((m) => ({ default: m.AnalyticsView }))
+);
 const DashboardView = lazy(() =>
   import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
 );
@@ -119,6 +122,7 @@ export function App() {
   const [inputSubTab, setInputSubTabState] = useState<InputSubTab>(() =>
     readStored<InputSubTab>(STORAGE_KEYS.inputSubTab, 'attendance')
   );
+  const [analyticsCategory, setAnalyticsCategory] = useState<InputSubTab>('attendance');
   const [scope, setScopeState] = useState<ScopeSelection>(() =>
     readStored<ScopeSelection>(STORAGE_KEYS.scope, INITIAL_SCOPE)
   );
@@ -430,6 +434,19 @@ export function App() {
 
   const getTabMenuItems = (tab: MainTab): TabMenuItem[] => {
     const now = Date.now();
+    if (tab === 'analytics') {
+      return inputSectionMeta.map((s) => ({
+        id: s.id,
+        label: s.label,
+        sublabel: s.sublabel,
+        icon: s.icon,
+        active: activeTab === 'analytics' && analyticsCategory === s.id,
+        onSelect: () => {
+          setAnalyticsCategory(s.id);
+          setActiveTab('analytics');
+        },
+      }));
+    }
     if (tab === 'dashboard') {
       return [
         { id: 'overview', label: 'Overview & KPIs', sublabel: 'Full dashboard summary', icon: <LayoutDashboard className="w-4 h-4" />, active: activeTab === 'dashboard' && (!requestedDashView || requestedDashView.view === 'overview'), onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'overview', ts: now }); } },
@@ -508,6 +525,12 @@ export function App() {
     icon: React.ReactNode;
     activeColor: string;
   }[] = [
+    {
+      id: 'analytics',
+      label: 'Analytics',
+      icon: <BarChart3 className="w-4 h-4" />,
+      activeColor: 'from-violet-950 via-purple-900 to-amber-800 border border-amber-300/80',
+    },
     {
       id: 'dashboard',
       label: 'Dashboard',
@@ -668,7 +691,7 @@ export function App() {
                       prev?.tab === item.id ? null : { tab: item.id, rect }
                     );
                   }}
-                  className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
+                  className={`px-3 xl:px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 xl:gap-2 whitespace-nowrap transition-all cursor-pointer ${
                     active || menuOpen
                       ? `bg-gradient-to-r ${item.activeColor} text-amber-50 shadow-md`
                       : 'text-indigo-950 border border-amber-400/50 bg-white/80 hover:border-amber-600'
@@ -694,6 +717,13 @@ export function App() {
         {activeTab !== 'admin' && <ScopeTabsBar scope={scope} onChange={setScope} />}
 
         <Suspense fallback={<TabFallback />}>
+          {activeTab === 'analytics' && (
+            <AnalyticsView
+              scope={scope}
+              category={analyticsCategory}
+              onCategoryChange={setAnalyticsCategory}
+            />
+          )}
           {activeTab === 'dashboard' && (
             <DashboardView
               scope={scope}

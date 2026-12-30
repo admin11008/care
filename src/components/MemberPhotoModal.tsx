@@ -9,6 +9,7 @@ import {
 } from '../services/googleDriveService';
 import {
   Camera,
+  Crop,
   Download,
   ImagePlus,
   Loader2,
@@ -16,6 +17,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { PhotoEditorModal } from './PhotoEditorModal';
 
 interface MemberPhotoModalProps {
   open: boolean;
@@ -44,6 +46,7 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editorSourceUrl, setEditorSourceUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -52,6 +55,7 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
     setError(null);
     setUploading(false);
     setRemoving(false);
+    setEditorSourceUrl(null);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
@@ -87,8 +91,11 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
       return;
     }
     if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
+    const objUrl = URL.createObjectURL(file);
     setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewUrl(objUrl);
+    // Open Crop & Background Editor automatically right after taking/choosing a photo!
+    setEditorSourceUrl(objUrl);
   };
 
   const handleUpload = async () => {
@@ -262,6 +269,18 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
         {/* Footer */}
         <div className="px-4 py-3 bg-purple-50/70 border-t-2 border-purple-200 flex items-center justify-between gap-2 shrink-0 flex-wrap">
           <div className="flex items-center gap-2">
+            {canEdit && shownImage && (
+              <button
+                type="button"
+                disabled={uploading || removing}
+                onClick={() => setEditorSourceUrl(shownImage)}
+                className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-500 text-amber-900 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Crop or change background"
+              >
+                <Crop className="w-3.5 h-3.5" />
+                Edit
+              </button>
+            )}
             {canEdit && member.photo && (
               <button
                 type="button"
@@ -319,6 +338,25 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Crop & Background Editor Modal */}
+      {editorSourceUrl && (
+        <PhotoEditorModal
+          open={true}
+          imageUrl={editorSourceUrl}
+          memberName={member.name}
+          onCancel={() => setEditorSourceUrl(null)}
+          onApply={(editedFile) => {
+            if (previewUrl && previewUrl.startsWith('blob:') && previewUrl !== editorSourceUrl) {
+              URL.revokeObjectURL(previewUrl);
+            }
+            const nextUrl = URL.createObjectURL(editedFile);
+            setSelectedFile(editedFile);
+            setPreviewUrl(nextUrl);
+            setEditorSourceUrl(null);
+          }}
+        />
+      )}
     </div>,
     document.body
   );

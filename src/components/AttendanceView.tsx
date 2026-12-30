@@ -1,14 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
-import { toggleAttendanceSlot } from '../services/careService';
-import type { AttendanceCellValue, AttendanceSlot, Member } from '../types/care';
+import { saveAttendanceReason, toggleAttendanceSlot } from '../services/careService';
+import type { AttendanceCellValue, AttendanceSlot, Member, MemberMonthRecord } from '../types/care';
 import { getAttendanceCodeMeta, type AttendanceSlotValue } from '../utils/attendanceCodes';
+import { ATTENDANCE_REASONS, NON_ATTENDANCE_REASONS } from '../utils/memberMeta';
 import { AttendanceCodePicker } from './AttendanceCodePicker';
 import {
   buildAttendanceBreakdown,
   CodeBreakdownCard,
 } from './CodeBreakdownPanel';
-import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
+import { computeMemberStats, getDaysInMonth, getMonthWeeks, shiftMonthKey } from '../utils/calendar';
+import { fastCacheSync } from '../utils/fastCache';
 import { getHierarchyIndex, getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
@@ -27,6 +31,8 @@ import {
   ArrowUpDown,
   CalendarCheck2,
   Filter,
+  Pin,
+  PinOff,
   Sparkles,
   Users,
 } from 'lucide-react';
@@ -37,15 +43,71 @@ interface AttendanceViewProps {
 }
 
 type AttendanceFilter = 'all' | '0w' | '1w_plus' | '4w_plus' | 'exact_1' | 'exact_2' | 'exact_3';
-type SortBy = 'format' | 'name_asc' | 'name_desc' | 'total_desc' | 'total_asc' | 'status_desc' | 'status_asc';
+type SortBy =
+  | 'format'
+  | 'name_asc'
+  | 'name_desc'
+  | 'total_desc'
+  | 'total_asc'
+  | 'last_desc'
+  | 'last_asc'
+  | 'two_desc'
+  | 'two_asc'
+  | 'three_desc'
+  | 'three_asc'
+  | 'status_desc'
+  | 'status_asc';
+
+type AttExtraColKey =
+  | 'reasonNon'
+  | 'reasonAtt'
+  | 'thisMonth'
+  | 'lastMonth'
+  | 'twoMonths'
+  | 'threeMonths'
+  | 'status';
+
+interface AttExtraColMeta {
+  key: AttExtraColKey;
+  label: string;
+  width: number;
+  headerCls: string;
+}
+
+const ATT_EXTRA_COLS: AttExtraColMeta[] = [
+  { key: 'reasonNon', label: 'Reason for Nonattendance', width: 140, headerCls: 'text-rose-900 bg-rose-100/85' },
+  { key: 'reasonAtt', label: 'Reason for Attendance', width: 140, headerCls: 'text-emerald-900 bg-emerald-100/85' },
+  { key: 'thisMonth', label: 'This Month', width: 84, headerCls: 'text-violet-900 bg-violet-100/90' },
+  { key: 'lastMonth', label: 'Last Month', width: 80, headerCls: 'text-indigo-900 bg-indigo-100/85' },
+  { key: 'twoMonths', label: 'Two Months Ago', width: 86, headerCls: 'text-sky-900 bg-sky-100/85' },
+  { key: 'threeMonths', label: 'Three Months Ago', width: 88, headerCls: 'text-slate-900 bg-slate-200/85' },
+  { key: 'status', label: 'Status', width: 86, headerCls: 'text-pink-900 bg-pink-100/90' },
+];
+
+const ATT_MEMBER_COL_W = 160;
+const ATT_PINNED_KEY = 'care_att_pinned_cols';
+
+function loadAttPinned(): AttExtraColKey[] {
+  try {
+    const raw = localStorage.getItem(ATT_PINNED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as string[];
+    const valid = new Set(ATT_EXTRA_COLS.map((c) => c.key));
+    return parsed.filter((k): k is AttExtraColKey => valid.has(k as AttExtraColKey));
+  } catch {
+    return [];
+  }
+}
 
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const {
     careUser,
     monthKey,
+    prevMonthKey,
     scopedHierarchy,
     fullHierarchy,
     recordsByMember,
+    prevRecordsByMember,
     globalInputRule,
     effectiveInputRule,
   } = useCare();
@@ -59,6 +121,53 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [pinnedCols, setPinnedCols] = useState<AttExtraColKey[]>(loadAttPinned);
+
+  const togglePinCol = (key: AttExtraColKey) => {
+    setPinnedCols((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+      try {
+        localStorage.setItem(ATT_PINNED_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const prev2MonthKey = useMemo(() => shiftMonthKey(monthKey, -2), [monthKey]);
+  const prev3MonthKey = useMemo(() => shiftMonthKey(monthKey, -3), [monthKey]);
+  const [prev2Records, setPrev2Records] = useState<Record<string, MemberMonthRecord>>(() =>
+    fastCacheSync.getRecords(prev2MonthKey)
+  );
+  const [prev3Records, setPrev3Records] = useState<Record<string, MemberMonthRecord>>(() =>
+    fastCacheSync.getRecords(prev3MonthKey)
+  );
+
+  // Lazily fetch month-2 and month-3 records (cached in fastCacheSync — zero slowdown!)
+  useEffect(() => {
+    setPrev2Records(fastCacheSync.getRecords(prev2MonthKey));
+    setPrev3Records(fastCacheSync.getRecords(prev3MonthKey));
+    if (!careUser || careUser.status === 'inactive') return;
+    let cancelled = false;
+    const loadMonth = (key: string, setter: (m: Record<string, MemberMonthRecord>) => void) => {
+      getDocs(query(collection(db, 'records'), where('monthKey', '==', key)))
+        .then((snap) => {
+          if (cancelled) return;
+          const map: Record<string, MemberMonthRecord> = {};
+          snap.docs.forEach((d) => {
+            const data = d.data() as MemberMonthRecord;
+            map[data.memberId] = { ...data, id: d.id };
+          });
+          setter(map);
+          fastCacheSync.setRecords(key, map);
+        })
+        .catch(() => {});
+    };
+    loadMonth(prev2MonthKey, setPrev2Records);
+    loadMonth(prev3MonthKey, setPrev3Records);
+    return () => {
+      cancelled = true;
+    };
+  }, [prev2MonthKey, prev3MonthKey, careUser]);
   const [pickerState, setPickerState] = useState<{
     member: Member;
     dateStr: string;
@@ -70,6 +179,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
 
   const weeks = useMemo(() => getMonthWeeks(monthKey), [monthKey]);
   const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
+  const prevWeeks = useMemo(() => getMonthWeeks(prevMonthKey), [prevMonthKey]);
+  const prevDays = useMemo(() => getDaysInMonth(prevMonthKey), [prevMonthKey]);
+  const prev2Weeks = useMemo(() => getMonthWeeks(prev2MonthKey), [prev2MonthKey]);
+  const prev2Days = useMemo(() => getDaysInMonth(prev2MonthKey), [prev2MonthKey]);
+  const prev3Weeks = useMemo(() => getMonthWeeks(prev3MonthKey), [prev3MonthKey]);
+  const prev3Days = useMemo(() => getDaysInMonth(prev3MonthKey), [prev3MonthKey]);
 
   const scopedMembers = useMemo(
     () => filterMembersByScope(scopedHierarchy.members, scope),
@@ -80,9 +195,26 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     return scopedMembers.map((member) => {
       const record = recordsByMember[member.id];
       const stats = computeMemberStats(record, weeks, daysInMonth);
-      return { member, record, stats };
+      const lastTotal = computeMemberStats(prevRecordsByMember[member.id], prevWeeks, prevDays).attendanceTotal;
+      const twoTotal = computeMemberStats(prev2Records[member.id], prev2Weeks, prev2Days).attendanceTotal;
+      const threeTotal = computeMemberStats(prev3Records[member.id], prev3Weeks, prev3Days).attendanceTotal;
+      return { member, record, stats, lastTotal, twoTotal, threeTotal };
     });
-  }, [scopedMembers, recordsByMember, weeks, daysInMonth]);
+  }, [
+    scopedMembers,
+    recordsByMember,
+    prevRecordsByMember,
+    prev2Records,
+    prev3Records,
+    weeks,
+    daysInMonth,
+    prevWeeks,
+    prevDays,
+    prev2Weeks,
+    prev2Days,
+    prev3Weeks,
+    prev3Days,
+  ]);
 
   const hFilterOptions = useMemo(() => {
     const ages = new Set<string>();
@@ -143,12 +275,23 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
       if (sortBy === 'name_desc') return b.member.name.localeCompare(a.member.name);
       if (sortBy === 'total_desc') return b.stats.attendanceTotal - a.stats.attendanceTotal;
       if (sortBy === 'total_asc') return a.stats.attendanceTotal - b.stats.attendanceTotal;
+      if (sortBy === 'last_desc') return b.lastTotal - a.lastTotal;
+      if (sortBy === 'last_asc') return a.lastTotal - b.lastTotal;
+      if (sortBy === 'two_desc') return b.twoTotal - a.twoTotal;
+      if (sortBy === 'two_asc') return a.twoTotal - b.twoTotal;
+      if (sortBy === 'three_desc') return b.threeTotal - a.threeTotal;
+      if (sortBy === 'three_asc') return a.threeTotal - b.threeTotal;
       const rank = (s: typeof a.stats) => (s.is4W ? 2 : s.is1W ? 1 : 0);
       const diff = rank(b.stats) - rank(a.stats);
       if (sortBy === 'status_desc') return diff !== 0 ? diff : b.stats.attendanceTotal - a.stats.attendanceTotal;
       return diff !== 0 ? -diff : a.stats.attendanceTotal - b.stats.attendanceTotal;
     });
   }, [rows, search, hFilter, filter, sortBy, slotSort, fullHierarchy]);
+
+  const toggleHistSort = (descKey: SortBy, ascKey: SortBy) => {
+    setSlotSort(null);
+    setSortBy((prev) => (prev === descKey ? ascKey : prev === ascKey ? 'format' : descKey));
+  };
 
   const toggleSlotSort = (dateStr: string | null | undefined, slot: AttendanceSlot) => {
     if (!dateStr) return;
@@ -158,16 +301,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
       if (prev.dir === 'desc') return { dateStr, slot, dir: 'asc' };
       return null;
     });
-  };
-
-  const toggleTotalSort = () => {
-    setSlotSort(null);
-    setSortBy((prev) => (prev === 'total_desc' ? 'total_asc' : prev === 'total_asc' ? 'format' : 'total_desc'));
-  };
-
-  const toggleStatusSort = () => {
-    setSlotSort(null);
-    setSortBy((prev) => (prev === 'status_desc' ? 'status_asc' : prev === 'status_asc' ? 'format' : 'status_desc'));
   };
 
   const attResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filter}|${sortBy}|${slotSort ? `${slotSort.dateStr}:${slotSort.slot}:${slotSort.dir}` : ''}|${hFilter.age}|${hFilter.group}|${hFilter.unit}`;
@@ -367,7 +500,225 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
       </div>
 
       {/* VIEW 1: TABLE VIEW */}
-      {viewMode === 'table' && (
+      {viewMode === 'table' && (() => {
+        const pinnedMetas = pinnedCols
+          .map((k) => ATT_EXTRA_COLS.find((c) => c.key === k)!)
+          .filter(Boolean);
+        const unpinnedMetas = ATT_EXTRA_COLS.filter((c) => !pinnedCols.includes(c.key));
+        const leftByKey: Partial<Record<AttExtraColKey, number>> = {};
+        let accLeft = ATT_MEMBER_COL_W;
+        pinnedMetas.forEach((m) => {
+          leftByKey[m.key] = accLeft;
+          accLeft += m.width;
+        });
+        const lastPinnedKey = pinnedMetas.length > 0 ? pinnedMetas[pinnedMetas.length - 1].key : null;
+
+        const renderExtraTh = (meta: AttExtraColMeta, isPinned: boolean) => {
+          const isLastPinned = isPinned && meta.key === lastPinnedKey;
+          const sortPair: [SortBy, SortBy] | null =
+            meta.key === 'thisMonth'
+              ? ['total_desc', 'total_asc']
+              : meta.key === 'lastMonth'
+              ? ['last_desc', 'last_asc']
+              : meta.key === 'twoMonths'
+              ? ['two_desc', 'two_asc']
+              : meta.key === 'threeMonths'
+              ? ['three_desc', 'three_asc']
+              : meta.key === 'status'
+              ? ['status_desc', 'status_asc']
+              : null;
+          const isDesc = sortPair ? sortBy === sortPair[0] : false;
+          const isAsc = sortPair ? sortBy === sortPair[1] : false;
+          return (
+            <th
+              key={`eh-${meta.key}`}
+              rowSpan={3}
+              style={{
+                width: `${meta.width}px`,
+                minWidth: `${meta.width}px`,
+                maxWidth: `${meta.width}px`,
+                ...(isPinned ? { left: `${leftByKey[meta.key]}px` } : {}),
+              }}
+              className={`${isPinned ? 'sticky z-30' : ''} px-1.5 py-2 text-center font-extrabold ${meta.headerCls} border-b border-l border-purple-200 ${
+                isLastPinned ? 'sticky-col-shadow border-r-2 border-r-amber-400' : ''
+              } select-none align-middle`}
+            >
+              <div className="flex flex-col items-center justify-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => togglePinCol(meta.key)}
+                  title={isPinned ? `Unpin ${meta.label}` : `Pin ${meta.label} beside Member`}
+                  className={`p-0.5 rounded-md border cursor-pointer transition-all ${
+                    isPinned
+                      ? 'bg-amber-400 border-amber-500 text-indigo-950'
+                      : 'bg-white/75 border-slate-300 text-slate-600 hover:border-amber-500'
+                  }`}
+                >
+                  {isPinned ? <Pin className="w-2.5 h-2.5" /> : <PinOff className="w-2.5 h-2.5" />}
+                </button>
+                {sortPair ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleHistSort(sortPair[0], sortPair[1])}
+                    className="inline-flex items-center justify-center gap-0.5 leading-tight text-[10px] font-extrabold cursor-pointer hover:underline"
+                    title={`Sort by ${meta.label}`}
+                  >
+                    <span>{meta.label}</span>
+                    {isDesc ? (
+                      <ArrowDown className="w-2.5 h-2.5 shrink-0" />
+                    ) : isAsc ? (
+                      <ArrowUp className="w-2.5 h-2.5 shrink-0" />
+                    ) : (
+                      <ArrowUpDown className="w-2.5 h-2.5 opacity-45 shrink-0" />
+                    )}
+                  </button>
+                ) : (
+                  <span className="leading-tight text-[10px] font-extrabold">{meta.label}</span>
+                )}
+              </div>
+            </th>
+          );
+        };
+
+        const renderExtraTd = (
+          meta: AttExtraColMeta,
+          row: (typeof rows)[number],
+          isPinned: boolean
+        ) => {
+          const isLastPinned = isPinned && meta.key === lastPinnedKey;
+          const stickyStyle = {
+            width: `${meta.width}px`,
+            minWidth: `${meta.width}px`,
+            maxWidth: `${meta.width}px`,
+            ...(isPinned ? { left: `${leftByKey[meta.key]}px` } : {}),
+          };
+          const tdBase = `${isPinned ? 'sticky z-20 bg-white' : ''} px-1.5 py-2 text-center border-l border-purple-100 ${
+            isLastPinned ? 'sticky-col-shadow border-r-2 border-r-amber-400' : ''
+          }`;
+          if (meta.key === 'reasonNon') {
+            const val = row.record?.reasonNonattendance || '';
+            return (
+              <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} ${isPinned ? '' : 'bg-rose-50/20'}`}>
+                <CuteSelect
+                  value={val}
+                  onChange={(v) => {
+                    if (!careUser) return;
+                    void saveAttendanceReason(monthKey, row.member, 'reasonNonattendance', v, careUser);
+                  }}
+                  tone="pink"
+                  size="xs"
+                  align="center"
+                  menuTitle="Reason for Nonattendance"
+                  className="w-full"
+                  options={[
+                    { value: '', label: NON_ATTENDANCE_REASONS.length ? '—' : 'Pending list' },
+                    ...NON_ATTENDANCE_REASONS.map((r) => ({ value: r, label: r })),
+                  ]}
+                />
+              </td>
+            );
+          }
+          if (meta.key === 'reasonAtt') {
+            const val = row.record?.reasonAttendance || '';
+            return (
+              <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} ${isPinned ? '' : 'bg-emerald-50/20'}`}>
+                <CuteSelect
+                  value={val}
+                  onChange={(v) => {
+                    if (!careUser) return;
+                    void saveAttendanceReason(monthKey, row.member, 'reasonAttendance', v, careUser);
+                  }}
+                  tone="emerald"
+                  size="xs"
+                  align="center"
+                  menuTitle="Reason for Attendance"
+                  className="w-full"
+                  options={[
+                    { value: '', label: ATTENDANCE_REASONS.length ? '—' : 'Pending list' },
+                    ...ATTENDANCE_REASONS.map((r) => ({ value: r, label: r })),
+                  ]}
+                />
+              </td>
+            );
+          }
+          if (meta.key === 'thisMonth') {
+            return (
+              <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} font-extrabold text-sm text-violet-700 ${isPinned ? '' : 'bg-violet-50/40'}`}>
+                {row.stats.attendanceTotal}
+              </td>
+            );
+          }
+          if (meta.key === 'lastMonth') {
+            return (
+              <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} font-extrabold text-sm text-indigo-700 ${isPinned ? '' : 'bg-indigo-50/35'}`}>
+                {row.lastTotal}
+              </td>
+            );
+          }
+          if (meta.key === 'twoMonths') {
+            return (
+              <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} font-extrabold text-sm text-sky-700 ${isPinned ? '' : 'bg-sky-50/35'}`}>
+                {row.twoTotal}
+              </td>
+            );
+          }
+          if (meta.key === 'threeMonths') {
+            return (
+              <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} font-extrabold text-sm text-slate-700 ${isPinned ? '' : 'bg-slate-100/50'}`}>
+                {row.threeTotal}
+              </td>
+            );
+          }
+          return (
+            <td key={`ec-${meta.key}`} style={stickyStyle} className={`${tdBase} ${isPinned ? '' : 'bg-pink-50/30'}`}>
+              <WorshipBadge is4W={row.stats.is4W} is1W={row.stats.is1W} />
+            </td>
+          );
+        };
+
+        const renderExtraFt = (meta: AttExtraColMeta, isPinned: boolean) => {
+          const isLastPinned = isPinned && meta.key === lastPinnedKey;
+          const style = {
+            width: `${meta.width}px`,
+            minWidth: `${meta.width}px`,
+            maxWidth: `${meta.width}px`,
+            ...(isPinned ? { left: `${leftByKey[meta.key]}px` } : {}),
+          };
+          const cls = `${isPinned ? 'sticky z-20' : ''} px-1.5 py-2 text-center whitespace-nowrap border-l border-purple-200 ${
+            isLastPinned ? 'sticky-col-shadow border-r-2 border-r-amber-400' : ''
+          }`;
+          if (meta.key === 'thisMonth') {
+            return (
+              <td key={`ef-${meta.key}`} style={style} className={`${cls} bg-violet-100/90`}>
+                <div className="text-xs font-extrabold">
+                  <span className="text-rose-700">{totals.zeroW}</span>
+                  <span className="text-slate-500 mx-1">/</span>
+                  <span className="text-emerald-800">{totals.oneW}</span>
+                </div>
+                <div className="text-[9px] font-bold text-slate-600 mt-0.5">0 / 1+</div>
+              </td>
+            );
+          }
+          if (meta.key === 'status') {
+            return (
+              <td key={`ef-${meta.key}`} style={style} className={`${cls} bg-pink-100/90`}>
+                <div className="text-xs font-extrabold">
+                  <span className="text-emerald-800">{totals.oneW}</span>
+                  <span className="text-slate-500 mx-1">/</span>
+                  <span className="text-violet-800">{totals.fourW}</span>
+                </div>
+                <div className="text-[9px] font-bold text-slate-600 mt-0.5">1W / 4W</div>
+              </td>
+            );
+          }
+          return (
+            <td key={`ef-${meta.key}`} style={style} className={`${cls} bg-purple-50 text-[10px] text-slate-400`}>
+              —
+            </td>
+          );
+        };
+
+        return (
         <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-x-clip">
           <StickyTableScroll>
             <table className="w-full border-collapse text-xs">
@@ -376,13 +727,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                 <tr>
                   <th
                     rowSpan={3}
-                    className="sticky left-0 z-30 bg-white px-3.5 py-3 text-left font-extrabold text-slate-800 border-b border-r border-purple-100 min-w-[140px] sm:min-w-[165px] sticky-col-shadow"
+                    style={{ width: `${ATT_MEMBER_COL_W}px`, minWidth: `${ATT_MEMBER_COL_W}px`, maxWidth: `${ATT_MEMBER_COL_W}px` }}
+                    className={`sticky left-0 z-30 bg-white px-3 py-3 text-left font-extrabold text-slate-800 border-b border-r border-purple-100 ${
+                      lastPinnedKey ? '' : 'sticky-col-shadow'
+                    }`}
                   >
                     <div className="flex items-center gap-1.5">
                       <CalendarCheck2 className="w-4 h-4 text-pink-500 shrink-0" />
                       Member
                     </div>
                   </th>
+                  {pinnedMetas.map((m) => renderExtraTh(m, true))}
                   {weeks.map((w, idx) => (
                     <th
                       key={w.weekKey}
@@ -394,40 +749,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                       {w.label}
                     </th>
                   ))}
-                  <th
-                    rowSpan={3}
-                    onClick={toggleTotalSort}
-                    title="Click to sort by Total attendance"
-                    className="px-3 py-3 text-center font-extrabold text-violet-800 bg-violet-100/80 hover:bg-violet-200/80 border-b border-l border-purple-200 min-w-[78px] cursor-pointer select-none transition-colors"
-                  >
-                    <span className="inline-flex items-center justify-center gap-1">
-                      Total
-                      {sortBy === 'total_desc' ? (
-                        <ArrowDown className="w-3 h-3 text-violet-900" />
-                      ) : sortBy === 'total_asc' ? (
-                        <ArrowUp className="w-3 h-3 text-violet-900" />
-                      ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-45" />
-                      )}
-                    </span>
-                  </th>
-                  <th
-                    rowSpan={3}
-                    onClick={toggleStatusSort}
-                    title="Click to sort by Status (4W / 1W / 0W)"
-                    className="px-3 py-3 text-center font-extrabold text-pink-800 bg-pink-100/80 hover:bg-pink-200/80 border-b border-l border-pink-200 min-w-[84px] cursor-pointer select-none transition-colors"
-                  >
-                    <span className="inline-flex items-center justify-center gap-1">
-                      Status
-                      {sortBy === 'status_desc' ? (
-                        <ArrowDown className="w-3 h-3 text-pink-900" />
-                      ) : sortBy === 'status_asc' ? (
-                        <ArrowUp className="w-3 h-3 text-pink-900" />
-                      ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-45" />
-                      )}
-                    </span>
-                  </th>
+                  {unpinnedMetas.map((m) => renderExtraTh(m, false))}
                 </tr>
 
                 {/* Row 2: T, S1, S2, S3 (Clickable Sort!) */}
@@ -496,19 +818,26 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={weeks.length * 4 + 3}
+                      colSpan={weeks.length * 4 + ATT_EXTRA_COLS.length + 1}
                       className="py-10 text-center text-slate-400 font-semibold"
                     >
                       No members match the current filter.
                     </td>
                   </tr>
                 ) : (
-                  pagination.pageItems.map(({ member, record, stats }, rowIdx) => (
+                  pagination.pageItems.map((row, rowIdx) => {
+                    const { member, record } = row;
+                    return (
                     <tr
                       key={member.id}
                       className="hover:bg-pink-50/40 transition-colors border-b border-purple-50"
                     >
-                      <td className="sticky left-0 z-20 bg-white px-3 py-2.5 border-r border-purple-100 sticky-col-shadow">
+                      <td
+                        style={{ width: `${ATT_MEMBER_COL_W}px`, minWidth: `${ATT_MEMBER_COL_W}px`, maxWidth: `${ATT_MEMBER_COL_W}px` }}
+                        className={`sticky left-0 z-20 bg-white px-2.5 py-2.5 border-r border-purple-100 ${
+                          lastPinnedKey ? '' : 'sticky-col-shadow'
+                        }`}
+                      >
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
@@ -526,13 +855,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                             <button
                               type="button"
                               onClick={() => emitOpenMemberProfile(member)}
-                              className="font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate max-w-[115px] sm:max-w-[140px] block cursor-pointer"
+                              className="font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate max-w-[105px] block cursor-pointer"
                               title={`Open full profile for ${member.name}`}
                             >
                               {member.name}
                             </button>
                             {tagsVisible && (
-                              <p className="text-[10px] font-bold text-slate-500 truncate max-w-[115px] sm:max-w-[140px]">
+                              <p className="text-[10px] font-bold text-slate-500 truncate max-w-[105px]">
                                 {(() => {
                                   const f = getMemberHierarchyFields(member, fullHierarchy);
                                   return `${f.age} · ${stripPrefixNum(f.group)} · ${stripPrefixNum(f.unit)}`;
@@ -542,6 +871,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                           </div>
                         </div>
                       </td>
+
+                      {pinnedMetas.map((m) => renderExtraTd(m, row, true))}
 
                       {weeks.map((w, wIdx) => {
                         const tueVal = w.tuesdayDate ? record?.attendance?.[w.tuesdayDate]?.T : undefined;
@@ -643,17 +974,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                         );
                       })}
 
-                      {/* Total */}
-                      <td className="px-3 py-2.5 text-center font-extrabold text-sm text-violet-700 bg-violet-50/40 border-l border-purple-100">
-                        {stats.attendanceTotal}
-                      </td>
-
-                      {/* 1 W / 4 W Badge */}
-                      <td className="px-2 py-2.5 text-center bg-pink-50/30 border-l border-pink-100">
-                        <WorshipBadge is4W={stats.is4W} is1W={stats.is1W} />
-                      </td>
+                      {unpinnedMetas.map((m) => renderExtraTd(m, row, false))}
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
 
@@ -661,12 +985,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
               {filteredRows.length > 0 && (
                 <tfoot>
                   <tr className="bg-purple-50 border-t-2 border-purple-200 font-extrabold text-slate-700">
-                    <td className="sticky left-0 z-20 bg-purple-50 px-3.5 py-2.5 border-r border-purple-200 sticky-col-shadow">
-                      <div className="flex items-center gap-1.5 text-[11px] text-violet-800 whitespace-nowrap">
+                    <td
+                      style={{ width: `${ATT_MEMBER_COL_W}px`, minWidth: `${ATT_MEMBER_COL_W}px`, maxWidth: `${ATT_MEMBER_COL_W}px` }}
+                      className={`sticky left-0 z-20 bg-purple-50 px-2.5 py-2.5 border-r border-purple-200 ${
+                        lastPinnedKey ? '' : 'sticky-col-shadow'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 text-[10px] text-violet-800 whitespace-nowrap">
                         <Users className="w-3.5 h-3.5 shrink-0" />
-                        This Week / 1 W / 4 W
+                        Wk / 1W / 4W
                       </div>
                     </td>
+                    {pinnedMetas.map((m) => renderExtraFt(m, true))}
                     {weeklySummary.map(({ week, thisWeek, cum1W, cum4W }) => (
                       <td
                         key={`sum-${week.weekKey}`}
@@ -685,31 +1015,15 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                         </div>
                       </td>
                     ))}
-                    <td className="px-3 py-2 text-center bg-violet-100/80 whitespace-nowrap">
-                      <div className="text-xs font-extrabold">
-                        <span className="text-rose-700">{totals.zeroW}</span>
-                        <span className="text-slate-500 mx-1">/</span>
-                        <span className="text-emerald-800">{totals.oneW}</span>
-                      </div>
-                      <div className="text-[10px] font-bold text-slate-600 mt-0.5">0 / 1+</div>
-                    </td>
-                    <td className="px-2 py-2 text-center bg-pink-100/70 whitespace-nowrap">
-                      <div className="text-xs font-extrabold">
-                        <span className="text-emerald-800">{totals.oneW}</span>
-                        <span className="text-slate-500 mx-1">/</span>
-                        <span className="text-violet-800">{totals.fourW}</span>
-                      </div>
-                      <div className="text-[10px] font-bold text-slate-600 mt-0.5">
-                        1 W / 4 W
-                      </div>
-                    </td>
+                    {unpinnedMetas.map((m) => renderExtraFt(m, false))}
                   </tr>
                 </tfoot>
               )}
             </table>
           </StickyTableScroll>
         </div>
-      )}
+        );
+      })()}
 
       {/* VIEW 2: GRID VIEW */}
       {viewMode === 'grid' && (

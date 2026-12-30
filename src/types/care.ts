@@ -122,6 +122,9 @@ export interface Member {
   unitId: string;
   name: string;
   lifeNumber?: string; // Alphanumeric Life Number connected to Member (e.g. "SNI-1042")
+  position?: string;   // Overseer, Group Leader, Unit Leader, etc.
+  title?: string;      // Elder, Elder(ess), Missionary, Deacon, Deacon(ess)
+  memo?: string;       // Unlimited member memo (opened in fullscreen modal)
   photo?: MemberPhoto; // Member photo stored in Google Drive folder "Care (App)"
   order?: number; // Numeric order within Unit (1, 2, 3...)
   phone?: string;
@@ -222,6 +225,8 @@ export interface MemberMonthRecord {
   groupId: string;
   unitId: string;
   attendance: Record<string, AttendanceDayEntry>; // key = YYYY-MM-DD
+  reasonNonattendance?: string;
+  reasonAttendance?: string;
   tithe: Record<string, boolean>; // key = W1..W5
   preaching: Record<string, PreachingDayEntry>; // key = '1'..'31'
   visits?: Record<string, VisitWeekEntry>; // key = W1..W5

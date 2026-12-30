@@ -352,6 +352,20 @@ export async function updateMemberLifeNumber(id: string, lifeNumber: string): Pr
   }
 }
 
+export async function updateMemberField(
+  id: string,
+  field: 'position' | 'title' | 'memo',
+  value: string
+): Promise<void> {
+  const clean = field === 'memo' ? value : value.trim();
+  if (!clean) {
+    await updateDoc(doc(db, 'members', id), { [field]: deleteField() });
+  } else {
+    const maxLen = field === 'memo' ? 50000 : field === 'position' ? 80 : 60;
+    await updateDoc(doc(db, 'members', id), { [field]: clean.slice(0, maxLen) });
+  }
+}
+
 export async function updateMemberPhoto(id: string, photo: MemberPhoto | null): Promise<void> {
   if (!photo) {
     await updateDoc(doc(db, 'members', id), { photo: deleteField() });
@@ -562,6 +576,37 @@ export async function toggleAttendanceSlot(
     { merge: true }
   );
   // Touch leader activity timestamp
+  touchLastActive(actor.uid);
+}
+
+export async function saveAttendanceReason(
+  monthKey: string,
+  member: Member,
+  field: 'reasonNonattendance' | 'reasonAttendance',
+  value: string,
+  actor: CareUser
+): Promise<void> {
+  const recId = `${monthKey}_${member.id}`;
+  const recRef = doc(db, 'records', recId);
+  const clean = value.trim().slice(0, 160);
+  await setDoc(
+    recRef,
+    {
+      id: recId,
+      monthKey,
+      memberId: member.id,
+      projectId: member.projectId,
+      areaId: member.areaId,
+      ageId: member.ageId,
+      groupId: member.groupId,
+      unitId: member.unitId,
+      [field]: clean || deleteField(),
+      updatedAt: Date.now(),
+      updatedBy: actor.uid,
+      updatedByName: resolveActorName(actor),
+    },
+    { merge: true }
+  );
   touchLastActive(actor.uid);
 }
 

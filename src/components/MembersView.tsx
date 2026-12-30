@@ -8,6 +8,7 @@ import {
   shiftMembersToUnit,
   softDeleteMembers,
   updateMember,
+  updateMemberField,
   updateMemberLifeNumber,
   updateMemberLocation,
   updateMemberPhoto,
@@ -35,7 +36,9 @@ import {
 import { ConfirmDialog } from './ConfirmDialog';
 import { CuteSelect } from './CuteSelect';
 import { MemberAvatar } from './MemberAvatar';
+import { MemoEditorModal } from './MemoEditorModal';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+import { MEMBER_POSITION_OPTIONS, MEMBER_TITLE_OPTIONS } from '../utils/memberMeta';
 const LocationPickerModal = React.lazy(() =>
   import('./LocationPickerModal').then((m) => ({ default: m.LocationPickerModal }))
 );
@@ -57,6 +60,7 @@ import {
   Camera,
   Check,
   Edit3,
+  FileText,
   Hash,
   IdCard,
   MapPin,
@@ -83,7 +87,10 @@ interface MemberHistoryEntry {
 
 type MemberColKey =
   | 'lifeNumber'
+  | 'position'
+  | 'title'
   | 'member'
+  | 'memo'
   | 'photo'
   | 'project'
   | 'area'
@@ -107,7 +114,10 @@ interface MemberColMeta {
 
 const ALL_MEMBER_COLS: MemberColMeta[] = [
   { key: 'lifeNumber', label: 'Life Number', align: 'center', headerBg: 'bg-teal-950', defaultW: 112 },
+  { key: 'position', label: 'Position', align: 'center', headerBg: 'bg-indigo-900', defaultW: 148 },
+  { key: 'title', label: 'Title', align: 'center', headerBg: 'bg-purple-900', defaultW: 116 },
   { key: 'member', label: 'Member', align: 'left', headerBg: 'bg-indigo-950', defaultW: 158 },
+  { key: 'memo', label: 'Memo', align: 'center', headerBg: 'bg-amber-950', defaultW: 110 },
   { key: 'photo', label: 'Photo', align: 'center', headerBg: 'bg-violet-950', defaultW: 78 },
   { key: 'project', label: 'Main Zion', align: 'left', headerBg: 'bg-purple-950', defaultW: 98 },
   { key: 'area', label: 'Zion', align: 'left', headerBg: 'bg-purple-900', defaultW: 102 },
@@ -127,7 +137,10 @@ type SortableColKey = Exclude<MemberColKey, 'action'>;
 
 interface ColumnFilters {
   lifeNumber: string;
+  position: string;
+  title: string;
   member: string;
+  memo: string;
   photo: string;
   project: string;
   area: string;
@@ -143,7 +156,10 @@ interface ColumnFilters {
 
 const EMPTY_COL_FILTERS: ColumnFilters = {
   lifeNumber: '',
+  position: '',
+  title: '',
   member: '',
+  memo: '',
   photo: '',
   project: '',
   area: '',
@@ -301,6 +317,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
   } | null>(null);
   const [photoTarget, setPhotoTarget] = useState<Member | null>(null);
   const [profileTarget, setProfileTarget] = useState<Member | null>(null);
+  const [memoTarget, setMemoTarget] = useState<Member | null>(null);
   const [editName, setEditName] = useState('');
   const [editLifeNumber, setEditLifeNumber] = useState('');
   const [editPhone, setEditPhone] = useState('');
@@ -505,9 +522,13 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
             return false;
           }
         }
+        if (colFilters.position && (m.position || '') !== colFilters.position) return false;
+        if (colFilters.title && (m.title || '') !== colFilters.title) return false;
         if (colFilters.member.trim() && !memberMatchesSearch(m, colFilters.member)) {
           return false;
         }
+        if (colFilters.memo === 'has' && !(m.memo || '').trim()) return false;
+        if (colFilters.memo === 'none' && Boolean((m.memo || '').trim())) return false;
         if (colFilters.photo === 'has' && !m.photo?.fileId) return false;
         if (colFilters.photo === 'none' && Boolean(m.photo?.fileId)) return false;
         if (colFilters.project && f.project !== colFilters.project) return false;
@@ -540,8 +561,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
         let cmp = 0;
         if (colSort.key === 'lifeNumber') {
           cmp = NATURAL_COLLATOR.compare(a.lifeNumber || 'zzz', b.lifeNumber || 'zzz');
+        } else if (colSort.key === 'position') {
+          cmp = NATURAL_COLLATOR.compare(a.position || 'zzz', b.position || 'zzz');
+        } else if (colSort.key === 'title') {
+          cmp = NATURAL_COLLATOR.compare(a.title || 'zzz', b.title || 'zzz');
         } else if (colSort.key === 'member') {
           cmp = NATURAL_COLLATOR.compare(a.name, b.name);
+        } else if (colSort.key === 'memo') {
+          cmp = ((a.memo || '').trim() ? 1 : 0) - ((b.memo || '').trim() ? 1 : 0);
         } else if (colSort.key === 'photo') {
           cmp = (a.photo?.fileId ? 1 : 0) - (b.photo?.fileId ? 1 : 0);
         } else if (colSort.key === 'project') {
@@ -1585,6 +1612,36 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                               className={`${inputCls} text-center`}
                             />
                           )}
+                          {col.key === 'position' && (
+                            <CuteSelect
+                              value={colFilters.position}
+                              onChange={(v) => setColFilter('position', v)}
+                              tone="violet"
+                              size="xs"
+                              align="center"
+                              menuTitle="Filter Position"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                ...MEMBER_POSITION_OPTIONS.map((p) => ({ value: p, label: p })),
+                              ]}
+                            />
+                          )}
+                          {col.key === 'title' && (
+                            <CuteSelect
+                              value={colFilters.title}
+                              onChange={(v) => setColFilter('title', v)}
+                              tone="pink"
+                              size="xs"
+                              align="center"
+                              menuTitle="Filter Title"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                ...MEMBER_TITLE_OPTIONS.map((t) => ({ value: t, label: t })),
+                              ]}
+                            />
+                          )}
                           {col.key === 'member' && (
                             <input
                               type="text"
@@ -1592,6 +1649,22 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                               onChange={(e) => setColFilter('member', e.target.value)}
                               placeholder="Name / No..."
                               className={inputCls}
+                            />
+                          )}
+                          {col.key === 'memo' && (
+                            <CuteSelect
+                              value={colFilters.memo}
+                              onChange={(v) => setColFilter('memo', v)}
+                              tone="amber"
+                              size="xs"
+                              align="center"
+                              menuTitle="Filter Memo"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                { value: 'has', label: 'Has Memo' },
+                                { value: 'none', label: 'Empty' },
+                              ]}
                             />
                           )}
                           {col.key === 'photo' && (
@@ -1847,6 +1920,54 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                             ) : (
                               <span className="text-slate-400 font-bold">—</span>
                             );
+                          } else if (col.key === 'position') {
+                            content = isAdmin ? (
+                              <CuteSelect
+                                value={m.position || ''}
+                                onChange={(val) => {
+                                  void updateMemberField(m.id, 'position', val);
+                                }}
+                                tone="violet"
+                                size="xs"
+                                align="center"
+                                menuTitle={`Position · ${m.name}`}
+                                className="w-full"
+                                options={[
+                                  { value: '', label: '—' },
+                                  ...MEMBER_POSITION_OPTIONS.map((p) => ({ value: p, label: p })),
+                                ]}
+                              />
+                            ) : m.position ? (
+                              <span className="inline-block px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-300 text-indigo-900 text-[10px] font-extrabold truncate max-w-full" title={m.position}>
+                                {m.position}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 font-bold">—</span>
+                            );
+                          } else if (col.key === 'title') {
+                            content = isAdmin ? (
+                              <CuteSelect
+                                value={m.title || ''}
+                                onChange={(val) => {
+                                  void updateMemberField(m.id, 'title', val);
+                                }}
+                                tone="pink"
+                                size="xs"
+                                align="center"
+                                menuTitle={`Title · ${m.name}`}
+                                className="w-full"
+                                options={[
+                                  { value: '', label: '—' },
+                                  ...MEMBER_TITLE_OPTIONS.map((t) => ({ value: t, label: t })),
+                                ]}
+                              />
+                            ) : m.title ? (
+                              <span className="inline-block px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-300 text-rose-900 text-[10px] font-extrabold truncate max-w-full" title={m.title}>
+                                {m.title}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 font-bold">—</span>
+                            );
                           } else if (col.key === 'member') {
                             content = isEditing ? (
                               <input
@@ -1862,6 +1983,23 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                                 title={`Open full profile for ${m.name}`}
                               >
                                 {m.name}
+                              </button>
+                            );
+                          } else if (col.key === 'memo') {
+                            const hasMemo = Boolean((m.memo || '').trim());
+                            content = (
+                              <button
+                                type="button"
+                                onClick={() => setMemoTarget(m)}
+                                title={hasMemo ? m.memo : canManage ? `Add memo for ${m.name}` : 'No memo'}
+                                className={`w-full px-2 py-1 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                                  hasMemo
+                                    ? 'bg-amber-50 hover:bg-amber-100 border-amber-400 text-amber-950'
+                                    : 'bg-white hover:bg-amber-50/60 border-purple-200 text-slate-400'
+                                }`}
+                              >
+                                <FileText className="w-3 h-3 shrink-0 text-amber-600" />
+                                <span className="truncate">{hasMemo ? m.memo : 'Memo'}</span>
                               </button>
                             );
                           } else if (col.key === 'photo') {
@@ -2549,6 +2687,25 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
             onClose={() => setProfileTarget(null)}
           />
         </React.Suspense>
+      )}
+
+      {memoTarget && (
+        <MemoEditorModal
+          open={true}
+          memberName={memoTarget.name}
+          lifeNumber={memoTarget.lifeNumber}
+          initialMemo={memoTarget.memo || ''}
+          canEdit={canManage}
+          onSave={async (nextMemo) => {
+            await updateMemberField(memoTarget.id, 'memo', nextMemo);
+            showNotice(
+              nextMemo.trim()
+                ? `Saved Memo for ${memoTarget.name}`
+                : `Cleared Memo for ${memoTarget.name}`
+            );
+          }}
+          onClose={() => setMemoTarget(null)}
+        />
       )}
 
       {photoTarget && (

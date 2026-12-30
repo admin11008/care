@@ -203,12 +203,30 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 ) : (
                   <span className="text-xs font-bold text-slate-500">No phone saved</span>
                 )}
+                {member.position && (
+                  <span className="px-2.5 py-1 rounded-xl bg-indigo-100 border border-indigo-400 text-indigo-900 text-xs font-extrabold">
+                    {member.position}
+                  </span>
+                )}
+                {member.title && (
+                  <span className="px-2.5 py-1 rounded-xl bg-rose-100 border border-rose-400 text-rose-900 text-xs font-extrabold">
+                    {member.title}
+                  </span>
+                )}
                 {member.notes && (
                   <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900">
                     {member.notes}
                   </span>
                 )}
               </div>
+              {member.memo && (
+                <div className="mt-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-300 text-xs font-semibold text-slate-800 whitespace-pre-wrap">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 mb-0.5">
+                    Memo
+                  </p>
+                  {member.memo}
+                </div>
+              )}
             </div>
 
             <div className="care-card rounded-2xl p-4 space-y-2">

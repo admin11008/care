@@ -135,6 +135,9 @@ rules_version = '2';
 //   - location2: map | null (optional, { lat: number [-90..90], lng: number [-180..180], label?: string [0..200] })
 //   - location3: map | null (optional, { lat: number [-90..90], lng: number [-180..180], label?: string [0..200] })
 //   - notes: string (optional, 0..1000)
+//   - position: string (optional, 0..80)
+//   - title: string (optional, 0..60)
+//   - memo: string (optional, 0..50000)
 //   - active: bool (optional)
 //   - deleted: bool (optional)
 //   - deletedAt: int (optional, >= 0)
@@ -157,6 +160,8 @@ rules_version = '2';
 //   - tithe: map (optional, max 6 entries)
 //   - preaching: map (optional, max 31 entries)
 //   - visits: map (optional, max 6 entries)
+//   - reasonNonattendance: string (optional, 0..160)
+//   - reasonAttendance: string (optional, 0..160)
 //   - updatedAt: int (optional, >= 0)
 //   - updatedBy: string (optional, 1..128, == auth.uid)
 //   - updatedByName: string (optional, 0..120)
@@ -638,6 +643,9 @@ service cloud.firestore {
                'location2',
                'location3',
                'notes',
+               'position',
+               'title',
+               'memo',
                'active',
                'deleted',
                'deletedAt',
@@ -667,6 +675,9 @@ service cloud.firestore {
              (!('location2' in data) || isValidLocation(data.location2)) &&
              (!('location3' in data) || isValidLocation(data.location3)) &&
              isValidOptionalString(data, 'notes', 0, 1000) &&
+             isValidOptionalString(data, 'position', 0, 80) &&
+             isValidOptionalString(data, 'title', 0, 60) &&
+             isValidOptionalString(data, 'memo', 0, 50000) &&
              isValidOptionalBool(data, 'active') &&
              isValidSoftDeleteFields(data) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
@@ -687,6 +698,8 @@ service cloud.firestore {
                'tithe',
                'preaching',
                'visits',
+               'reasonNonattendance',
+               'reasonAttendance',
                'updatedAt',
                'updatedBy',
                'updatedByName'
@@ -715,6 +728,8 @@ service cloud.firestore {
              isValidOptionalMap(data, 'tithe', 6) &&
              isValidOptionalMap(data, 'preaching', 31) &&
              isValidOptionalMap(data, 'visits', 6) &&
+             isValidOptionalString(data, 'reasonNonattendance', 0, 160) &&
+             isValidOptionalString(data, 'reasonAttendance', 0, 160) &&
              isValidOptionalInt(data, 'updatedAt', 0) &&
              (!('updatedBy' in data) ||
                (isNonEmptyString(data.updatedBy, 128) && data.updatedBy == request.auth.uid)) &&
@@ -917,7 +932,7 @@ service cloud.firestore {
         deletedByMatchesAuthOnCreate(request.resource.data);
       // Updates:
       // - Active admins may update any allowed member field (moving units, soft-deleting, notes, etc.).
-      // - Non-admin leaders with canAddMembers may ONLY change name, lifeNumber, photo, order, phone, location, location2, and location3.
+      // - Non-admin leaders with canAddMembers may ONLY change name, lifeNumber, photo, order, phone, location, location2, location3, and memo.
       allow update: if canManageMembers() &&
         isValidMember(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
@@ -932,7 +947,8 @@ service cloud.firestore {
             'phone',
             'location',
             'location2',
-            'location3'
+            'location3',
+            'memo'
           ])
         );
       allow delete: if isActiveAdmin();

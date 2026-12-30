@@ -1,6 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eraser, X } from 'lucide-react';
+import { useCodeTranslator } from '../utils/codeTranslator';
+import { CodeLangButton } from './CodeLangButton';
 import {
   ATTENDANCE_CODE_GROUPS,
   normalizeAttendanceCode,
@@ -32,6 +34,16 @@ export const AttendanceCodePicker: React.FC<AttendanceCodePickerProps> = ({
 }) => {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const currentCode = normalizeAttendanceCode(currentValue);
+  const allTexts = useMemo(() => {
+    const arr: string[] = [];
+    ATTENDANCE_CODE_GROUPS.forEach((g) => {
+      arr.push(g.title);
+      if (g.subtitle) arr.push(g.subtitle);
+      g.options.forEach((o) => arr.push(o.label));
+    });
+    return arr;
+  }, []);
+  const { t } = useCodeTranslator(allTexts);
 
   useEffect(() => {
     if (!open) return;
@@ -70,14 +82,17 @@ export const AttendanceCodePicker: React.FC<AttendanceCodePickerProps> = ({
               {slotLabel} · Tap a number code
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <CodeLangButton />
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Grouped Code Options */}
@@ -87,10 +102,10 @@ export const AttendanceCodePicker: React.FC<AttendanceCodePickerProps> = ({
               <div
                 className={`px-3 py-1.5 rounded-xl border text-[11px] font-extrabold uppercase tracking-wide ${group.headerCls}`}
               >
-                <div>{group.title}</div>
+                <div>{t(group.title)}</div>
                 {group.subtitle && (
                   <div className="normal-case font-semibold opacity-85 text-[10px] mt-0.5">
-                    {group.subtitle}
+                    {t(group.subtitle)}
                   </div>
                 )}
               </div>
@@ -117,7 +132,7 @@ export const AttendanceCodePicker: React.FC<AttendanceCodePickerProps> = ({
                         {opt.code}
                       </span>
                       <span className="text-xs font-bold text-slate-800 leading-snug flex-1 min-w-0">
-                        {opt.label}
+                        {t(opt.label)}
                       </span>
                       {selected && (
                         <Check className="w-4 h-4 text-emerald-600 stroke-[3] shrink-0" />

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReasonCategoryGroup } from '../utils/memberMeta';
+import { useCodeTranslator } from '../utils/codeTranslator';
+import { CodeLangButton } from './CodeLangButton';
 import { Eraser, Search, X } from 'lucide-react';
 
 interface ReasonCodePickerModalProps {
@@ -43,6 +45,19 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
     };
   }, [open, currentValue]);
 
+  const allTexts = useMemo(() => {
+    const arr: string[] = [title];
+    groups.forEach((g) => {
+      arr.push(g.title);
+      g.options.forEach((o) => {
+        arr.push(o.mainItem);
+        arr.push(o.label);
+      });
+    });
+    return arr;
+  }, [groups, title]);
+  const { t } = useCodeTranslator(allTexts);
+
   const activeCode = currentValue.trim().split(/[\s:]/)[0];
 
   const filteredGroups = useMemo(() => {
@@ -56,11 +71,14 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
             o.code.toLowerCase().includes(q) ||
             o.label.toLowerCase().includes(q) ||
             o.mainItem.toLowerCase().includes(q) ||
-            g.title.toLowerCase().includes(q)
+            g.title.toLowerCase().includes(q) ||
+            t(o.label).toLowerCase().includes(q) ||
+            t(o.mainItem).toLowerCase().includes(q) ||
+            t(g.title).toLowerCase().includes(q)
         ),
       }))
       .filter((g) => g.options.length > 0);
-  }, [groups, search]);
+  }, [groups, search, t]);
 
   if (!open) return null;
 
@@ -76,13 +94,14 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
         <div className="bg-gradient-to-r from-rose-950 via-purple-950 to-indigo-950 px-4 py-3 border-b-2 border-amber-400 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <h3 style={{ color: '#FFFFFF' }} className="text-sm sm:text-base font-extrabold truncate">
-              {title}
+              {t(title)}
             </h3>
             <p className="text-[11px] font-bold text-amber-200 truncate">
               {memberName} {activeCode ? `· Current: ${activeCode}` : ''}
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <CodeLangButton />
             {currentValue && (
               <button
                 type="button"
@@ -146,7 +165,7 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
                 <div key={g.id} className="rounded-2xl border-2 border-amber-300/70 bg-white overflow-hidden shadow-xs">
                   {/* Category Header */}
                   <div className={`px-3.5 py-2 text-xs font-black uppercase tracking-wider flex items-center justify-between ${g.headerCls}`}>
-                    <span>{g.title}</span>
+                    <span>{t(g.title)}</span>
                     <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold tabular-nums">
                       {g.options.length}
                     </span>
@@ -160,7 +179,7 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
                         className="rounded-xl border border-purple-200/90 bg-white overflow-hidden"
                       >
                         <div className={`px-3 py-1 text-[10px] font-extrabold uppercase tracking-wide flex items-center justify-between border-b border-purple-100 ${g.badgeCls}`}>
-                          <span>{sg.mainItem}</span>
+                          <span>{t(sg.mainItem)}</span>
                           <span className="opacity-85 tabular-nums">{sg.options.length}</span>
                         </div>
                         <div className="divide-y divide-purple-50">
@@ -193,7 +212,7 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
                                   {o.code}
                                 </span>
                                 <p className="text-xs font-bold text-slate-800 leading-snug flex-1 min-w-0">
-                                  {o.label}
+                                  {t(o.label)}
                                 </p>
                               </button>
                             );

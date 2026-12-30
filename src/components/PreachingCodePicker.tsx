@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eraser, Search, X } from 'lucide-react';
+import { useCodeTranslator } from '../utils/codeTranslator';
+import { CodeLangButton } from './CodeLangButton';
 import {
   PREACHING_CODE_GROUPS,
   getPreachingNumericCode,
@@ -34,6 +36,15 @@ export const PreachingCodePicker: React.FC<PreachingCodePickerProps> = ({
   const [query, setQuery] = useState('');
   const currentCode = getPreachingNumericCode(currentValue);
   const isLegacyTrue = currentValue === true;
+  const allTexts = useMemo(() => {
+    const arr: string[] = [];
+    PREACHING_CODE_GROUPS.forEach((g) => {
+      arr.push(g.title);
+      g.options.forEach((o) => arr.push(o.label));
+    });
+    return arr;
+  }, []);
+  const { t } = useCodeTranslator(allTexts);
 
   useEffect(() => {
     if (!open) return;
@@ -63,10 +74,12 @@ export const PreachingCodePicker: React.FC<PreachingCodePickerProps> = ({
         (opt) =>
           String(opt.code).includes(q) ||
           opt.label.toLowerCase().includes(q) ||
-          g.title.toLowerCase().includes(q)
+          g.title.toLowerCase().includes(q) ||
+          t(opt.label).toLowerCase().includes(q) ||
+          t(g.title).toLowerCase().includes(q)
       ),
     })).filter((g) => g.options.length > 0);
-  }, [query]);
+  }, [query, t]);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -92,14 +105,17 @@ export const PreachingCodePicker: React.FC<PreachingCodePickerProps> = ({
               {slotLabel} · Tap a code number
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <CodeLangButton />
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Quick Search */}
@@ -129,7 +145,7 @@ export const PreachingCodePicker: React.FC<PreachingCodePickerProps> = ({
                 <div
                   className={`px-3 py-1.5 rounded-xl border text-[11px] font-extrabold uppercase tracking-wide ${group.headerCls}`}
                 >
-                  {group.title}
+                  {t(group.title)}
                 </div>
                 <div className="space-y-1">
                   {group.options.map((opt) => {
@@ -154,7 +170,7 @@ export const PreachingCodePicker: React.FC<PreachingCodePickerProps> = ({
                           {opt.code}
                         </span>
                         <span className="text-xs font-bold text-slate-800 leading-snug flex-1 min-w-0">
-                          {opt.label}
+                          {t(opt.label)}
                         </span>
                         {selected && (
                           <Check className="w-4 h-4 text-emerald-600 stroke-[3] shrink-0" />

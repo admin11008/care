@@ -1,22 +1,29 @@
 import React from 'react';
 import type { HierarchyState, Member } from '../types/care';
+import { useHierarchyTagsVisible } from '../utils/careEvents';
 import { getMemberHierarchyFields } from '../utils/scope';
 
 interface MemberHierarchyBadgesProps {
   member: Member;
   hierarchy: HierarchyState;
   compact?: boolean;
+  alwaysShow?: boolean; // Force-show inside MemberProfileModal / detail headers
 }
 
 /**
- * Displays Project, Area, Age, Group, Unit as individual separate chips
- * instead of a single concatenated `Nellore > Muthukur > ...` string.
+ * Displays Main Zion, Zion, Age, Group, Unit as individual separate chips.
+ * Hidden by default in lists/cards so screens stay clean — toggle anytime via
+ * the "Tags" button inside the top Scope Filters bar!
  */
 export const MemberHierarchyBadges: React.FC<MemberHierarchyBadgesProps> = React.memo(({
   member,
   hierarchy,
   compact = false,
+  alwaysShow = false,
 }) => {
+  const tagsVisible = useHierarchyTagsVisible();
+  if (!alwaysShow && !tagsVisible) return null;
+
   const f = getMemberHierarchyFields(member, hierarchy);
   const items = [
     { label: 'Main Zion', value: f.project, title: f.project, cls: 'bg-pink-50 text-pink-800 border-pink-300' },

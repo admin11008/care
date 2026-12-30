@@ -17,6 +17,8 @@ interface DesktopTabPopoverProps {
   title: string;
   items: TabMenuItem[];
   onClose: () => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
   columns?: 1 | 2;
 }
 
@@ -26,6 +28,8 @@ export const DesktopTabPopover: React.FC<DesktopTabPopoverProps> = ({
   title,
   items,
   onClose,
+  onMouseEnter,
+  onMouseLeave,
   columns = 1,
 }) => {
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -59,6 +63,8 @@ export const DesktopTabPopover: React.FC<DesktopTabPopoverProps> = ({
   return createPortal(
     <div
       ref={menuRef}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       style={{ position: 'fixed', top: `${top}px`, left: `${left}px`, width: `${width}px` }}
       className="z-[10120] rounded-2xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop"
     >

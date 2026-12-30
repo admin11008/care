@@ -196,7 +196,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-violet-700">
                 Structure &amp; Details
               </p>
-              <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} />
+              <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} alwaysShow />
               <div className="flex flex-wrap items-center gap-2 pt-2">
                 {member.phone ? (
                   <a

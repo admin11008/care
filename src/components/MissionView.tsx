@@ -7,6 +7,7 @@ import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
+import { emitCareJump, emitOpenMemberProfile } from '../utils/careEvents';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
@@ -384,18 +385,33 @@ export const MissionView: React.FC<MissionViewProps> = ({
                   className="rounded-2xl bg-white border border-purple-100 p-3.5 flex items-start justify-between gap-2 hover:border-pink-200 transition-all"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                    <button
+                      type="button"
+                      onClick={() => emitOpenMemberProfile(member)}
+                      className="text-sm font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate max-w-full block cursor-pointer"
+                      title={`Open full profile for ${member.name}`}
+                    >
+                      {member.name}
+                    </button>
                     <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                     <div className="flex flex-wrap gap-1 mt-2">
-                      <span className="px-2 py-0.5 rounded-lg bg-pink-50 border border-pink-200 text-pink-800 text-[10px] font-extrabold">
+                      <button
+                        type="button"
+                        onClick={() => emitCareJump('input', 'attendance')}
+                        className="px-2 py-0.5 rounded-lg bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-800 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Attendance Input"
+                      >
                         W:{stats.attendanceTotal}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => emitCareJump('input', 'tithe')}
+                        className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg border text-[10px] font-extrabold cursor-pointer transition-colors ${
                           stats.tithePaidAny
-                            ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
-                            : 'bg-rose-50 border-rose-400 text-rose-700'
+                            ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-400 text-emerald-800'
+                            : 'bg-rose-50 hover:bg-rose-100 border-rose-400 text-rose-700'
                         }`}
+                        title="Open Tithe Input"
                       >
                         T:
                         {stats.tithePaidAny ? (
@@ -403,19 +419,39 @@ export const MissionView: React.FC<MissionViewProps> = ({
                         ) : (
                           <X className="w-3 h-3 stroke-[3]" />
                         )}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-extrabold">
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => emitCareJump('input', 'preaching')}
+                        className="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Preaching Input"
+                      >
                         P:{stats.preachingTotalDays}d
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-extrabold">
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => emitCareJump('input', 'visit')}
+                        className="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Visit Input"
+                      >
                         V:{stats.visitsCount}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-extrabold">
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => emitCareJump('input', 'elohim')}
+                        className="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Elohim Academy Input"
+                      >
                         EA:{academy.elohimPct}%
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-extrabold">
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => emitCareJump('input', 'preaching_academy')}
+                        className="px-2 py-0.5 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Preaching Academy Input"
+                      >
                         PA:{academy.preachingPct}%
-                      </span>
+                      </button>
                     </div>
                   </div>
 
@@ -439,29 +475,49 @@ export const MissionView: React.FC<MissionViewProps> = ({
                   className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-pink-50/40"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                    <button
+                      type="button"
+                      onClick={() => emitOpenMemberProfile(member)}
+                      className="text-sm font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate max-w-full block cursor-pointer"
+                      title={`Open full profile for ${member.name}`}
+                    >
+                      {member.name}
+                    </button>
                     <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="px-2 py-0.5 rounded-lg bg-pink-50 text-pink-700 text-[10px] font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => emitCareJump('input', 'attendance')}
+                      className="px-2 py-0.5 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 text-[10px] font-extrabold cursor-pointer"
+                      title="Open Attendance Input"
+                    >
                       W:{stats.attendanceTotal}
-                    </span>
-                    <span
-                      className={`p-1 rounded-full ${
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => emitCareJump('input', 'tithe')}
+                      className={`p-1 rounded-full cursor-pointer ${
                         stats.tithePaidAny
                           ? 'bg-emerald-100 text-emerald-600'
                           : 'bg-rose-100 text-rose-600'
                       }`}
+                      title="Open Tithe Input"
                     >
                       {stats.tithePaidAny ? (
                         <Check className="w-3 h-3 stroke-[3]" />
                       ) : (
                         <X className="w-3 h-3 stroke-[3]" />
                       )}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-extrabold">
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => emitCareJump('input', 'preaching')}
+                      className="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[10px] font-extrabold cursor-pointer"
+                      title="Open Preaching Input"
+                    >
                       P:{stats.preachingTotalDays}d
-                    </span>
+                    </button>
                     {member.phone && (
                       <a
                         href={`tel:${member.phone}`}
@@ -622,7 +678,14 @@ export const MissionView: React.FC<MissionViewProps> = ({
                           />
                         </td>
                         <td className="sticky left-9 z-10 bg-white px-3 py-2 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
-                          {member.name}
+                          <button
+                            type="button"
+                            onClick={() => emitOpenMemberProfile(member)}
+                            className="hover:text-violet-700 hover:underline text-left cursor-pointer"
+                            title={`Open full profile for ${member.name}`}
+                          >
+                            {member.name}
+                          </button>
                         </td>
                         <td className="px-2 py-2 whitespace-nowrap">
                           <span className="px-1.5 py-0.5 rounded bg-pink-50 border border-pink-200 text-pink-800 font-bold text-[11px]">

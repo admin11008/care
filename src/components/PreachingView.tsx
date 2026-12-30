@@ -17,6 +17,7 @@ import { LeaderInputAccessBadge } from './InputWindowControl';
 import { getDateEditStatus } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
+import { emitOpenMemberProfile } from '../utils/careEvents';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { PreachingCodePicker } from './PreachingCodePicker';
@@ -485,9 +486,14 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                                 className="w-3.5 h-3.5 mt-0.5 accent-amber-500 cursor-pointer shrink-0"
                               />
                               <div className="min-w-0 flex-1">
-                                <p className="font-extrabold text-slate-800 truncate">
+                                <button
+                                  type="button"
+                                  onClick={() => emitOpenMemberProfile(member)}
+                                  className="font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate max-w-full block cursor-pointer"
+                                  title={`Open full profile for ${member.name}`}
+                                >
                                   {member.name}
-                                </p>
+                                </button>
                                 <p className="text-[10px] font-bold text-slate-500 truncate">
                                   {(() => {
                                     const f = getMemberHierarchyFields(member, fullHierarchy);
@@ -608,7 +614,14 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
             <div key={member.id} className="care-card rounded-2xl p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                  <button
+                    type="button"
+                    onClick={() => emitOpenMemberProfile(member)}
+                    className="text-sm font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate block cursor-pointer"
+                    title={`Open full profile for ${member.name}`}
+                  >
+                    {member.name}
+                  </button>
                   <p className="text-[11px] font-semibold text-violet-500 truncate">
                     {getHierarchyIndex(fullHierarchy).units.get(member.unitId)?.name || ''}
                   </p>
@@ -654,7 +667,14 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
               className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-sky-50/40 transition-colors"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                <button
+                  type="button"
+                  onClick={() => emitOpenMemberProfile(member)}
+                  className="text-sm font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate block cursor-pointer"
+                  title={`Open full profile for ${member.name}`}
+                >
+                  {member.name}
+                </button>
                 <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
               </div>
               <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-extrabold">

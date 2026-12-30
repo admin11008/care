@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCare } from './context/CareContext';
 import { AuthScreen } from './components/AuthScreen';
 import { CinematicSplash } from './components/CinematicSplash';
@@ -9,6 +9,12 @@ import type { DashView } from './components/DashboardView';
 import type { AdminSubTab } from './components/AdminPanel';
 import type { ViewMode } from './components/ViewModeBar';
 import { PrivacyShield } from './components/PrivacyShield';
+import {
+  CARE_JUMP_EVENT,
+  OPEN_PROFILE_EVENT,
+  type CareJumpPayload,
+} from './utils/careEvents';
+import { computeHistoricalOrderMap } from './utils/ordering';
 
 // Code-split heavy views so initial load is blazing fast!
 const DashboardView = lazy(() =>
@@ -38,6 +44,9 @@ const MembersView = lazy(() =>
 const AdminPanel = lazy(() =>
   import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
 );
+const MemberProfileModal = lazy(() =>
+  import('./components/MemberProfileModal').then((m) => ({ default: m.MemberProfileModal }))
+);
 
 const TabFallback = () => (
   <div className="care-card rounded-3xl p-8 flex items-center justify-center gap-3 text-xs font-extrabold text-violet-800">
@@ -45,7 +54,7 @@ const TabFallback = () => (
     Loading...
   </div>
 );
-import type { InputSubTab, MainTab } from './types/care';
+import type { InputSubTab, MainTab, Member } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
   BarChart3,
@@ -95,7 +104,7 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 export function App() {
-  const { careUser, authLoading, monthKey, setMonthKey, scopedHierarchy, logout } = useCare();
+  const { careUser, authLoading, monthKey, setMonthKey, scopedHierarchy, fullHierarchy, logout } = useCare();
   const [activeTab, setActiveTabState] = useState<MainTab>(() =>
     readStored<MainTab>(STORAGE_KEYS.tab, 'dashboard')
   );
@@ -130,6 +139,63 @@ export function App() {
   const [requestedMissionBucket, setRequestedMissionBucket] = useState<{ id: string; ts: number } | null>(null);
   const [requestedMembersView, setRequestedMembersView] = useState<{ mode: ViewMode; ts: number } | null>(null);
   const [requestedAdminSubTab, setRequestedAdminSubTab] = useState<{ tab: AdminSubTab; ts: number } | null>(null);
+  const [globalProfileMember, setGlobalProfileMember] = useState<Member | null>(null);
+  const hoverCloseTimerRef = useRef<number | null>(null);
+
+  const cancelHoverClose = useCallback(() => {
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHoverClose = useCallback(() => {
+    cancelHoverClose();
+    hoverCloseTimerRef.current = window.setTimeout(() => {
+      setOpenDesktopMenu(null);
+      hoverCloseTimerRef.current = null;
+    }, 160);
+  }, [cancelHoverClose]);
+
+  useEffect(() => () => cancelHoverClose(), [cancelHoverClose]);
+
+  const { displayOrderById } = useMemo(
+    () => computeHistoricalOrderMap(fullHierarchy.members),
+    [fullHierarchy.members]
+  );
+
+  // Global listeners: clickable member names & clickable status chips anywhere in the site
+  useEffect(() => {
+    const onOpenProfile = (e: Event) => {
+      const target = (e as CustomEvent<Member>).detail;
+      if (!target) return;
+      const latest = fullHierarchy.members.find((m) => m.id === target.id) || target;
+      setGlobalProfileMember(latest);
+    };
+    const onJump = (e: Event) => {
+      const payload = (e as CustomEvent<CareJumpPayload>).detail;
+      if (!payload?.tab) return;
+      if (payload.inputSubTab) {
+        setInputSubTabState(payload.inputSubTab);
+        try {
+          localStorage.setItem(STORAGE_KEYS.inputSubTab, JSON.stringify(payload.inputSubTab));
+        } catch {}
+      }
+      setActiveTabState(payload.tab);
+      try {
+        localStorage.setItem(STORAGE_KEYS.tab, JSON.stringify(payload.tab));
+      } catch {}
+      setOpenDesktopMenu(null);
+      setOpenMobileMenu(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener(OPEN_PROFILE_EVENT, onOpenProfile);
+    window.addEventListener(CARE_JUMP_EVENT, onJump);
+    return () => {
+      window.removeEventListener(OPEN_PROFILE_EVENT, onOpenProfile);
+      window.removeEventListener(CARE_JUMP_EVENT, onJump);
+    };
+  }, [fullHierarchy.members]);
 
   // Replay cinematic intro EVERY time the app is reopened (bfcache restore or returning from background)
   useEffect(() => {
@@ -562,7 +628,14 @@ export function App() {
                 <button
                   key={item.id}
                   type="button"
+                  onMouseEnter={(e) => {
+                    cancelHoverClose();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setOpenDesktopMenu({ tab: item.id, rect });
+                  }}
+                  onMouseLeave={scheduleHoverClose}
                   onClick={(e) => {
+                    cancelHoverClose();
                     const rect = e.currentTarget.getBoundingClientRect();
                     setOpenDesktopMenu((prev) =>
                       prev?.tab === item.id ? null : { tab: item.id, rect }
@@ -609,7 +682,14 @@ export function App() {
               <div className="care-card rounded-2xl p-2 flex items-center justify-between gap-2 flex-wrap">
                 <button
                   type="button"
+                  onMouseEnter={(e) => {
+                    cancelHoverClose();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setOpenDesktopMenu({ tab: 'input_switcher', rect });
+                  }}
+                  onMouseLeave={scheduleHoverClose}
                   onClick={(e) => {
+                    cancelHoverClose();
                     const rect = e.currentTarget.getBoundingClientRect();
                     setOpenDesktopMenu((prev) =>
                       prev?.tab === 'input_switcher' ? null : { tab: 'input_switcher', rect }
@@ -623,12 +703,19 @@ export function App() {
                 </button>
 
                 <span className="text-[11px] font-bold text-slate-600 hidden sm:inline">
-                  {activeInputMeta.sublabel} · Click menu to switch
+                  {activeInputMeta.sublabel} · Hover or click to switch
                 </span>
 
                 <button
                   type="button"
+                  onMouseEnter={(e) => {
+                    cancelHoverClose();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setOpenDesktopMenu({ tab: 'input_switcher', rect });
+                  }}
+                  onMouseLeave={scheduleHoverClose}
                   onClick={(e) => {
+                    cancelHoverClose();
                     const rect = e.currentTarget.getBoundingClientRect();
                     setOpenDesktopMenu((prev) =>
                       prev?.tab === 'input_switcher' ? null : { tab: 'input_switcher', rect }
@@ -702,8 +789,24 @@ export function App() {
           items={getTabMenuItems(
             openDesktopMenu.tab === 'input_switcher' ? 'input' : openDesktopMenu.tab
           )}
+          onMouseEnter={cancelHoverClose}
+          onMouseLeave={scheduleHoverClose}
           onClose={() => setOpenDesktopMenu(null)}
         />
+      )}
+
+      {/* Global Member Full Profile Modal (triggered by clicking ANY member name site-wide) */}
+      {globalProfileMember && (
+        <Suspense fallback={null}>
+          <MemberProfileModal
+            open={true}
+            member={globalProfileMember}
+            orderNumber={displayOrderById[globalProfileMember.id]}
+            isAdmin={isAdmin}
+            canManage={isAdmin || Boolean(careUser.canAddMembers)}
+            onClose={() => setGlobalProfileMember(null)}
+          />
+        </Suspense>
       )}
 
       {openMobileMenu && (

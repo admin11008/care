@@ -9,6 +9,7 @@ import type {
   Member,
 } from '../types/care';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
+import { emitOpenMemberProfile } from '../utils/careEvents';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import { PaginationBar, usePagination } from './PaginationBar';
@@ -275,99 +276,88 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
   const canEditSJ = Boolean(isAdmin || careUser?.canSignSJ);
   const title = isElohim ? 'Elohim Academy' : 'Preaching Academy';
   const subtitle = isElohim
-    ? 'Level 1–5 (10 Subjects each) + Staff of Moses (20 Subjects)'
-    : 'Book 1 – Book 12 (10 Subjects each)';
+    ? 'Levels 1–5 · Staff of Moses 1 & 2'
+    : 'Books 1–8 · 80 Subjects';
   const gradClass = isElohim
     ? 'from-indigo-950 via-purple-900 to-amber-800'
     : 'from-emerald-950 via-teal-900 to-indigo-950';
 
   return (
-    <div className="space-y-4">
-      {/* Header + Overall Status Bar */}
-      <div className="care-card rounded-3xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+    <div className="space-y-3">
+      {/* Compact Cute Header + Inline Stats */}
+      <div className="care-card rounded-2xl px-3.5 py-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${gradClass} text-white flex items-center justify-center shadow-md shrink-0`}
+              className={`w-8 h-8 rounded-xl bg-gradient-to-br ${gradClass} text-white flex items-center justify-center shadow-sm shrink-0`}
             >
-              {isElohim ? <GraduationCap className="w-6 h-6" /> : <BookOpen className="w-5 h-5" />}
+              {isElohim ? <GraduationCap className="w-4 h-4" /> : <BookOpen className="w-4 h-4" />}
             </div>
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-800">{title}</h2>
-              <p className="text-xs text-slate-500 font-medium">{subtitle}</p>
+            <div className="min-w-0">
+              <h2 className="text-sm font-extrabold text-indigo-950 leading-tight truncate">{title}</h2>
+              <p className="text-[10px] text-slate-500 font-bold truncate">{subtitle}</p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 sm:flex-initial">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          {/* Cute Compact Inline KPI Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="px-2 py-1 rounded-lg bg-purple-50 border border-purple-200 text-[10px] font-extrabold text-indigo-950 tabular-nums">
+              Members: {memberRows.length}
+            </span>
+            <span className="px-2 py-1 rounded-lg bg-violet-50 border border-violet-300 text-[10px] font-extrabold text-violet-800 tabular-nums">
+              Progress: {overallStats.avgPct}%
+            </span>
+            <span className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-[10px] font-extrabold text-emerald-800 tabular-nums">
+              Done: {overallStats.totalCompleted}
+            </span>
+            <span className="px-2 py-1 rounded-lg bg-pink-50 border border-pink-300 text-[10px] font-extrabold text-pink-800 tabular-nums">
+              Stamps: {overallStats.totalChecks}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name / Life No..."
-                className="w-full sm:w-44 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
+                placeholder="Search / Life No..."
+                className="w-36 sm:w-40 pl-8 pr-2.5 py-1.5 rounded-xl bg-white border border-purple-200 text-[11px] font-semibold outline-none focus:border-pink-400"
               />
             </div>
 
-            <div className="inline-flex p-1 rounded-xl bg-purple-50 border border-purple-100">
+            <div className="inline-flex p-0.5 rounded-xl bg-purple-50 border border-purple-200">
               <button
                 type="button"
                 onClick={() => setView('input')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer ${
-                  view === 'input' ? 'bg-white text-violet-700 shadow-xs' : 'text-slate-500'
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                  view === 'input' ? 'bg-white text-violet-800 shadow-2xs' : 'text-slate-500'
                 }`}
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
+                <LayoutGrid className="w-3 h-3" />
                 Input
               </button>
               <button
                 type="button"
                 onClick={() => setView('summary')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer ${
-                  view === 'summary' ? 'bg-white text-pink-600 shadow-xs' : 'text-slate-500'
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                  view === 'summary' ? 'bg-white text-pink-700 shadow-2xs' : 'text-slate-500'
                 }`}
               >
-                <Table2 className="w-3.5 h-3.5" />
+                <Table2 className="w-3 h-3" />
                 Summary
               </button>
             </div>
           </div>
         </div>
 
-        {/* Overall KPI & Animated Status Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-          <div className="rounded-2xl bg-white border border-purple-100 p-3">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">Members</p>
-            <p className="text-xl font-extrabold text-slate-800">{memberRows.length}</p>
-          </div>
-          <div className="rounded-2xl bg-white border border-purple-100 p-3">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">Overall Progress</p>
-            <p className="text-xl font-extrabold text-violet-600">{overallStats.avgPct}%</p>
-          </div>
-          <div className="rounded-2xl bg-white border border-purple-100 p-3">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">
-              Completed Subjects (5/5)
-            </p>
-            <p className="text-xl font-extrabold text-emerald-600">{overallStats.totalCompleted}</p>
-          </div>
-          <div className="rounded-2xl bg-white border border-purple-100 p-3">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">Total Stamps</p>
-            <p className="text-xl font-extrabold text-pink-600">{overallStats.totalChecks}</p>
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500">
-            <span>Scope Completion Status Bar</span>
-            <span className="text-violet-700">{overallStats.avgPct}%</span>
-          </div>
-          <div className="h-2.5 w-full rounded-full bg-purple-100 overflow-hidden">
-            <div
-              className={`h-full rounded-full bg-gradient-to-r ${gradClass} transition-all duration-700`}
-              style={{ width: `${overallStats.avgPct}%` }}
-            />
-          </div>
+        {/* Sleek Thin Status Bar */}
+        <div className="h-1.5 w-full rounded-full bg-purple-100 overflow-hidden">
+          <div
+            className={`h-full rounded-full bg-gradient-to-r ${gradClass} transition-all duration-700`}
+            style={{ width: `${overallStats.avgPct}%` }}
+          />
         </div>
       </div>
 
@@ -410,7 +400,17 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                       className="border-b border-purple-50 hover:bg-pink-50/40 cursor-pointer transition-colors"
                     >
                       <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
-                        {member.name}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            emitOpenMemberProfile(member);
+                          }}
+                          className="hover:text-violet-700 hover:underline cursor-pointer text-left"
+                          title={`Open full profile for ${member.name}`}
+                        >
+                          {member.name}
+                        </button>
                       </td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap text-pink-700 font-bold">
                         {f.project}
@@ -625,8 +625,15 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
               <div className="sticky top-0 z-30 care-card rounded-3xl p-3.5 sm:p-4 space-y-2.5 shadow-lg">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
-                      {selectedRow.member.name}
+                    <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => emitOpenMemberProfile(selectedRow.member)}
+                        className="hover:text-violet-700 hover:underline text-left cursor-pointer"
+                        title={`Open full profile for ${selectedRow.member.name}`}
+                      >
+                        {selectedRow.member.name}
+                      </button>
                       <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-extrabold flex items-center gap-1">
                         <Award className="w-3.5 h-3.5" />
                         {selectedRow.prog.pct}%

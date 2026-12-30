@@ -13,6 +13,7 @@ import { LeaderInputAccessBadge } from './InputWindowControl';
 import { getWeekEditStatus } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
+import { emitOpenMemberProfile } from '../utils/careEvents';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
 import {
@@ -308,9 +309,14 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                             className="w-3.5 h-3.5 accent-amber-500 cursor-pointer shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className="font-extrabold text-slate-800 truncate max-w-[115px] sm:max-w-[138px]">
+                            <button
+                              type="button"
+                              onClick={() => emitOpenMemberProfile(member)}
+                              className="font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate max-w-[115px] sm:max-w-[138px] block cursor-pointer"
+                              title={`Open full profile for ${member.name}`}
+                            >
                               {member.name}
-                            </p>
+                            </button>
                             <p className="text-[10px] font-bold text-slate-500 truncate max-w-[115px] sm:max-w-[138px]">
                               {(() => {
                                 const f = getMemberHierarchyFields(member, fullHierarchy);
@@ -397,7 +403,14 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
             <div key={member.id} className="care-card rounded-3xl p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                  <button
+                    type="button"
+                    onClick={() => emitOpenMemberProfile(member)}
+                    className="text-sm font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate block cursor-pointer"
+                    title={`Open full profile for ${member.name}`}
+                  >
+                    {member.name}
+                  </button>
                   <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                 </div>
                 <span className="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-600 text-xs font-extrabold shrink-0">
@@ -440,7 +453,14 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
               className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-rose-50/40"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-extrabold text-slate-800 truncate">{member.name}</p>
+                <button
+                  type="button"
+                  onClick={() => emitOpenMemberProfile(member)}
+                  className="text-sm font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate block cursor-pointer"
+                  title={`Open full profile for ${member.name}`}
+                >
+                  {member.name}
+                </button>
                 <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
               </div>
               <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-extrabold">
@@ -645,14 +665,24 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         </button>
       </div>
 
-      {/* Row 2: Subject Input */}
-      <input
-        type="text"
+      {/* Row 2: Unlimited Subject Textarea (auto-expands, no character limit) */}
+      <textarea
+        rows={1}
         disabled={locked}
         value={subject}
-        onChange={(e) => setSubject(e.target.value)}
-        placeholder="Subject..."
-        className="w-full px-2 py-1.5 rounded-lg bg-amber-50/40 border border-amber-100 text-[11px] font-bold text-slate-700 outline-none focus:border-amber-400 disabled:bg-slate-100 disabled:text-slate-500"
+        onChange={(e) => {
+          setSubject(e.target.value);
+          e.target.style.height = 'auto';
+          e.target.style.height = `${e.target.scrollHeight}px`;
+        }}
+        ref={(el) => {
+          if (el) {
+            el.style.height = 'auto';
+            el.style.height = `${el.scrollHeight}px`;
+          }
+        }}
+        placeholder="Subject (unlimited writing)..."
+        className="w-full px-2 py-1.5 rounded-lg bg-amber-50/40 border border-amber-100 text-[11px] font-bold text-slate-700 outline-none focus:border-amber-400 disabled:bg-slate-100 disabled:text-slate-500 resize-y min-h-[30px] leading-snug"
       />
 
       {/* Row 3: Save Button */}

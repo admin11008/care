@@ -16,6 +16,7 @@ import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
+import { emitCareJump, emitOpenMemberProfile } from '../utils/careEvents';
 import {
   buildAttendanceBreakdown,
   buildPreachingBreakdown,
@@ -1897,41 +1898,91 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-pink-50/30"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-extrabold text-slate-800 truncate">
+                      <button
+                        type="button"
+                        onClick={() => emitOpenMemberProfile(member)}
+                        className="text-sm font-extrabold text-slate-800 hover:text-violet-700 hover:underline text-left truncate max-w-full block cursor-pointer"
+                        title={`Open full profile for ${member.name}`}
+                      >
                         {member.name}
-                      </p>
+                      </button>
                       <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
-                      <span className="px-2 py-0.5 rounded-lg bg-pink-50 border border-pink-200 text-pink-700 text-[10px] font-extrabold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailModal(null);
+                          emitCareJump('input', 'attendance');
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-700 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Attendance Input"
+                      >
                         W:{stats.attendanceTotal}
-                      </span>
-                      <span
-                        className={`p-1 rounded-full border ${
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailModal(null);
+                          emitCareJump('input', 'tithe');
+                        }}
+                        className={`p-1 rounded-full border cursor-pointer transition-colors ${
                           stats.tithePaidAny
-                            ? 'bg-emerald-100 border-emerald-500 text-emerald-700'
-                            : 'bg-rose-100 border-rose-500 text-rose-700'
+                            ? 'bg-emerald-100 hover:bg-emerald-200 border-emerald-500 text-emerald-700'
+                            : 'bg-rose-100 hover:bg-rose-200 border-rose-500 text-rose-700'
                         }`}
-                        title={stats.tithePaidAny ? 'Tither' : 'Non Tither'}
+                        title={`${stats.tithePaidAny ? 'Tither' : 'Non Tither'} · Open Tithe Input`}
                       >
                         {stats.tithePaidAny ? (
                           <Check className="w-3 h-3 stroke-[3]" />
                         ) : (
                           <X className="w-3 h-3 stroke-[3]" />
                         )}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-extrabold">
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailModal(null);
+                          emitCareJump('input', 'preaching');
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Preaching Input"
+                      >
                         P:{stats.preachingTotalDays}d
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-extrabold">
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailModal(null);
+                          emitCareJump('input', 'visit');
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Visit Input"
+                      >
                         V:{stats.visitsCount}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-extrabold">
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailModal(null);
+                          emitCareJump('input', 'elohim');
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Elohim Academy Input"
+                      >
                         EA:{academy.elohimPct}%
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 text-[10px] font-extrabold">
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailModal(null);
+                          emitCareJump('input', 'preaching_academy');
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-700 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        title="Open Preaching Academy Input"
+                      >
                         PA:{academy.preachingPct}%
-                      </span>
+                      </button>
                       {member.phone && (
                         <a
                           href={`tel:${member.phone}`}

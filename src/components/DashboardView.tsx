@@ -23,6 +23,7 @@ import {
   CodeBreakdownCard,
   CodeCategoryStrip,
 } from './CodeBreakdownPanel';
+import { AttendanceStatusMatrix } from './AttendanceStatusMatrix';
 import {
   compareAreas,
   getAgeOrderIndex,
@@ -272,6 +273,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const prevKpi = useMemo(() => summarize(memberStats, true), [memberStats]);
   const attCodeBreakdown = useMemo(() => buildAttendanceBreakdown(memberStats), [memberStats]);
   const preachCodeBreakdown = useMemo(() => buildPreachingBreakdown(memberStats), [memberStats]);
+  const matrixMembers = useMemo(() => memberStats.map((x) => x.member), [memberStats]);
 
   // Weekly counts dashboard (This Week / Cumulative 1W / Cumulative 4W / Weekly Tithe)
   const weeklyData = useMemo(() => {
@@ -981,6 +983,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           }}
         />
       </div>
+
+      {/* 3-Month × 5-Week Circular Attendance Status Matrix (with dual-month comparison!) */}
+      {(dashView === 'overview' || dashView === 'charts') && (
+        <AttendanceStatusMatrix
+          members={matrixMembers}
+          onInspect={(title, subtitle, gradient, list) => {
+            const byId = new Map(memberStats.map((x) => [x.member.id, x]));
+            const items = list
+              .map((m) => byId.get(m.id))
+              .filter((x): x is MemberWithStats => Boolean(x));
+            openDetails(title, subtitle, gradient, items);
+          }}
+        />
+      )}
 
       {/* ANALYTICS BENTO ROW: Line/Bar Graph + Worship Circle Donut + Preaching/Tithe Progress Bars */}
       {showCharts && (

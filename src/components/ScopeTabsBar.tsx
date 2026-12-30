@@ -243,80 +243,28 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
 
   return (
     <>
-      {/* Sleek Compact 1-Line Trigger Bar (Saves huge screen height!) */}
-      <div className="care-card rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          {rows.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setDrawerOpen((o) => !o)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
-                drawerOpen || hasFilter
-                  ? 'care-btn-primary text-white'
-                  : 'bg-purple-50 hover:bg-amber-50 border border-amber-400/70 text-indigo-950'
-              }`}
-              title="Show / Hide Zion, Age, Group & Unit side filter panel"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
-              <span>{drawerOpen ? 'Hide Filters' : 'Filters'}</span>
-              {hasFilter && (
-                <span className="px-1.5 rounded-full bg-amber-300 text-indigo-950 text-[10px] font-extrabold">
-                  {activeChips.length}
-                </span>
-              )}
-            </button>
-          )}
-
-          {activeChips.length === 0 ? (
-            <span className="px-2.5 py-1 rounded-xl bg-purple-50 border border-purple-200 text-[11px] font-extrabold text-indigo-900 inline-flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-amber-500" />
-              All Members ({filteredCount})
-            </span>
-          ) : (
-            <>
-              {activeChips.map((c) => (
-                <span
-                  key={c.label}
-                  className={`px-2 py-0.5 rounded-lg border text-[11px] font-extrabold ${c.cls}`}
-                >
-                  {c.value}
-                </span>
-              ))}
-              <span className="px-2 py-0.5 rounded-lg bg-indigo-950 text-amber-100 text-[10px] font-extrabold tabular-nums">
-                {filteredCount}
-              </span>
-              <button
-                type="button"
-                onClick={() => onChange(INITIAL_SCOPE)}
-                className="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                title="Clear all scope filters"
-              >
-                <RotateCcw className="w-2.5 h-2.5" />
-                Reset
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* Global Show/Hide Toggle for Member Hierarchy Badges (Nellore | AF | G3 | U1) */}
-        <button
-          type="button"
-          onClick={() => setHierarchyTagsVisible(!tagsVisible)}
-          className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 border cursor-pointer transition-all shrink-0 ${
-            tagsVisible
-              ? 'bg-violet-100 border-violet-400 text-violet-900'
-              : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
-          }`}
-          title={tagsVisible ? 'Hide Zion/Age/Group/Unit tags under names' : 'Show Zion/Age/Group/Unit tags under names'}
-        >
-          {tagsVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-          <span>Tags</span>
-        </button>
-      </div>
+      {/* Tiny Floating Left-Edge Side Button (Entire filter bar hidden to side!) */}
+      <button
+        type="button"
+        onClick={() => setDrawerOpen((o) => !o)}
+        className={`fixed left-0 top-[44%] -translate-y-1/2 z-[60] flex flex-col items-center justify-center gap-1 py-2.5 pl-1.5 pr-2 rounded-r-2xl border-y-2 border-r-2 shadow-lg transition-all cursor-pointer ${
+          drawerOpen || hasFilter
+            ? 'bg-gradient-to-b from-indigo-950 via-purple-900 to-amber-800 border-amber-400 text-amber-100'
+            : 'bg-white/95 hover:bg-amber-50 border-amber-400/80 text-indigo-950'
+        }`}
+        title="Open Scope Filters & Tags"
+        aria-label="Open Scope Filters"
+      >
+        <SlidersHorizontal className={`w-3.5 h-3.5 ${drawerOpen || hasFilter ? 'text-amber-300' : 'text-violet-700'}`} />
+        {hasFilter && (
+          <span className="min-w-[16px] h-4 px-1 rounded-full bg-amber-300 text-indigo-950 text-[9px] font-black flex items-center justify-center leading-none">
+            {activeChips.length}
+          </span>
+        )}
+      </button>
 
       {/* Side Slide-Over Drawer (Show/Hide Easy Access Panel) */}
       {drawerOpen &&
-        rows.length > 0 &&
         createPortal(
           <div
             className="fixed inset-0 z-[9900] bg-indigo-950/50 flex justify-start"
@@ -357,63 +305,113 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
               </div>
 
               <div className="flex-1 overflow-y-auto care-scroll p-3.5 space-y-4">
-                {rows.map((row) => (
-                  <div key={row.label} className="space-y-2">
-                    <p
-                      className={`text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${row.color}`}
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      {row.label}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => row.onSelect('all')}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
-                          row.selected === 'all'
-                            ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border border-amber-400 shadow-xs'
-                            : 'bg-white text-indigo-950/80 border border-purple-200 hover:border-amber-400'
-                        }`}
+                {/* Active filter summary + Tags Show/Hide toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-amber-300/60">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {activeChips.length === 0 ? (
+                      <span className="px-2 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-[10px] font-extrabold text-indigo-900 inline-flex items-center gap-1">
+                        <Sparkles className="w-3 h-3 text-amber-500" />
+                        All ({filteredCount})
+                      </span>
+                    ) : (
+                      activeChips.map((c) => (
+                        <span
+                          key={c.label}
+                          className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${c.cls}`}
+                        >
+                          {c.value}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHierarchyTagsVisible(!tagsVisible)}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 border cursor-pointer transition-all shrink-0 ${
+                      tagsVisible
+                        ? 'bg-violet-100 border-violet-400 text-violet-900'
+                        : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
+                    }`}
+                    title={tagsVisible ? 'Hide Zion/Age/Group/Unit tags' : 'Show Zion/Age/Group/Unit tags'}
+                  >
+                    {tagsVisible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                    <span>{tagsVisible ? 'Tags On' : 'Tags Off'}</span>
+                  </button>
+                </div>
+
+                {rows.length === 0 ? (
+                  <p className="text-xs font-bold text-slate-500 text-center py-6">
+                    No sub-scope filters available for your account.
+                  </p>
+                ) : (
+                  rows.map((row) => (
+                    <div key={row.label} className="space-y-2">
+                      <p
+                        className={`text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${row.color}`}
                       >
-                        <Sparkles className="w-3 h-3 text-amber-400" />
-                        All
-                      </button>
-                      {row.items.map((item) => (
+                        <Layers className="w-3.5 h-3.5" />
+                        {row.label}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
                         <button
-                          key={item.id}
                           type="button"
-                          onClick={() => row.onSelect(item.id)}
-                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                            row.selected === item.id
+                          onClick={() => row.onSelect('all')}
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                            row.selected === 'all'
                               ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border border-amber-400 shadow-xs'
                               : 'bg-white text-indigo-950/80 border border-purple-200 hover:border-amber-400'
                           }`}
                         >
-                          <span>{item.name}</span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border tabular-nums ${
+                          <Sparkles className="w-3 h-3 text-amber-400" />
+                          All
+                        </button>
+                        {row.items.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => row.onSelect(item.id)}
+                            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                               row.selected === item.id
-                                ? 'bg-amber-400/25 border-amber-300/70 text-amber-100'
-                                : 'bg-amber-100/80 border-amber-400/80 text-amber-900'
+                                ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border border-amber-400 shadow-xs'
+                                : 'bg-white text-indigo-950/80 border border-purple-200 hover:border-amber-400'
                             }`}
                           >
-                            {item.count}
-                          </span>
-                        </button>
-                      ))}
+                            <span>{item.name}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border tabular-nums ${
+                                row.selected === item.id
+                                  ? 'bg-amber-400/25 border-amber-300/70 text-amber-100'
+                                  : 'bg-amber-100/80 border-amber-400/80 text-amber-900'
+                              }`}
+                            >
+                              {item.count}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
 
-              <div className="p-3 bg-white border-t-2 border-amber-400/60 shrink-0">
+              <div className="p-3 bg-white border-t-2 border-amber-400/60 flex items-center gap-2 shrink-0">
+                {hasFilter && (
+                  <button
+                    type="button"
+                    onClick={() => onChange(INITIAL_SCOPE)}
+                    className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  className="w-full care-btn-primary py-2.5 rounded-xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 care-btn-primary py-2 rounded-xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
-                  Done ({filteredCount} Members)
+                  Done ({filteredCount})
                 </button>
               </div>
             </aside>

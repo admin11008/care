@@ -174,49 +174,48 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
   };
 
   return (
-    <div className="space-y-4">
-      <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-rose-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Members</p>
-          <p className="text-2xl font-extrabold text-slate-800 mt-0.5">{rows.length}</p>
+    <div className="space-y-2">
+      {/* Ultra-compact KPI Pills */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl care-card border-l-[3px] border-l-rose-500">
+          <span className="text-[10px] font-bold text-slate-500 uppercase">Members</span>
+          <span className="text-sm font-black text-slate-800 tabular-nums">{rows.length}</span>
         </div>
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-emerald-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Visited</p>
-          <p className="text-2xl font-extrabold text-emerald-600 mt-0.5">
-            {summary.visitedMembers}
-          </p>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl care-card border-l-[3px] border-l-emerald-500">
+          <span className="text-[10px] font-bold text-slate-500 uppercase">Visited</span>
+          <span className="text-sm font-black text-emerald-600 tabular-nums">{summary.visitedMembers}</span>
         </div>
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-violet-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Unity Visits</p>
-          <p className="text-2xl font-extrabold text-violet-600 mt-0.5">{summary.unityVisits}</p>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl care-card border-l-[3px] border-l-violet-500">
+          <span className="text-[10px] font-bold text-slate-500 uppercase">Unity</span>
+          <span className="text-sm font-black text-violet-600 tabular-nums">{summary.unityVisits}</span>
         </div>
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-amber-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Visit 0</p>
-          <p className="text-2xl font-extrabold text-amber-600 mt-0.5">{summary.notVisited}</p>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl care-card border-l-[3px] border-l-amber-500">
+          <span className="text-[10px] font-bold text-slate-500 uppercase">Visit 0</span>
+          <span className="text-sm font-black text-amber-600 tabular-nums">{summary.notVisited}</span>
         </div>
       </div>
 
-      {/* Controls & View Switcher */}
-      <div className="care-card rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 min-w-[160px] max-w-xs">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      {/* Compact Controls & View Switcher */}
+      <div className="care-card rounded-xl px-2 py-1.5 flex flex-col lg:flex-row lg:items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 flex-1">
+          <div className="relative flex-1 min-w-[130px] max-w-[190px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name / Life No..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-rose-400"
+              className="w-full pl-7 pr-2 py-1 rounded-lg bg-white border border-purple-100 text-[11px] font-semibold outline-none focus:border-rose-400"
             />
           </div>
-          <div className="flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-rose-500 hidden sm:block" />
+          <div className="flex items-center gap-1">
+            <Filter className="w-3 h-3 text-rose-500 hidden sm:block" />
             <CuteSelect
               value={filter}
               onChange={(v) => setFilter(v as VisitFilter)}
               tone="pink"
+              size="xs"
               menuTitle="Visit Filter"
               options={[
                 { value: 'all', label: 'All Visit Status' },
@@ -226,12 +225,13 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
               ]}
             />
           </div>
-          <div className="flex items-center gap-1.5">
-            <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
+          <div className="flex items-center gap-1">
+            <ArrowUpDown className="w-3 h-3 text-violet-500" />
             <CuteSelect
               value={sortBy}
               onChange={(v) => setSortBy(v as SortBy)}
               tone="violet"
+              size="xs"
               menuTitle="Sort Members"
               options={[
                 { value: 'format', label: 'Format Order' },
@@ -243,7 +243,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between lg:justify-end gap-2 flex-wrap">
+        <div className="flex items-center justify-between lg:justify-end gap-1.5 flex-wrap">
           <HierarchyFilterBar
             value={hFilter}
             onChange={setHFilter}

@@ -131,7 +131,7 @@ export function App() {
 
   // Cross-tab dropdown menu state & sub-view jump requests
   const [openDesktopMenu, setOpenDesktopMenu] = useState<{
-    tab: MainTab | 'input_switcher';
+    tab: MainTab;
     rect: DOMRect;
   } | null>(null);
   const [openMobileMenu, setOpenMobileMenu] = useState<MainTab | null>(null);
@@ -419,8 +419,6 @@ export function App() {
     { id: 'visit', label: 'Visit', sublabel: 'Visitors & Unity Visit', icon: <Home className="w-4 h-4" />, badge: 'from-rose-700 via-pink-700 to-purple-800' },
   ];
 
-  const activeInputMeta = inputSectionMeta.find((s) => s.id === inputSubTab) || inputSectionMeta[0];
-
   const getTabMenuItems = (tab: MainTab): TabMenuItem[] => {
     const now = Date.now();
     if (tab === 'dashboard') {
@@ -662,7 +660,7 @@ export function App() {
       </header>
 
       {/* Main Content Container */}
-      <main className="w-full px-3 sm:px-6 lg:px-8 pt-4 space-y-4">
+      <main className="w-full px-3 sm:px-6 lg:px-8 pt-2.5 space-y-2.5">
         {/* Scope Drill-Down Tabs (shown on all tracking/dashboard tabs, hidden on Admin tab) */}
         {activeTab !== 'admin' && <ScopeTabsBar scope={scope} onChange={setScope} />}
 
@@ -677,57 +675,7 @@ export function App() {
           )}
 
           {activeTab === 'input' && (
-            <div className="space-y-4">
-              {/* Sleek Compact Input Section Switcher (Opens clean list menu on click!) */}
-              <div className="care-card rounded-2xl p-2 flex items-center justify-between gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onMouseEnter={(e) => {
-                    cancelHoverClose();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setOpenDesktopMenu({ tab: 'input_switcher', rect });
-                  }}
-                  onMouseLeave={scheduleHoverClose}
-                  onClick={(e) => {
-                    cancelHoverClose();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setOpenDesktopMenu((prev) =>
-                      prev?.tab === 'input_switcher' ? null : { tab: 'input_switcher', rect }
-                    );
-                  }}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-gradient-to-r ${activeInputMeta.badge} border border-amber-300 shadow-sm flex items-center gap-2 cursor-pointer`}
-                >
-                  {activeInputMeta.icon}
-                  <span>{activeInputMeta.label}</span>
-                  <ChevronDown className="w-4 h-4 text-amber-200 ml-1" />
-                </button>
-
-                <span className="text-[11px] font-bold text-slate-600 hidden sm:inline">
-                  {activeInputMeta.sublabel} · Hover or click to switch
-                </span>
-
-                <button
-                  type="button"
-                  onMouseEnter={(e) => {
-                    cancelHoverClose();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setOpenDesktopMenu({ tab: 'input_switcher', rect });
-                  }}
-                  onMouseLeave={scheduleHoverClose}
-                  onClick={(e) => {
-                    cancelHoverClose();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setOpenDesktopMenu((prev) =>
-                      prev?.tab === 'input_switcher' ? null : { tab: 'input_switcher', rect }
-                    );
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-amber-50 border border-purple-300 text-indigo-950 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
-                >
-                  Switch Input
-                  <ChevronDown className="w-3.5 h-3.5 text-violet-700" />
-                </button>
-              </div>
-
+            <div className="space-y-2">
               {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
               {inputSubTab === 'tithe' && <TitheView scope={scope} />}
               {inputSubTab === 'preaching' && <PreachingView scope={scope} />}
@@ -780,15 +728,9 @@ export function App() {
         <DesktopTabPopover
           open={true}
           anchorRect={openDesktopMenu.rect}
-          title={
-            openDesktopMenu.tab === 'input_switcher'
-              ? 'Select Input Section'
-              : navItems.find((n) => n.id === openDesktopMenu.tab)?.label || 'Menu'
-          }
+          title={navItems.find((n) => n.id === openDesktopMenu.tab)?.label || 'Menu'}
           columns={openDesktopMenu.tab === 'mission' ? 2 : 1}
-          items={getTabMenuItems(
-            openDesktopMenu.tab === 'input_switcher' ? 'input' : openDesktopMenu.tab
-          )}
+          items={getTabMenuItems(openDesktopMenu.tab)}
           onMouseEnter={cancelHoverClose}
           onMouseLeave={scheduleHoverClose}
           onClose={() => setOpenDesktopMenu(null)}

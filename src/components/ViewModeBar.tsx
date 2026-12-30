@@ -43,7 +43,7 @@ export const ViewModeBar: React.FC<ViewModeBarProps> = React.memo(({
   modes = DEFAULT_MODES,
 }) => {
   return (
-    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-amber-50/70 border border-amber-300/50">
+    <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-amber-50/70 border border-amber-300/50">
       {modes.map((m) => {
         const meta = MODE_META[m];
         const active = value === m;
@@ -52,7 +52,7 @@ export const ViewModeBar: React.FC<ViewModeBarProps> = React.memo(({
             key={m}
             type="button"
             onClick={() => onChange(m)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
+            className={`px-2 py-1 rounded-md text-[10px] font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
               active ? meta.activeClass : 'text-slate-700 hover:text-slate-900 hover:bg-white/70'
             }`}
             title={`${meta.label} View`}

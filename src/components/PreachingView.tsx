@@ -24,7 +24,6 @@ import { PreachingCodePicker } from './PreachingCodePicker';
 import {
   buildPreachingBreakdown,
   CodeBreakdownCard,
-  CodeCategoryStrip,
 } from './CodeBreakdownPanel';
 import { getPreachingCodeMeta, type PreachingSlotValue } from '../utils/preachingCodes';
 import {
@@ -255,59 +254,51 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
   };
 
   return (
-    <div className="space-y-4">
-      {/* KPI Cards */}
-      <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-amber-400">
-          <p className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1">
-            <Sun className="w-3.5 h-3.5 text-amber-500" /> Morning Total
-          </p>
-          <p className="text-2xl font-extrabold text-amber-600 mt-0.5">{totals.m}</p>
+    <div className="space-y-2">
+      {/* Ultra-compact KPI Pills */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl care-card border-l-[3px] border-l-amber-400">
+          <Sun className="w-3 h-3 text-amber-500" />
+          <span className="text-[10px] font-bold text-slate-500 uppercase">M</span>
+          <span className="text-sm font-black text-amber-600 tabular-nums">{totals.m}</span>
         </div>
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-sky-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1">
-            <Sunset className="w-3.5 h-3.5 text-sky-500" /> Afternoon Total
-          </p>
-          <p className="text-2xl font-extrabold text-sky-600 mt-0.5">{totals.a}</p>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl care-card border-l-[3px] border-l-sky-500">
+          <Sunset className="w-3 h-3 text-sky-500" />
+          <span className="text-[10px] font-bold text-slate-500 uppercase">A</span>
+          <span className="text-sm font-black text-sky-600 tabular-nums">{totals.a}</span>
         </div>
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-violet-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1">
-            <Moon className="w-3.5 h-3.5 text-violet-500" /> Evening Total
-          </p>
-          <p className="text-2xl font-extrabold text-violet-600 mt-0.5">{totals.e}</p>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl care-card border-l-[3px] border-l-violet-500">
+          <Moon className="w-3 h-3 text-violet-500" />
+          <span className="text-[10px] font-bold text-slate-500 uppercase">E</span>
+          <span className="text-sm font-black text-violet-600 tabular-nums">{totals.e}</span>
         </div>
-        <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-pink-500">
-          <p className="text-[11px] font-bold text-slate-400 uppercase">Total Days</p>
-          <p className="text-2xl font-extrabold text-pink-600 mt-0.5">{totals.days}</p>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl care-card border-l-[3px] border-l-pink-500">
+          <span className="text-[10px] font-bold text-slate-500 uppercase">Days</span>
+          <span className="text-sm font-black text-pink-600 tabular-nums">{totals.days}</span>
         </div>
       </div>
 
-      {/* Category Totals Strip (Preaching / Education / Worship / Admin / Temple) */}
-      <CodeCategoryStrip
-        groups={codeBreakdown.groups}
-        legacyCount={codeBreakdown.legacyCount}
-      />
-
-      {/* Controls & View Switcher */}
-      <div className="care-card rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 min-w-[160px] max-w-xs">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      {/* Compact Controls & View Switcher */}
+      <div className="care-card rounded-xl px-2 py-1.5 flex flex-col lg:flex-row lg:items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 flex-1">
+          <div className="relative flex-1 min-w-[130px] max-w-[190px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name / Life No..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-sky-400"
+              className="w-full pl-7 pr-2 py-1 rounded-lg bg-white border border-purple-100 text-[11px] font-semibold outline-none focus:border-sky-400"
             />
           </div>
-          <div className="flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-sky-500 hidden sm:block" />
+          <div className="flex items-center gap-1">
+            <Filter className="w-3 h-3 text-sky-500 hidden sm:block" />
             <CuteSelect
               value={filter}
               onChange={(v) => setFilter(v as PreachingFilter)}
               tone="sky"
+              size="xs"
               menuTitle="Preaching Filter"
               options={[
                 { value: 'all', label: 'All Preaching' },
@@ -319,12 +310,13 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
               ]}
             />
           </div>
-          <div className="flex items-center gap-1.5">
-            <ArrowUpDown className="w-3.5 h-3.5 text-violet-500" />
+          <div className="flex items-center gap-1">
+            <ArrowUpDown className="w-3 h-3 text-violet-500" />
             <CuteSelect
               value={sortBy}
               onChange={(v) => setSortBy(v as SortBy)}
               tone="violet"
+              size="xs"
               menuTitle="Sort Members"
               options={[
                 { value: 'format', label: 'Format Order' },

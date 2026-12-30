@@ -21,6 +21,7 @@ import {
   buildAttendanceBreakdown,
   buildPreachingBreakdown,
   CodeBreakdownCard,
+  CodeCategoryStrip,
 } from './CodeBreakdownPanel';
 import {
   compareAreas,
@@ -937,6 +938,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               [...memberStats].sort((a, b) => b.academy.preachingPct - a.academy.preachingPct)
             )
           }
+        />
+      </div>
+
+      {/* Live Attendance & Preaching Category Strips (Shifted from Input views to Dashboard!) */}
+      <div className="space-y-2">
+        <CodeCategoryStrip
+          groups={attCodeBreakdown.groups}
+          onSelectGroup={(groupId) => {
+            const g = attCodeBreakdown.groups.find((x) => x.id === groupId);
+            if (!g) return;
+            openDetails(
+              `Attendance · ${g.title}`,
+              `${g.count} check-ins across ${g.memberCount} members`,
+              'from-emerald-600 to-indigo-700',
+              memberStats.filter(
+                (x) =>
+                  x.stats.attendanceByGroup[
+                    g.id as keyof typeof x.stats.attendanceByGroup
+                  ] > 0
+              )
+            );
+          }}
+        />
+        <CodeCategoryStrip
+          groups={preachCodeBreakdown.groups}
+          legacyCount={preachCodeBreakdown.legacyCount}
+          onSelectGroup={(groupId) => {
+            const g = preachCodeBreakdown.groups.find((x) => x.id === groupId);
+            if (!g) return;
+            openDetails(
+              `Preaching · ${g.title}`,
+              `${g.count} sessions across ${g.memberCount} members`,
+              'from-sky-600 to-violet-700',
+              memberStats.filter(
+                (x) =>
+                  x.stats.preachingByGroup[
+                    g.id as keyof typeof x.stats.preachingByGroup
+                  ] > 0
+              )
+            );
+          }}
         />
       </div>
 

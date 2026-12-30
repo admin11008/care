@@ -33,6 +33,7 @@ import {
 } from '../utils/fastCache';
 import {
   compareAges,
+  compareAreas,
   compareGroups,
   compareUnits,
   createMemberCanonicalComparator,
@@ -92,7 +93,9 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Tier 1: 0ms synchronous localStorage hydration for small hot slices
   const [projects, setProjects] = useState<ProjectNode[]>(() => fastCacheSync.getProjects());
-  const [areas, setAreas] = useState<AreaNode[]>(() => fastCacheSync.getAreas());
+  const [areas, setAreas] = useState<AreaNode[]>(() =>
+    [...fastCacheSync.getAreas()].sort(compareAreas)
+  );
   const [ages, setAges] = useState<AgeNode[]>(() => fastCacheSync.getAges());
   const [members, setMembers] = useState<Member[]>(() => fastCacheSync.getMembers());
   const [recordsByMember, setRecordsByMember] = useState<Record<string, MemberMonthRecord>>(() =>
@@ -306,7 +309,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (snap) => {
           const next = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<AreaNode, 'id'>) }))
-            .sort((a, b) => NATURAL_COLLATOR.compare(a.name, b.name));
+            .sort(compareAreas);
           setAreas(next);
           fastCacheSync.setAreas(next);
         },

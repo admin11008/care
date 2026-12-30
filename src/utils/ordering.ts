@@ -139,6 +139,59 @@ export function getUnitOrderIndex(unit?: Pick<UnitNode, 'name' | 'code' | 'order
 
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
+export const CANONICAL_ZION_ORDER: string[] = [
+  'Nellore',
+  'Gudur',
+  'Buchi',
+  'Vakadu',
+  'Ongole',
+  'Tirupathi',
+  'Madanapalle',
+  'Kandukur',
+  'Podili',
+  'Chinarikatla',
+  'Sullutupeta',
+];
+
+const ZION_ORDER_MAP = new Map<string, number>();
+CANONICAL_ZION_ORDER.forEach((name, idx) => {
+  ZION_ORDER_MAP.set(name.toLowerCase(), idx + 1);
+});
+
+// Friendly spelling aliases matching live Firestore Zion names
+const ZION_ALIASES: Record<string, number> = {
+  nellore: 1,
+  gudur: 2,
+  guduru: 2,
+  buchi: 3,
+  vakadu: 4,
+  ongole: 5,
+  tirupathi: 6,
+  tirupati: 6,
+  madanapalle: 7,
+  madanapalli: 7,
+  kandukur: 8,
+  kandukuru: 8,
+  podili: 9,
+  chinarikatla: 10,
+  sullutupeta: 11,
+  sullurupeta: 11,
+  sullurpeta: 11,
+};
+
+export function getAreaOrderIndex(area?: { name: string } | null): number {
+  if (!area || !area.name) return 9999;
+  const norm = area.name.trim().toLowerCase().replace(/\s+/g, ' ');
+  return ZION_ORDER_MAP.get(norm) ?? ZION_ALIASES[norm] ?? 900;
+}
+
+export function compareAreas(a: { name: string }, b: { name: string }): number {
+  const oa = getAreaOrderIndex(a);
+  const ob = getAreaOrderIndex(b);
+  if (oa !== ob) return oa - ob;
+  return NATURAL_COLLATOR.compare(a.name, b.name);
+}
+
 export function compareAges(a: AgeNode, b: AgeNode): number {
   const oa = getAgeOrderIndex(a);
   const ob = getAgeOrderIndex(b);
@@ -178,10 +231,13 @@ export function createMemberCanonicalComparator(state: HierarchyState) {
     const pCmp = NATURAL_COLLATOR.compare(pA, pB);
     if (pCmp !== 0) return pCmp;
 
-    // 2. Zion (Area)
-    const arA = areaMap.get(a.areaId)?.name || 'zzz';
-    const arB = areaMap.get(b.areaId)?.name || 'zzz';
-    const arCmp = NATURAL_COLLATOR.compare(arA, arB);
+    // 2. Zion (Area) — exact default order: Nellore -> Gudur -> Buchi -> Vakadu -> Ongole -> Tirupathi -> Madanapalle -> Kandukur -> Podili -> Chinarikatla -> Sullutupeta
+    const arA = areaMap.get(a.areaId);
+    const arB = areaMap.get(b.areaId);
+    const arOrderA = getAreaOrderIndex(arA);
+    const arOrderB = getAreaOrderIndex(arB);
+    if (arOrderA !== arOrderB) return arOrderA - arOrderB;
+    const arCmp = NATURAL_COLLATOR.compare(arA?.name || 'zzz', arB?.name || 'zzz');
     if (arCmp !== 0) return arCmp;
 
     // 3. Age (AM -> AF -> YM -> YF -> SM -> SF -> EL.M -> EL.F -> PR.M -> PR.F)

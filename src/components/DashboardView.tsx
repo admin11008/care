@@ -21,6 +21,7 @@ import {
   CodeBreakdownCard,
 } from './CodeBreakdownPanel';
 import {
+  compareAreas,
   getAgeOrderIndex,
   getAgeShortCode,
   getGroupOrderIndex,
@@ -393,7 +394,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             b.meta.projectName || b.name
           );
           if (pCmp !== 0) return pCmp;
-          const arCmp = NATURAL_COLLATOR.compare(a.meta.areaName || '', b.meta.areaName || '');
+          const arCmp = compareAreas(
+            { name: a.meta.areaName || '' },
+            { name: b.meta.areaName || '' }
+          );
           if (arCmp !== 0) return arCmp;
           if ((a.meta.ageOrder ?? 0) !== (b.meta.ageOrder ?? 0)) return (a.meta.ageOrder ?? 0) - (b.meta.ageOrder ?? 0);
           if ((a.meta.groupOrder ?? 0) !== (b.meta.groupOrder ?? 0)) return (a.meta.groupOrder ?? 0) - (b.meta.groupOrder ?? 0);

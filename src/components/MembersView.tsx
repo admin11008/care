@@ -12,6 +12,7 @@ import {
 } from '../services/careService';
 import {
   computeHistoricalOrderMap,
+  compareAreas,
   formatNodeWithIdentity,
   getAgeOrderIndex,
   getAgeShortCode,
@@ -401,7 +402,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
     return {
       projects: natSort(Array.from(projects)),
-      areas: natSort(Array.from(areas)),
+      areas: Array.from(areas)
+        .sort((a, b) => compareAreas({ name: a }, { name: b })),
       ages: Array.from(ages).sort(
         (a, b) => getAgeOrderIndex({ name: a }) - getAgeOrderIndex({ name: b })
       ),
@@ -490,7 +492,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         } else if (colSort.key === 'project') {
           cmp = NATURAL_COLLATOR.compare(fa.project, fb.project);
         } else if (colSort.key === 'area') {
-          cmp = NATURAL_COLLATOR.compare(fa.area, fb.area);
+          cmp = compareAreas({ name: fa.area }, { name: fb.area });
         } else if (colSort.key === 'age') {
           cmp =
             getAgeOrderIndex(hIndex.ages.get(a.ageId)) -

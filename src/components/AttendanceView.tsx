@@ -502,19 +502,25 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                     </td>
                   </tr>
                 ) : (
-                  pagination.pageItems.map(({ member, record, stats }) => (
+                  pagination.pageItems.map(({ member, record, stats }, rowIdx) => (
                     <tr
                       key={member.id}
                       className="hover:bg-pink-50/40 transition-colors border-b border-purple-50"
                     >
                       <td className="sticky left-0 z-20 bg-white px-3 py-2.5 border-r border-purple-100 sticky-col-shadow">
                         <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.has(member.id)}
-                            onChange={() => toggleSelect(member.id)}
-                            className="w-3.5 h-3.5 accent-amber-500 cursor-pointer shrink-0"
-                          />
+                          <button
+                            type="button"
+                            onClick={() => toggleSelect(member.id)}
+                            title={selectedIds.has(member.id) ? 'Selected (click to unselect)' : 'Click to select'}
+                            className={`min-w-[22px] h-5 px-1 rounded-md text-[10px] font-extrabold tabular-nums flex items-center justify-center shrink-0 cursor-pointer transition-all border ${
+                              selectedIds.has(member.id)
+                                ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                                : 'bg-purple-50 border-purple-200 text-indigo-900 hover:border-amber-400'
+                            }`}
+                          >
+                            {pagination.startIdx + rowIdx + 1}
+                          </button>
                           <div className="min-w-0">
                             <button
                               type="button"

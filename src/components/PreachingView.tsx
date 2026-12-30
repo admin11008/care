@@ -407,7 +407,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                     </td>
                   </tr>
                 ) : (
-                  pagination.pageItems.map(({ member, record, stats }) => {
+                  pagination.pageItems.map(({ member, record, stats }, rowIdx) => {
                     const sessionRows: {
                       slot: 'M' | 'A' | 'E';
                       shortLabel: string;
@@ -457,12 +457,18 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                             className="sticky left-0 z-20 bg-white px-2.5 py-2 border-r border-purple-100 align-middle w-[124px] min-w-[124px] max-w-[124px] sticky-col-shadow"
                           >
                             <div className="flex items-start gap-1.5">
-                              <input
-                                type="checkbox"
-                                checked={selectedIds.has(member.id)}
-                                onChange={() => toggleSelect(member.id)}
-                                className="w-3.5 h-3.5 mt-0.5 accent-amber-500 cursor-pointer shrink-0"
-                              />
+                              <button
+                                type="button"
+                                onClick={() => toggleSelect(member.id)}
+                                title={selectedIds.has(member.id) ? 'Selected (click to unselect)' : 'Click to select'}
+                                className={`min-w-[22px] h-5 px-1 mt-0.5 rounded-md text-[10px] font-extrabold tabular-nums flex items-center justify-center shrink-0 cursor-pointer transition-all border ${
+                                  selectedIds.has(member.id)
+                                    ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                                    : 'bg-purple-50 border-purple-200 text-indigo-900 hover:border-amber-400'
+                                }`}
+                              >
+                                {pagination.startIdx + rowIdx + 1}
+                              </button>
                               <div className="min-w-0 flex-1">
                                 <button
                                   type="button"

@@ -1771,12 +1771,18 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                             }}
                             className="sticky z-20 bg-white px-2.5 py-2.5 text-center border-r border-purple-100"
                           >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleSelect(m.id)}
-                              className="w-4 h-4 accent-amber-500 cursor-pointer"
-                            />
+                            <button
+                              type="button"
+                              onClick={() => toggleSelect(m.id)}
+                              title={checked ? 'Selected (click to unselect)' : 'Click to select'}
+                              className={`min-w-[22px] h-5 px-1 mx-auto rounded-md text-[10px] font-extrabold tabular-nums flex items-center justify-center cursor-pointer border transition-all ${
+                                checked
+                                  ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                                  : 'bg-purple-50 border-purple-200 text-indigo-900 hover:border-amber-400'
+                              }`}
+                            >
+                              {pagination.startIdx + rowIdx + 1}
+                            </button>
                           </td>
                         )}
                         <td
@@ -2191,7 +2197,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-          {pagination.pageItems.map((m) => {
+          {pagination.pageItems.map((m, rowIdx) => {
             const isEditing = editingId === m.id;
             const checked = selectedIds.has(m.id);
 
@@ -2204,12 +2210,18 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
               >
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   {isAdmin && (
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleSelect(m.id)}
-                      className="w-4 h-4 mt-2 accent-pink-500 cursor-pointer shrink-0"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleSelect(m.id)}
+                      title={checked ? 'Selected (click to unselect)' : 'Click to select'}
+                      className={`min-w-[22px] h-5 px-1 mt-1.5 rounded-md text-[10px] font-extrabold tabular-nums flex items-center justify-center shrink-0 cursor-pointer border transition-all ${
+                        checked
+                          ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                          : 'bg-purple-50 border-purple-200 text-indigo-900 hover:border-amber-400'
+                      }`}
+                    >
+                      {pagination.startIdx + rowIdx + 1}
+                    </button>
                   )}
                   <button
                     type="button"
@@ -2329,7 +2341,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
         </div>
       ) : viewMode === 'list' ? (
         <div className="care-card rounded-3xl divide-y divide-purple-50 overflow-hidden">
-          {pagination.pageItems.map((m) => {
+          {pagination.pageItems.map((m, rowIdx) => {
             const checked = selectedIds.has(m.id);
             return (
               <div
@@ -2340,12 +2352,18 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {isAdmin && (
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleSelect(m.id)}
-                      className="w-4 h-4 accent-pink-500 cursor-pointer shrink-0"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleSelect(m.id)}
+                      title={checked ? 'Selected (click to unselect)' : 'Click to select'}
+                      className={`min-w-[22px] h-5 px-1 rounded-md text-[10px] font-extrabold tabular-nums flex items-center justify-center shrink-0 cursor-pointer border transition-all ${
+                        checked
+                          ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                          : 'bg-purple-50 border-purple-200 text-indigo-900 hover:border-amber-400'
+                      }`}
+                    >
+                      {pagination.startIdx + rowIdx + 1}
+                    </button>
                   )}
                   <button
                     type="button"

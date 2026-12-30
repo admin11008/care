@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useCare } from '../context/CareContext';
 import { resolveActorName, saveAcademySlot } from '../services/careService';
 import type {
@@ -27,12 +28,14 @@ import {
   Award,
   BookOpen,
   Check,
+  ChevronDown,
   Clock,
   GraduationCap,
   LayoutGrid,
   Lock,
   Search,
   Table2,
+  X,
   User,
 } from 'lucide-react';
 
@@ -127,6 +130,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
   const [filterGroup, setFilterGroup] = useState('');
   const [filterUnit, setFilterUnit] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
   const [selectedMemberId, setSelectedMemberIdState] = useState<string>(() => {
     try {
       return localStorage.getItem(`care_academy_member_${mode}`) || '';
@@ -464,24 +468,222 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
           />
         </div>
       ) : (
-        /* INPUT / DETAIL VIEW: Member Sidebar (PC) / Horizontal Pills (Phone) + Subject/Book Cards */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Member Picker (sticky on PC while scrolling Subjects/Books!) */}
-          <div className="lg:col-span-3 lg:sticky lg:top-2 lg:self-start z-20 care-card rounded-3xl p-3 space-y-2 shadow-md">
+        /* INPUT / DETAIL VIEW: Smart Mobile Popup Picker + PC Sidebar + Compact Subject Cards */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          {/* Mobile Compact Member Picker Button (Opens smart bottom-sheet popup!) */}
+          <div className="lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobilePickerOpen(true)}
+              className={`w-full px-3.5 py-2.5 rounded-2xl bg-gradient-to-r ${gradClass} text-white border border-amber-300 shadow-md flex items-center justify-between gap-2 cursor-pointer`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <User className="w-4 h-4 text-amber-200 shrink-0" />
+                <span className="text-xs font-extrabold truncate">
+                  {selectedRow ? selectedRow.member.name : 'Select Member'}
+                </span>
+                {selectedRow && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-black/25 border border-white/40 text-[10px] font-extrabold shrink-0">
+                    {selectedRow.prog.pct}%
+                  </span>
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/20 text-[10px] font-extrabold shrink-0">
+                {memberRows.length} Members
+                <ChevronDown className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          </div>
+
+          {/* Mobile Member Picker Bottom-Sheet Popup */}
+          {mobilePickerOpen &&
+            createPortal(
+              <div
+                className="fixed inset-0 z-[9950] bg-indigo-950/60 flex items-end justify-center lg:hidden"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setMobilePickerOpen(false);
+                }}
+              >
+                <div className="w-full max-h-[82dvh] rounded-t-3xl bg-[#faf6ee] border-t-2 border-amber-400 shadow-2xl flex flex-col overflow-hidden animate-pop">
+                  <div className={`px-4 py-3 bg-gradient-to-r ${gradClass} border-b border-amber-300/60 flex items-center justify-between shrink-0`}>
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold text-white flex items-center gap-1.5">
+                        <User className="w-4 h-4 text-amber-200" />
+                        Select Member ({memberRows.length})
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobilePickerOpen(false)}
+                      className="p-1.5 rounded-xl bg-white/20 text-white cursor-pointer"
+                      aria-label="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="p-3 space-y-2 border-b border-amber-200 bg-white shrink-0">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search name / Life No..."
+                        className="w-full pl-8 pr-2 py-1.5 rounded-xl bg-purple-50/40 border border-purple-200 text-xs font-bold outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div className={`grid gap-1.5 ${filterOptions.ages.length > 1 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                      {filterOptions.ages.length > 1 && (
+                        <CuteSelect
+                          value={filterAge}
+                          onChange={setFilterAge}
+                          tone="sky"
+                          size="xs"
+                          menuTitle="Filter Age"
+                          className="w-full"
+                          options={[
+                            { value: '', label: 'Age' },
+                            ...filterOptions.ages.map((a) => ({ value: a, label: a })),
+                          ]}
+                        />
+                      )}
+                      <CuteSelect
+                        value={filterGroup}
+                        onChange={setFilterGroup}
+                        tone="amber"
+                        size="xs"
+                        menuTitle="Filter Group"
+                        className="w-full"
+                        options={[
+                          { value: '', label: 'Grp' },
+                          ...filterOptions.groups.map((g) => ({ value: g, label: `G: ${g}`, sublabel: `Group ${g}` })),
+                        ]}
+                      />
+                      <CuteSelect
+                        value={filterUnit}
+                        onChange={setFilterUnit}
+                        tone="emerald"
+                        size="xs"
+                        menuTitle="Filter Unit"
+                        className="w-full"
+                        options={[
+                          { value: '', label: 'Unit' },
+                          ...filterOptions.units.map((u) => ({ value: u, label: `U: ${u}`, sublabel: `Unit ${u}` })),
+                        ]}
+                      />
+                      <CuteSelect
+                        value={sortBy}
+                        onChange={(v) => setSortBy(v as typeof sortBy)}
+                        tone="violet"
+                        size="xs"
+                        menuTitle="Sort Members"
+                        className="w-full"
+                        options={[
+                          { value: 'format', label: 'Fmt', sublabel: 'Format Order' },
+                          { value: 'asc', label: 'A→Z', sublabel: 'Name Ascending' },
+                          { value: 'desc', label: 'Z→A', sublabel: 'Name Descending' },
+                          { value: 'pct_desc', label: '% ↓', sublabel: 'Highest Progress' },
+                          { value: 'pct_asc', label: '% ↑', sublabel: 'Lowest Progress' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex-1 overflow-y-auto care-scroll p-2.5 space-y-1.5">
+                    {pagination.pageItems.map(({ member, prog }, rowIdx) => {
+                      const active = selectedRow?.member.id === member.id;
+                      return (
+                        <button
+                          key={member.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedMemberId(member.id);
+                            setMobilePickerOpen(false);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-2xl border text-left cursor-pointer transition-all ${
+                            active
+                              ? `bg-gradient-to-r ${gradClass} text-white border-transparent shadow-sm`
+                              : 'bg-white border-purple-100 text-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`min-w-[22px] h-5 px-1 rounded-md text-[10px] font-extrabold tabular-nums flex items-center justify-center shrink-0 border ${
+                              active
+                                ? 'bg-black/25 border-white/40 text-white'
+                                : 'bg-purple-50 border-purple-200 text-indigo-900'
+                            }`}
+                          >
+                            {pagination.startIdx + rowIdx + 1}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-xs font-extrabold truncate">{member.name}</span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                                  active
+                                    ? 'bg-black/25 border border-white/50 text-white'
+                                    : 'bg-purple-100 border border-purple-300 text-violet-800'
+                                }`}
+                              >
+                                {prog.pct}%
+                              </span>
+                            </div>
+                            <div className="mt-1 h-1 w-full rounded-full bg-black/15 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${active ? 'bg-amber-300' : 'bg-pink-500'}`}
+                                style={{ width: `${prog.pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {pagination.totalPages > 1 && (
+                    <div className="px-3 py-2 bg-white border-t border-amber-200 flex items-center justify-between text-[11px] font-extrabold shrink-0">
+                      <button
+                        type="button"
+                        disabled={pagination.page <= 1}
+                        onClick={() => pagination.setPage(pagination.page - 1)}
+                        className="px-3 py-1 rounded-lg bg-white border border-amber-300 text-indigo-950 disabled:opacity-35 cursor-pointer"
+                      >
+                        Prev
+                      </button>
+                      <span className="text-slate-600 tabular-nums">
+                        {pagination.startIdx + 1}–{pagination.endIdx} / {pagination.totalItems}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={pagination.page >= pagination.totalPages}
+                        onClick={() => pagination.setPage(pagination.page + 1)}
+                        className="px-3 py-1 rounded-lg bg-white border border-amber-300 text-indigo-950 disabled:opacity-35 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>,
+              document.body
+            )}
+
+          {/* Desktop Member Picker Sidebar (Hidden on mobile!) */}
+          <div className="hidden lg:block lg:col-span-3 lg:sticky lg:top-2 lg:self-start z-20 care-card rounded-3xl p-2.5 space-y-2 shadow-md">
             <div className="flex items-center justify-between gap-1 px-0.5">
               <p className="text-[11px] font-extrabold text-slate-600 uppercase flex items-center gap-1">
                 <User className="w-3.5 h-3.5 text-pink-500" />
                 Members ({memberRows.length})
               </p>
-              <label className="inline-flex items-center gap-1 text-[10px] font-extrabold text-indigo-950 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={toggleSelectAll}
-                  className="w-3.5 h-3.5 accent-amber-500 cursor-pointer"
-                />
+              <button
+                type="button"
+                onClick={toggleSelectAll}
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border cursor-pointer transition-all ${
+                  allSelected
+                    ? 'bg-amber-400 border-amber-500 text-indigo-950'
+                    : 'bg-purple-50 border-purple-200 text-indigo-950 hover:border-amber-400'
+                }`}
+              >
                 {selectedIds.size > 0 ? `Sel (${selectedIds.size})` : 'All'}
-              </label>
+              </button>
             </div>
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -549,26 +751,36 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
               />
             </div>
             <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[calc(100vh-175px)] care-scroll pb-1 lg:pb-0">
-              {pagination.pageItems.map(({ member, prog }) => {
+              {pagination.pageItems.map(({ member, prog }, rowIdx) => {
                 const active = selectedRow?.member.id === member.id;
                 const checked = selectedIds.has(member.id);
                 return (
                   <div
                     key={member.id}
-                    className={`shrink-0 lg:w-full flex items-center gap-1.5 px-2.5 py-2 rounded-2xl border transition-all cursor-pointer ${
+                    className={`shrink-0 lg:w-full flex items-center gap-1.5 px-2 py-1.5 rounded-xl border transition-all cursor-pointer ${
                       active
-                        ? `bg-gradient-to-r ${gradClass} text-white border-transparent shadow-md`
+                        ? `bg-gradient-to-r ${gradClass} text-white border-transparent shadow-sm`
                         : 'bg-white border-purple-100 text-slate-700 hover:border-pink-200'
                     }`}
                     onClick={() => setSelectedMemberId(member.id)}
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={() => toggleSelect(member.id)}
-                      className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
-                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSelect(member.id);
+                      }}
+                      title={checked ? 'Selected (click to unselect)' : 'Click to select'}
+                      className={`min-w-[22px] h-5 px-1 rounded-md text-[10px] font-extrabold tabular-nums flex items-center justify-center shrink-0 cursor-pointer border transition-all ${
+                        checked
+                          ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                          : active
+                          ? 'bg-black/25 border-white/40 text-white'
+                          : 'bg-purple-50 border-purple-200 text-indigo-900 hover:border-amber-400'
+                      }`}
+                    >
+                      {pagination.startIdx + rowIdx + 1}
+                    </button>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="text-xs font-extrabold truncate">{member.name}</span>
@@ -695,8 +907,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                 )}
               </div>
 
-              {/* Subjects / Books List with 5 Name + Checkbox + Stamp Boxes */}
-              <div className="space-y-2.5">
+              {/* Subjects / Books List — Compact Cute & Smart 5-Slot Cards */}
+              <div className="space-y-1.5">
                 {activeSection.items.map((item) => {
                   const itemSlots = selectedRow.map?.[item.key] || {};
                   const doneCount = SLOTS.filter((s) => itemSlots[s.key]?.checked).length;
@@ -706,26 +918,26 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                   return (
                     <div
                       key={item.key}
-                      className={`care-card rounded-2xl p-3.5 space-y-2.5 transition-all ${
+                      className={`care-card rounded-2xl px-2.5 py-2 space-y-1.5 transition-all ${
                         allDone ? 'border-emerald-300 bg-emerald-50/30' : ''
                       }`}
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
                           <span
-                            className={`px-2.5 py-1 rounded-xl text-xs font-extrabold leading-snug ${
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold leading-snug ${
                               allDone
                                 ? 'bg-emerald-500 text-white'
-                                : 'bg-purple-100 text-violet-900'
+                                : 'bg-purple-100/90 text-violet-950'
                             }`}
                           >
                             {item.label}
                           </span>
-                          <span className="text-[11px] font-extrabold text-slate-500 shrink-0">
-                            {doneCount} / {SLOTS.length} ({itemPct}%)
+                          <span className="text-[10px] font-extrabold text-slate-500 shrink-0 tabular-nums">
+                            {doneCount}/{SLOTS.length} ({itemPct}%)
                           </span>
                         </div>
-                        <div className="w-full sm:w-32 h-2 rounded-full bg-purple-100 overflow-hidden shrink-0">
+                        <div className="w-full sm:w-20 h-1.5 rounded-full bg-purple-100 overflow-hidden shrink-0">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${
                               allDone
@@ -737,8 +949,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                         </div>
                       </div>
 
-                      {/* 5 Verification Slot Boxes */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
+                      {/* 5 Compact Smart Verification Slots */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-1.5">
                         {SLOTS.map((slot) => {
                           const lockedReason =
                             slot.key === 'ov' && !isAdmin
@@ -871,33 +1083,52 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
       ? 'violet'
       : 'sky';
 
+  const shortLabel =
+    slotKey === 'm1'
+      ? 'M1'
+      : slotKey === 'm2'
+      ? 'M2'
+      : slotKey === 'm3'
+      ? 'M3'
+      : slotKey === 'sj'
+      ? 'S/J'
+      : 'OV';
+
   return (
     <div
-      className={`rounded-xl border p-2 space-y-1.5 transition-all ${accentClass} ${
+      className={`rounded-xl border px-2 py-1.5 space-y-1 transition-all ${accentClass} ${
         isLocked ? 'opacity-85' : ''
       }`}
     >
       <div className="flex items-center justify-between gap-1">
-        <span className="text-[10px] font-extrabold text-slate-600 truncate" title={label}>
-          {label}
+        <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-700 truncate" title={label}>
+          {shortLabel} <span className="hidden 2xl:inline normal-case tracking-normal font-bold text-slate-500">· {label}</span>
         </span>
-        {isLocked && (
+        {isLocked ? (
           <span
-            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200 border border-slate-400 text-slate-800 text-[9px] font-extrabold shrink-0"
+            className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-slate-200 border border-slate-400 text-slate-800 text-[8px] font-extrabold shrink-0"
             title={lockedReason || 'Locked'}
           >
-            <Lock className="w-2.5 h-2.5" />
-            {lockedReason}
+            <Lock className="w-2 h-2" />
+            {lockedReason === 'Admin Only' ? 'Admin' : 'S/J'}
           </span>
-        )}
+        ) : checked && checkedAt ? (
+          <span className="text-[8px] font-bold text-emerald-700 inline-flex items-center gap-0.5 truncate" title={formatStamp(checkedAt)}>
+            <Clock className="w-2.5 h-2.5 shrink-0" />
+            {formatStamp(checkedAt)}
+          </span>
+        ) : null}
       </div>
 
       {isConfirmSlot ? (
-        /* Saengdonim/Jibsanim & Overseer: 1-Click Confirm with Linked Member Name + Stamp */
-        <div className="space-y-1.5">
+        /* Saengdonim/Jibsanim & Overseer: Slim 1-Click Confirm */
+        <div className="flex items-center gap-1">
           {savedName && checked && (
-            <div className="px-2 py-1 rounded-lg bg-white border border-emerald-400 text-[11px] font-extrabold text-indigo-950 flex items-center gap-1.5 truncate">
-              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 stroke-[3]" />
+            <div
+              className="flex-1 min-w-0 px-1.5 py-1 rounded-lg bg-white border border-emerald-400 text-[10px] font-extrabold text-indigo-950 flex items-center gap-1 truncate"
+              title={savedName}
+            >
+              <Check className="w-3 h-3 text-emerald-600 shrink-0 stroke-[3]" />
               <span className="truncate">{savedName}</span>
             </div>
           )}
@@ -906,67 +1137,57 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
               type="button"
               disabled={busy}
               onClick={handleConfirmToggle}
-              className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
+              className={`${checked && savedName ? 'px-1.5 py-1' : 'w-full py-1 px-2'} rounded-lg text-[10px] font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 shrink-0 ${
                 checked
                   ? 'bg-slate-100 hover:bg-rose-50 border border-slate-300 hover:border-rose-400 text-slate-700 hover:text-rose-700'
                   : `${checkBg} text-white shadow-xs hover:brightness-110`
               }`}
               title={
                 checked
-                  ? 'Click to remove confirmation stamp'
+                  ? 'Click to undo confirmation'
                   : `Confirm & stamp as ${confirmActorName || 'Leader'}`
               }
             >
               {busy ? (
-                'Saving...'
+                '...'
               ) : checked ? (
-                'Undo Confirm'
+                'Undo'
               ) : (
                 <>
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  <Check className="w-3 h-3 stroke-[3]" />
                   Confirm
                 </>
               )}
             </button>
           ) : !savedName ? (
-            <div className="px-2 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-[10px] font-bold text-slate-500 text-center">
-              Waiting for confirmation
+            <div className="w-full px-1.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-[9px] font-bold text-slate-500 text-center">
+              Locked
             </div>
           ) : null}
         </div>
       ) : (
-        /* Member 1 / Member 2 / Member 3: Strict Main-Zion Members-list Search Picker */
-        <div className="flex items-center gap-1.5">
+        /* Member 1 / Member 2 / Member 3: Compact Search Picker */
+        <div className="flex items-center gap-1">
           <MemberSearchPicker
             value={savedName}
             onSelect={handleMemberPick}
             members={mainZionMembers}
             hierarchy={hierarchy}
             tone={tone}
-            placeholder="Select member..."
+            placeholder="Member..."
             disabled={busy || isLocked}
           />
           <span
-            className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 ${
+            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
               checked
                 ? `${checkBg} text-white shadow-xs`
                 : 'bg-slate-100 border-slate-300'
             }`}
-            title={checked ? 'Confirmed' : 'Select member from list to confirm'}
+            title={checked ? 'Confirmed' : 'Select member to confirm'}
           >
-            {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+            {checked && <Check className="w-3 h-3 stroke-[3]" />}
           </span>
         </div>
-      )}
-
-      {/* Stamp right under Name */}
-      {checked && checkedAt ? (
-        <p className="text-[10px] font-bold text-emerald-700 flex items-center gap-1 truncate">
-          <Clock className="w-3 h-3 shrink-0" />
-          {formatStamp(checkedAt)}
-        </p>
-      ) : (
-        <p className="text-[10px] font-bold text-slate-500 truncate">No stamp yet</p>
       )}
     </div>
   );

@@ -658,7 +658,7 @@ export const MissionView: React.FC<MissionViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {pagination.pageItems.map(({ member, stats, academy }) => {
+                  {pagination.pageItems.map(({ member, stats, academy }, rowIdx) => {
                     const f = getMemberHierarchyFields(member, fullHierarchy);
                     const checked = selectedIds.has(member.id);
                     const shownOrder = displayOrderById[member.id];
@@ -669,13 +669,19 @@ export const MissionView: React.FC<MissionViewProps> = ({
                           checked ? 'bg-amber-50/60' : ''
                         }`}
                       >
-                        <td className="sticky left-0 z-20 bg-white px-2.5 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleSelect(member.id)}
-                            className="w-3.5 h-3.5 accent-amber-500 cursor-pointer"
-                          />
+                        <td className="sticky left-0 z-20 bg-white px-1.5 py-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => toggleSelect(member.id)}
+                            title={checked ? 'Selected (click to unselect)' : 'Click to select'}
+                            className={`min-w-[22px] h-5 px-1 mx-auto rounded-md text-[10px] font-extrabold tabular-nums flex items-center justify-center cursor-pointer border transition-all ${
+                              checked
+                                ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                                : 'bg-purple-50 border-purple-200 text-indigo-900 hover:border-amber-400'
+                            }`}
+                          >
+                            {pagination.startIdx + rowIdx + 1}
+                          </button>
                         </td>
                         <td className="sticky left-9 z-10 bg-white px-3 py-2 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
                           <button

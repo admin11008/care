@@ -18,6 +18,11 @@ import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import {
+  ELOHIM_SECTIONS,
+  PREACHING_ACADEMY_SECTIONS,
+  type AcademySectionDef,
+} from '../utils/academies';
+import {
   Award,
   BookOpen,
   Check,
@@ -35,12 +40,7 @@ interface AcademyViewProps {
   scope: ScopeSelection;
 }
 
-interface AcademySection {
-  id: string;
-  label: string;
-  shortLabel: string;
-  items: { key: string; label: string }[];
-}
+type AcademySection = AcademySectionDef;
 
 const SLOTS: { key: AcademySlotKey; label: string; short: string; accent: string; checkBg: string }[] = [
   { key: 'm1', label: 'Member 1', short: 'M1', accent: 'border-pink-200 bg-pink-50/40', checkBg: 'bg-pink-500 border-pink-500' },
@@ -49,37 +49,6 @@ const SLOTS: { key: AcademySlotKey; label: string; short: string; accent: string
   { key: 'sj', label: 'Saengdonim / Jibsanim', short: 'S/J', accent: 'border-amber-200 bg-amber-50/40', checkBg: 'bg-amber-500 border-amber-500' },
   { key: 'ov', label: 'Overseer', short: 'OV', accent: 'border-emerald-200 bg-emerald-50/40', checkBg: 'bg-emerald-500 border-emerald-500' },
 ];
-
-const ELOHIM_SECTIONS: AcademySection[] = [
-  ...Array.from({ length: 5 }, (_, lvlIdx) => ({
-    id: `L${lvlIdx + 1}`,
-    label: `Level ${lvlIdx + 1}`,
-    shortLabel: `L${lvlIdx + 1}`,
-    items: Array.from({ length: 10 }, (_, sIdx) => ({
-      key: `L${lvlIdx + 1}_S${sIdx + 1}`,
-      label: `Subject ${sIdx + 1}`,
-    })),
-  })),
-  {
-    id: 'SM',
-    label: 'Staff of Moses',
-    shortLabel: 'Staff of Moses',
-    items: Array.from({ length: 20 }, (_, sIdx) => ({
-      key: `SM_S${sIdx + 1}`,
-      label: `Subject ${sIdx + 1}`,
-    })),
-  },
-];
-
-const PREACHING_ACADEMY_SECTIONS: AcademySection[] = Array.from({ length: 12 }, (_, bIdx) => ({
-  id: `B${bIdx + 1}`,
-  label: `Book ${bIdx + 1}`,
-  shortLabel: `B${bIdx + 1}`,
-  items: Array.from({ length: 10 }, (_, sIdx) => ({
-    key: `B${bIdx + 1}_S${sIdx + 1}`,
-    label: `Subject ${sIdx + 1}`,
-  })),
-}));
 
 function formatStamp(ts?: number | null): string {
   if (!ts) return '';
@@ -734,22 +703,24 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                         allDone ? 'border-emerald-300 bg-emerald-50/30' : ''
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
                           <span
-                            className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${
+                            className={`px-2.5 py-1 rounded-xl text-xs font-extrabold leading-snug ${
                               allDone
                                 ? 'bg-emerald-500 text-white'
-                                : 'bg-purple-100 text-violet-800'
+                                : 'bg-purple-100 text-violet-900'
                             }`}
                           >
-                            {`${activeSection.label} · ${item.label}`}
+                            {mode === 'elohim'
+                              ? item.label
+                              : `${activeSection.label} · ${item.label}`}
                           </span>
-                          <span className="text-[11px] font-extrabold text-slate-500">
+                          <span className="text-[11px] font-extrabold text-slate-500 shrink-0">
                             {doneCount} / {SLOTS.length} ({itemPct}%)
                           </span>
                         </div>
-                        <div className="w-24 sm:w-32 h-2 rounded-full bg-purple-100 overflow-hidden">
+                        <div className="w-full sm:w-32 h-2 rounded-full bg-purple-100 overflow-hidden shrink-0">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${
                               allDone

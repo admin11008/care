@@ -5,6 +5,7 @@ import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
 import type { InputSubTab, Member, MemberAcademyRecord, MemberMonthRecord } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks, shiftMonthKey } from '../utils/calendar';
+import { isPreachingPresent } from '../utils/preachingCodes';
 import { fastCacheSync } from '../utils/fastCache';
 import {
   ELOHIM_SECTIONS,
@@ -46,7 +47,7 @@ interface AnalyticsViewProps {
   onCategoryChange: (next: InputSubTab) => void;
 }
 
-type CompareMode = 'prev' | '3m' | '6m' | 'year' | 'custom';
+type CompareMode = 'weeks' | 'prev' | '3m' | '6m' | 'year' | 'custom';
 
 interface MemberListModalState {
   title: string;
@@ -407,7 +408,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [cmpYear, cmpMon] = customCompareMonth.split('-');
 
   const trendMonthKeys = useMemo(() => {
-    if (compareMode === 'prev') return [shiftMonthKey(baseMonth, -1), baseMonth];
+    if (compareMode === 'weeks' || compareMode === 'prev') return [shiftMonthKey(baseMonth, -1), baseMonth];
     if (compareMode === 'custom') return [customCompareMonth, baseMonth];
     if (compareMode === '3m') return [-2, -1, 0].map((d) => shiftMonthKey(baseMonth, d));
     if (compareMode === '6m') return [-5, -4, -3, -2, -1, 0].map((d) => shiftMonthKey(baseMonth, d));
@@ -752,6 +753,81 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
   const compareLabel = `${monthShortLabel(compareMonthKey)} → ${monthShortLabel(baseMonth)}`;
 
+  // Week-by-week (W1..W5) comparison across Base Month vs Compare Month for ALL monthly categories!
+  const weeklyCompareRows = useMemo(() => {
+    if (!isMonthly) return [];
+    const baseWeeks = getMonthWeeks(baseMonth);
+    const baseDays = getDaysInMonth(baseMonth);
+    const cmpWeeks = getMonthWeeks(compareMonthKey);
+    const cmpDays = getDaysInMonth(compareMonthKey);
+    const baseRecs = getRecMap(baseMonth);
+    const cmpRecs = getRecMap(compareMonthKey);
+
+    const weekDayNumbers = (rangeLabel: string, maxDay: number): number[] => {
+      const m = rangeLabel.match(/(\d+)[–-](\d+)/);
+      if (!m) return [];
+      const start = Math.max(1, Number(m[1]));
+      const end = Math.min(maxDay, Number(m[2]));
+      const days: number[] = [];
+      for (let d = start; d <= end; d++) days.push(d);
+      return days;
+    };
+
+    const getHaveMembersForWeek = (
+      recMap: Record<string, MemberMonthRecord>,
+      weeksList: ReturnType<typeof getMonthWeeks>,
+      maxDays: number,
+      idx: number
+    ): Member[] => {
+      const w = weeksList[idx];
+      if (!w) return [];
+      const pDays = category === 'preaching' ? weekDayNumbers(w.rangeLabel, maxDays) : [];
+      const have: Member[] = [];
+      for (const m of scopedMembers) {
+        const rec = recMap[m.id];
+        if (!rec) continue;
+        if (category === 'attendance') {
+          const st = computeMemberStats(rec, weeksList, maxDays);
+          if ((st.weeklyAttendanceCounts[idx] ?? 0) >= 1) have.push(m);
+        } else if (category === 'sabbath_school') {
+          if (w.saturdayDate && rec.sabbathSchool?.[w.weekKey]) have.push(m);
+        } else if (category === 'tithe') {
+          if (rec.tithe?.[w.weekKey]) have.push(m);
+        } else if (category === 'preaching') {
+          const active = pDays.some((d) => {
+            const entry = rec.preaching?.[String(d)];
+            return (
+              entry &&
+              (isPreachingPresent(entry.M) ||
+                isPreachingPresent(entry.A) ||
+                isPreachingPresent(entry.E))
+            );
+          });
+          if (active) have.push(m);
+        } else if (category === 'visit') {
+          const v = rec.visits?.[w.weekKey];
+          if (v && (v.visitor1?.trim() || v.visitor2?.trim() || v.visitor3?.trim() || v.subject?.trim() || v.unityVisit)) {
+            have.push(m);
+          }
+        }
+      }
+      return have;
+    };
+
+    return baseWeeks.map((bw, idx) => {
+      const have = getHaveMembersForWeek(baseRecs, baseWeeks, baseDays, idx);
+      const cmpHave = getHaveMembersForWeek(cmpRecs, cmpWeeks, cmpDays, idx);
+      return {
+        weekKey: bw.weekKey,
+        label: bw.label,
+        shortLabel: bw.shortLabel,
+        rangeLabel: bw.rangeLabel,
+        have,
+        cmpHaveCount: cmpHave.length,
+      };
+    });
+  }, [isMonthly, baseMonth, compareMonthKey, scopedMembers, monthCache, recordsByMember, globalMonthKey, category]);
+
   const modalFilteredMembers = useMemo(() => {
     if (!modal) return [];
     const list = modalTab === 'have' ? modal.haveMembers : modal.missingMembers;
@@ -836,6 +912,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             <div className="flex flex-wrap items-center gap-1">
               {(
                 [
+                  { id: 'weeks', label: 'Weeks' },
                   { id: 'prev', label: 'vs Prev' },
                   { id: '3m', label: '3 Months' },
                   { id: '6m', label: '6 Months' },
@@ -888,6 +965,61 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* WEEKS COMPARISON PANEL (W1..W5 vs Compare Month same week!) */}
+      {isMonthly && compareMode === 'weeks' && (
+        <div className="care-card rounded-3xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-black">
+              Week-by-Week Comparison ({monthShortLabel(compareMonthKey)} → {monthShortLabel(baseMonth)})
+            </h3>
+            <span className="text-[10px] font-extrabold text-slate-500">
+              Tap any Have / No pill for member names list
+            </span>
+          </div>
+
+          <TrendBarChart
+            points={weeklyCompareRows.map((w) => ({ label: w.shortLabel, value: w.have.length }))}
+            color="#6d28d9"
+          />
+
+          <div className="space-y-2">
+            {weeklyCompareRows.map((w) => (
+              <MemberPairRow
+                key={w.weekKey}
+                label={`${w.label} (${w.rangeLabel})`}
+                sublabel={`Compare month same week: ${w.cmpHaveCount} (${pct(w.cmpHaveCount, totalM)}%)`}
+                haveCount={w.have.length}
+                total={totalM}
+                compareHave={w.cmpHaveCount}
+                barCls={rankingLabels.bar}
+                haveLabel={rankingLabels.have}
+                missingLabel={rankingLabels.miss}
+                onClickHave={() =>
+                  openList(
+                    `${w.label} · ${monthShortLabel(baseMonth)}`,
+                    w.have,
+                    scopedMembers,
+                    rankingLabels.have,
+                    rankingLabels.miss,
+                    'have'
+                  )
+                }
+                onClickMissing={() =>
+                  openList(
+                    `${w.label} · ${monthShortLabel(baseMonth)}`,
+                    w.have,
+                    scopedMembers,
+                    rankingLabels.have,
+                    rankingLabels.miss,
+                    'missing'
+                  )
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Sub-list Tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">

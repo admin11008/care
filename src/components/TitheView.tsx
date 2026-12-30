@@ -176,8 +176,8 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
               menuTitle="Tithe Filter"
               options={[
                 { value: 'all', label: 'All Status' },
-                { value: 'paid', label: 'Tither', sublabel: 'Paid at least 1 week' },
-                { value: 'unpaid', label: 'Non Tither', sublabel: '0 weeks paid' },
+                { value: 'paid', label: 'Tither' },
+                { value: 'unpaid', label: 'Non Tither' },
               ]}
             />
           </div>
@@ -193,8 +193,8 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                 { value: 'format', label: 'Format Order' },
                 { value: 'name_asc', label: 'Name A → Z' },
                 { value: 'name_desc', label: 'Name Z → A' },
-                { value: 'weeks_desc', label: 'Most Weeks Paid' },
-                { value: 'weeks_asc', label: 'Least Weeks Paid' },
+                { value: 'weeks_desc', label: 'Most Weeks' },
+                { value: 'weeks_asc', label: 'Least Weeks' },
               ]}
             />
           </div>

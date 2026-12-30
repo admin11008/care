@@ -361,6 +361,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [compareMode, setCompareMode] = useState<CompareMode>('prev');
   const [customCompareMonth, setCustomCompareMonth] = useState(() => shiftMonthKey(globalMonthKey, -1));
   const [subTab, setSubTab] = useState<string>('overview');
+  const [rankBy, setRankBy] = useState<'zion' | 'age' | 'group' | 'unit'>('zion');
+  const [rankDir, setRankDir] = useState<'top' | 'lower'>('top');
   const [monthCache, setMonthCache] = useState<Record<string, Record<string, MemberMonthRecord>>>({});
   const fetchedMonthsRef = useRef<Set<string>>(new Set());
   const [loadingCount, setLoadingCount] = useState(0);
@@ -638,7 +640,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         { id: 'overview', label: 'Done / Missing' },
         { id: 'codes', label: 'Code Groups' },
         { id: 'reasons', label: 'Reasons' },
-        { id: 'units', label: 'By Unit' },
+        { id: 'ranking', label: 'Top / Lower Ranking' },
         { id: 'compare', label: 'Compare Trend' },
       ];
     }
@@ -647,7 +649,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         { id: 'overview', label: 'Done / Missing' },
         { id: 'codes', label: 'Code Groups' },
         { id: 'mae', label: 'M / A / E' },
-        { id: 'units', label: 'By Unit' },
+        { id: 'ranking', label: 'Top / Lower Ranking' },
         { id: 'compare', label: 'Compare Trend' },
       ];
     }
@@ -655,14 +657,97 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       return [
         { id: 'overview', label: 'Sections (Members)' },
         { id: 'brackets', label: 'Progress %' },
-        { id: 'units', label: 'By Unit' },
+        { id: 'ranking', label: 'Top / Lower Ranking' },
       ];
     }
     return [
       { id: 'overview', label: 'Done / Missing' },
-      { id: 'units', label: 'By Unit' },
+      { id: 'ranking', label: 'Top / Lower Ranking' },
       { id: 'compare', label: 'Compare Trend' },
     ];
+  }, [category]);
+
+  // Unified Zion / Age / Group / Unit Top & Lower Ranking for the active category!
+  const rankingRows = useMemo(() => {
+    const groups = new Map<string, { label: string; members: Member[] }>();
+    scopedMembers.forEach((m) => {
+      const f = getMemberHierarchyFields(m, fullHierarchy);
+      let key = '';
+      let label = '';
+      if (rankBy === 'zion') {
+        key = m.areaId || f.area;
+        label = f.area;
+      } else if (rankBy === 'age') {
+        key = f.age;
+        label = f.age;
+      } else if (rankBy === 'group') {
+        const g = stripPrefixNum(f.group);
+        key = `${f.area}|${f.age}|${g}`;
+        label = `${f.area} · ${f.age} · G${g}`;
+      } else {
+        const g = stripPrefixNum(f.group);
+        const u = stripPrefixNum(f.unit);
+        key = m.unitId || `${f.area}|${f.age}|${g}|${u}`;
+        label = `${f.area} · ${f.age} · G${g} · U${u}`;
+      }
+      const entry = groups.get(key) || { label, members: [] };
+      entry.members.push(m);
+      groups.set(key, entry);
+    });
+
+    const isHave = (m: Member): boolean => {
+      if (category === 'attendance') return baseSnap.att1W.some((x) => x.id === m.id);
+      if (category === 'sabbath_school') return baseSnap.ssAny.some((x) => x.id === m.id);
+      if (category === 'tithe') return baseSnap.tithers.some((x) => x.id === m.id);
+      if (category === 'preaching') return baseSnap.pActive.some((x) => x.id === m.id);
+      if (category === 'visit') return baseSnap.vVisited.some((x) => x.id === m.id);
+      const field = category === 'elohim' ? 'elohim' : 'preachingAcademy';
+      const sections = category === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
+      const map = academiesByMember[m.id]?.[field] || {};
+      for (const sec of sections) {
+        for (const item of sec.items) {
+          const slots = map[item.key];
+          if (slots && ACADEMY_SLOT_KEYS.some((sk) => slots[sk]?.checked)) return true;
+        }
+      }
+      return false;
+    };
+
+    // O(1) lookup set instead of .some() per member
+    const haveIdSet = new Set<string>();
+    if (category === 'attendance') baseSnap.att1W.forEach((x) => haveIdSet.add(x.id));
+    else if (category === 'sabbath_school') baseSnap.ssAny.forEach((x) => haveIdSet.add(x.id));
+    else if (category === 'tithe') baseSnap.tithers.forEach((x) => haveIdSet.add(x.id));
+    else if (category === 'preaching') baseSnap.pActive.forEach((x) => haveIdSet.add(x.id));
+    else if (category === 'visit') baseSnap.vVisited.forEach((x) => haveIdSet.add(x.id));
+    else scopedMembers.forEach((m) => { if (isHave(m)) haveIdSet.add(m.id); });
+
+    const list = Array.from(groups.entries()).map(([id, entry]) => {
+      const haveMembers = entry.members.filter((m) => haveIdSet.has(m.id));
+      const p = pct(haveMembers.length, entry.members.length);
+      return { id, label: entry.label, members: entry.members, haveMembers, pct: p };
+    });
+
+    list.sort((a, b) => {
+      if (a.pct !== b.pct) return rankDir === 'top' ? b.pct - a.pct : a.pct - b.pct;
+      if (a.haveMembers.length !== b.haveMembers.length) {
+        return rankDir === 'top'
+          ? b.haveMembers.length - a.haveMembers.length
+          : a.haveMembers.length - b.haveMembers.length;
+      }
+      return a.label.localeCompare(b.label);
+    });
+    return list;
+  }, [scopedMembers, fullHierarchy, rankBy, rankDir, category, baseSnap, academiesByMember]);
+
+  const rankingLabels = useMemo(() => {
+    if (category === 'attendance') return { have: '1W+', miss: '0W', bar: 'bg-violet-600' };
+    if (category === 'sabbath_school') return { have: '1W+', miss: '0W', bar: 'bg-emerald-600' };
+    if (category === 'tithe') return { have: 'Tithers', miss: 'Non-Tithers', bar: 'bg-amber-500' };
+    if (category === 'preaching') return { have: 'Active', miss: '0d', bar: 'bg-sky-600' };
+    if (category === 'elohim') return { have: 'Started', miss: '0%', bar: 'bg-indigo-600' };
+    if (category === 'preaching_academy') return { have: 'Started', miss: '0%', bar: 'bg-teal-600' };
+    return { have: 'Visited', miss: '0', bar: 'bg-pink-600' };
   }, [category]);
 
   const compareLabel = `${monthShortLabel(compareMonthKey)} → ${monthShortLabel(baseMonth)}`;
@@ -1161,6 +1246,119 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <TrendBarChart points={trendSnaps.map((t) => ({ label: t.label, value: t.snap.vVisited.length }))} color="#e11d48" />
             </div>
           )}
+        </div>
+      )}
+
+      {/* UNIFIED TOP & LOWER RANKING (Zion / Age / Group / Unit) FOR ALL 7 CATEGORIES */}
+      {subTab === 'ranking' && (
+        <div className="care-card rounded-3xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  { id: 'zion', label: 'Zion' },
+                  { id: 'age', label: 'Age' },
+                  { id: 'group', label: 'Group' },
+                  { id: 'unit', label: 'Unit' },
+                ] as { id: 'zion' | 'age' | 'group' | 'unit'; label: string }[]
+              ).map((dim) => (
+                <button
+                  key={dim.id}
+                  type="button"
+                  onClick={() => setRankBy(dim.id)}
+                  className={`px-3 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer ${
+                    rankBy === dim.id
+                      ? 'bg-indigo-950 border-amber-400 text-amber-200 shadow-xs'
+                      : 'bg-purple-50 border-purple-200 text-indigo-950 hover:border-amber-400'
+                  }`}
+                >
+                  {dim.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setRankDir('top')}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                  rankDir === 'top'
+                    ? 'bg-emerald-600 border-emerald-700 text-white shadow-xs'
+                    : 'bg-white border-purple-200 text-slate-700'
+                }`}
+              >
+                <ArrowUp className="w-3 h-3" />
+                Top Ranking
+              </button>
+              <button
+                type="button"
+                onClick={() => setRankDir('lower')}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                  rankDir === 'lower'
+                    ? 'bg-rose-600 border-rose-700 text-white shadow-xs'
+                    : 'bg-white border-purple-200 text-slate-700'
+                }`}
+              >
+                <ArrowDown className="w-3 h-3" />
+                Lower Ranking
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {rankingRows.map((row, idx) => {
+              const rankBadgeCls =
+                rankDir === 'top' && idx === 0
+                  ? 'bg-amber-400 border-amber-600 text-indigo-950'
+                  : rankDir === 'top' && idx === 1
+                  ? 'bg-slate-200 border-slate-500 text-slate-900'
+                  : rankDir === 'top' && idx === 2
+                  ? 'bg-orange-200 border-orange-500 text-orange-950'
+                  : rankDir === 'lower' && idx < 3
+                  ? 'bg-rose-100 border-rose-500 text-rose-900'
+                  : 'bg-purple-50 border-purple-300 text-indigo-950';
+              return (
+                <div key={row.id} className="flex items-start gap-2">
+                  <span
+                    className={`min-w-[26px] h-6 mt-2.5 px-1 rounded-lg border-2 text-[11px] font-black tabular-nums flex items-center justify-center shrink-0 ${rankBadgeCls}`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <MemberPairRow
+                      label={row.label}
+                      sublabel={`${row.members.length} members`}
+                      haveCount={row.haveMembers.length}
+                      total={row.members.length}
+                      barCls={rankingLabels.bar}
+                      haveLabel={rankingLabels.have}
+                      missingLabel={rankingLabels.miss}
+                      onClickHave={() =>
+                        openList(
+                          row.label,
+                          row.haveMembers,
+                          row.members,
+                          rankingLabels.have,
+                          rankingLabels.miss,
+                          'have'
+                        )
+                      }
+                      onClickMissing={() =>
+                        openList(
+                          row.label,
+                          row.haveMembers,
+                          row.members,
+                          rankingLabels.have,
+                          rankingLabels.miss,
+                          'missing'
+                        )
+                      }
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

@@ -7,7 +7,7 @@ interface StickyTableScrollProps {
 
 /**
  * High-performance wrapper for wide horizontal-scrolling tables:
- * 1) Always-visible sticky royal-gold horizontal scrollbar at bottom of viewport.
+ * 1) Always-visible sticky native horizontal scrollbar at bottom of viewport.
  * 2) Zero-thrash window-level sticky `<thead>` floating synced 1:1 with horizontal scroll.
  */
 export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
@@ -132,7 +132,7 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
         <div
           ref={proxyRef}
           onScroll={handleProxyScroll}
-          className="overflow-x-auto care-scroll care-sticky-hbar py-1 px-1"
+          className="overflow-x-auto care-sticky-hbar"
           aria-label="Horizontal table scrollbar"
         >
           <div ref={innerRef} style={{ height: '1px' }} />

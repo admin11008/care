@@ -153,7 +153,7 @@ export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
       onTouchMove={pauseBriefly}
       onWheel={pauseBriefly}
       onPointerDown={pauseBriefly}
-      className={`overflow-x-auto no-scrollbar scroll-auto ${className}`}
+      className={`overflow-x-auto scroll-auto ${className}`}
     >
       {children}
     </div>

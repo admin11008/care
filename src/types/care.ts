@@ -149,6 +149,24 @@ export interface LeaderAssignment {
 
 export type UserRole = 'admin' | 'leader' | 'pending';
 
+export type InputWindowMode =
+  | 'full_past'
+  | 'selected_dates'
+  | 'selected_month'
+  | 'only_this_month'
+  | 'last_and_this_week'
+  | 'this_week'
+  | 'today';
+
+export interface InputWindowRule {
+  mode: InputWindowMode;
+  startDate?: string; // YYYY-MM-DD (used when mode === 'selected_dates')
+  endDate?: string;   // YYYY-MM-DD (used when mode === 'selected_dates')
+  monthKey?: string;  // YYYY-MM (used when mode === 'selected_month')
+  updatedAt?: number;
+  updatedBy?: string;
+}
+
 export interface CareUser {
   uid: string;
   email: string;
@@ -160,6 +178,7 @@ export interface CareUser {
   assignments: LeaderAssignment[];
   linkedMemberId?: string; // Attached member record ID in `members` collection
   linkedMemberName?: string; // Cached display name from the attached member record
+  inputRule?: InputWindowRule; // Optional per-leader override (inherits global config/inputWindow)
   status: 'active' | 'inactive';
   lastActiveAt?: number;
   createdAt?: number;

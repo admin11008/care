@@ -17,12 +17,14 @@ import type {
   CareUser,
   GroupNode,
   HierarchyState,
+  InputWindowRule,
   Member,
   MemberAcademyRecord,
   MemberMonthRecord,
   ProjectNode,
   UnitNode,
 } from '../types/care';
+import { DEFAULT_INPUT_WINDOW_RULE, resolveEffectiveInputRule } from '../utils/inputWindow';
 import { formatMonthKey, shiftMonthKey } from '../utils/calendar';
 import {
   BIG_HIERARCHY_TTL_MS,
@@ -54,6 +56,8 @@ interface CareContextValue {
   prevRecordsByMember: Record<string, MemberMonthRecord>;
   academiesByMember: Record<string, MemberAcademyRecord>;
   allUsers: CareUser[];
+  globalInputRule: InputWindowRule;
+  effectiveInputRule: InputWindowRule;
   refreshHierarchy: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -115,6 +119,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }>({ groups: [], units: [] });
 
   const [allUsers, setAllUsers] = useState<CareUser[]>([]);
+  const [globalInputRule, setGlobalInputRule] = useState<InputWindowRule>(DEFAULT_INPUT_WINDOW_RULE);
   const [dataLoading, setDataLoading] = useState<boolean>(
     () => fastCacheSync.getMembers().length === 0 && fastCacheSync.getProjects().length === 0
   );
@@ -488,6 +493,34 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsub();
   }, [hasFirebaseAuth, careUser?.role]);
 
+  // 5. Global Input Window Rule Listener (Real-time for all active staff!)
+  useEffect(() => {
+    if (!canSyncFirestore) return;
+    const unsub = onSnapshot(
+      doc(db, 'config', 'inputWindow'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as InputWindowRule;
+          if (data?.mode) {
+            setGlobalInputRule(data);
+            return;
+          }
+        }
+        setGlobalInputRule(DEFAULT_INPUT_WINDOW_RULE);
+      },
+      () => {
+        // Default safely to This Week if doc not created yet
+        setGlobalInputRule(DEFAULT_INPUT_WINDOW_RULE);
+      }
+    );
+    return () => unsub();
+  }, [canSyncFirestore]);
+
+  const effectiveInputRule = useMemo(
+    () => resolveEffectiveInputRule(careUser, globalInputRule),
+    [careUser, globalInputRule]
+  );
+
   const fullHierarchy = useMemo<HierarchyState>(() => {
     const base: HierarchyState = {
       projects,
@@ -531,6 +564,8 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       prevRecordsByMember,
       academiesByMember,
       allUsers,
+      globalInputRule,
+      effectiveInputRule,
       refreshHierarchy: fetchBigHierarchy,
       logout,
     }),
@@ -548,6 +583,8 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       prevRecordsByMember,
       academiesByMember,
       allUsers,
+      globalInputRule,
+      effectiveInputRule,
       fetchBigHierarchy,
       logout,
     ]

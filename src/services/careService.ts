@@ -16,6 +16,7 @@ import type {
   AttendanceSlot,
   CareUser,
   HierarchyLevel,
+  InputWindowRule,
   LeaderAssignment,
   Member,
   MemberPhoto,
@@ -448,6 +449,7 @@ export async function updateUserAccess(
     assignments?: LeaderAssignment[];
     linkedMemberId?: string;
     linkedMemberName?: string;
+    inputRule?: InputWindowRule | null;
     status?: CareUser['status'];
   }
 ): Promise<void> {
@@ -456,7 +458,55 @@ export async function updateUserAccess(
     patch.linkedMemberId = deleteField();
     patch.linkedMemberName = deleteField();
   }
+  if (updates.inputRule === null) {
+    patch.inputRule = deleteField();
+  } else if (updates.inputRule) {
+    const cleanRule: Record<string, unknown> = { mode: updates.inputRule.mode };
+    if (updates.inputRule.mode === 'selected_dates') {
+      if (updates.inputRule.startDate) cleanRule.startDate = updates.inputRule.startDate;
+      if (updates.inputRule.endDate) cleanRule.endDate = updates.inputRule.endDate;
+    }
+    if (updates.inputRule.mode === 'selected_month' && updates.inputRule.monthKey) {
+      cleanRule.monthKey = updates.inputRule.monthKey;
+    }
+    cleanRule.updatedAt = Date.now();
+    patch.inputRule = cleanRule;
+  }
   await updateDoc(doc(db, 'users', targetUid), patch);
+}
+
+export async function saveGlobalInputWindow(
+  rule: InputWindowRule,
+  uid: string
+): Promise<void> {
+  const cleanRule: Record<string, unknown> = {
+    mode: rule.mode,
+    updatedAt: Date.now(),
+    updatedBy: uid,
+  };
+  if (rule.mode === 'selected_dates') {
+    if (rule.startDate) cleanRule.startDate = rule.startDate;
+    if (rule.endDate) cleanRule.endDate = rule.endDate;
+  }
+  if (rule.mode === 'selected_month' && rule.monthKey) {
+    cleanRule.monthKey = rule.monthKey;
+  }
+  await setDoc(doc(db, 'config', 'inputWindow'), cleanRule);
+}
+
+export async function applyInputRuleToAllLeaders(
+  rule: InputWindowRule,
+  leaderUids: string[],
+  adminUid: string
+): Promise<void> {
+  await saveGlobalInputWindow(rule, adminUid);
+  for (let i = 0; i < leaderUids.length; i += 400) {
+    const batch = writeBatch(db);
+    leaderUids.slice(i, i + 400).forEach((uid) => {
+      batch.update(doc(db, 'users', uid), { inputRule: deleteField() });
+    });
+    await batch.commit();
+  }
 }
 
 /**

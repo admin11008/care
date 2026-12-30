@@ -8,6 +8,8 @@ import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { LeaderInputAccessBadge } from './InputWindowControl';
+import { getWeekEditStatus } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -22,7 +24,16 @@ type TitheFilter = 'all' | 'paid' | 'unpaid';
 type SortBy = 'format' | 'name_asc' | 'name_desc' | 'weeks_desc' | 'weeks_asc';
 
 export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
-  const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
+  const {
+    careUser,
+    monthKey,
+    scopedHierarchy,
+    fullHierarchy,
+    recordsByMember,
+    globalInputRule,
+    effectiveInputRule,
+  } = useCare();
+  const isAdmin = careUser?.role === 'admin';
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<TitheFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -123,6 +134,8 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
 
   const handleToggle = async (member: Member, weekKey: string, current: boolean) => {
     if (!careUser) return;
+    const wk = weeks.find((w) => w.weekKey === weekKey);
+    if (wk && !getWeekEditStatus(wk, monthKey, careUser, globalInputRule).allowed) return;
     const k = `${member.id}_${weekKey}`;
     setBusyKey(k);
     try {
@@ -134,6 +147,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
 
   return (
     <div className="space-y-4">
+      <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
       {/* KPI Cards */}
       <div className="grid grid-cols-3 gap-3">
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-amber-500">
@@ -277,15 +291,21 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
                       {weeks.map((w) => {
                         const checked = Boolean(record?.tithe?.[w.weekKey]);
                         const busy = busyKey === `${member.id}_${w.weekKey}`;
+                        const wkSt = getWeekEditStatus(w, monthKey, careUser, globalInputRule);
                         return (
                           <td key={w.weekKey} className="px-2 py-2.5 text-center">
                             <button
                               type="button"
-                              disabled={busy}
-                              onClick={() => handleToggle(member, w.weekKey, checked)}
-                              className={`w-7 h-7 rounded-xl border-2 flex items-center justify-center mx-auto transition-all cursor-pointer ${
+                              disabled={busy || !wkSt.allowed}
+                              title={!wkSt.allowed ? wkSt.reason : checked ? 'Tither (click to uncheck)' : 'Click to mark Tither'}
+                              onClick={() => wkSt.allowed && handleToggle(member, w.weekKey, checked)}
+                              className={`w-7 h-7 rounded-xl border-2 flex items-center justify-center mx-auto transition-all ${
+                                !wkSt.allowed ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                              } ${
                                 checked
                                   ? 'bg-gradient-to-br from-emerald-500 to-teal-500 border-emerald-500 text-white shadow-sm scale-105'
+                                  : !wkSt.allowed
+                                  ? 'bg-slate-100 border-slate-300'
                                   : 'bg-white border-slate-400 hover:border-amber-500'
                               } ${busy ? 'opacity-50' : ''}`}
                             >
@@ -355,12 +375,17 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope }) => {
               <div className="flex items-center justify-between gap-1.5">
                 {weeks.map((w) => {
                   const checked = Boolean(record?.tithe?.[w.weekKey]);
+                  const wkSt = getWeekEditStatus(w, monthKey, careUser, globalInputRule);
                   return (
                     <button
                       key={w.weekKey}
                       type="button"
-                      onClick={() => handleToggle(member, w.weekKey, checked)}
-                      className={`flex-1 py-2 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer ${
+                      disabled={!wkSt.allowed}
+                      title={!wkSt.allowed ? wkSt.reason : undefined}
+                      onClick={() => wkSt.allowed && handleToggle(member, w.weekKey, checked)}
+                      className={`flex-1 py-2 rounded-xl border text-[11px] font-extrabold transition-all ${
+                        !wkSt.allowed ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                      } ${
                         checked
                           ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs'
                           : 'bg-white border-slate-200 text-slate-500 hover:border-amber-300'

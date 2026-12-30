@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { CuteSelect } from './CuteSelect';
 import { DriveSettingsPanel } from './DriveSettingsPanel';
+import { GlobalInputWindowCard, LeaderInputWindowRow } from './InputWindowControl';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import {
   createHierarchyNode,
@@ -72,7 +73,7 @@ function timeAgo(ts?: number): string {
 }
 
 export const AdminPanel: React.FC = () => {
-  const { careUser, fullHierarchy, allUsers } = useCare();
+  const { careUser, fullHierarchy, allUsers, globalInputRule } = useCare();
   const [subTab, setSubTabState] = useState<'structure' | 'leaders' | 'trash' | 'drive'>(() => {
     try {
       const saved = localStorage.getItem('care_admin_subtab');
@@ -1007,6 +1008,11 @@ export const AdminPanel: React.FC = () => {
       {/* SUB-TAB 2: LEADERS & PERMISSIONS */}
       {subTab === 'leaders' && (
         <div className="space-y-3">
+          <GlobalInputWindowCard
+            globalRule={globalInputRule}
+            leaderUsers={allUsers.filter((x) => x.role === 'leader')}
+            adminUid={careUser.uid}
+          />
           {allUsers.map((u) => {
             const isSelf = u.uid === careUser.uid;
             const isAppointing = appointingUid === u.uid;
@@ -1184,6 +1190,10 @@ export const AdminPanel: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {u.role !== 'admin' && (
+                  <LeaderInputWindowRow user={u} globalRule={globalInputRule} />
+                )}
 
                 {u.assignments?.length > 0 && (
                   <div className="flex flex-wrap gap-2 pt-2 border-t border-purple-50">

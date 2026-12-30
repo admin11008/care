@@ -24,6 +24,15 @@ rules_version = '2';
 //   - updatedAt: int (optional, >= 0)
 //   - updatedBy: string (optional, 0..128)
 //
+// Document ID: inputWindow (singleton)
+// Fields: (global default leader input access rule)
+//   - mode: string (required, enum: 'full_past' | 'selected_dates' | 'selected_month' | 'only_this_month' | 'last_and_this_week' | 'this_week' | 'today')
+//   - startDate: string (optional, 0..10, empty string or YYYY-MM-DD)
+//   - endDate: string (optional, 0..10, empty string or YYYY-MM-DD)
+//   - monthKey: string (optional, 0..7, empty string or YYYY-MM)
+//   - updatedAt: int (optional, >= 0)
+//   - updatedBy: string (optional, 0..128)
+//
 // Collection: users
 // Document ID: {uid} (Firebase Auth UID)
 // Fields:
@@ -40,6 +49,7 @@ rules_version = '2';
 //   - createdAt: int (optional, > 0, immutable)
 //   - linkedMemberId: string (optional, 0..128) - links account to corresponding record in members
 //   - linkedMemberName: string (optional, 0..120) - cached display name of linked member
+//   - inputRule: map | null (optional, validated by isValidInputWindow; admin-managed only)
 //
 // Collection: projects
 // Document ID: {projectId}
@@ -292,6 +302,42 @@ service cloud.firestore {
       return key is string && key.matches("^\\d{4}-(0[1-9]|1[0-2])$");
     }
 
+    function isValidInputWindow(data) {
+      return data is map &&
+        data.keys().hasOnly([
+          'mode',
+          'startDate',
+          'endDate',
+          'monthKey',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.keys().hasAll(['mode']) &&
+        data.mode in [
+          'full_past',
+          'selected_dates',
+          'selected_month',
+          'only_this_month',
+          'last_and_this_week',
+          'this_week',
+          'today'
+        ] &&
+        (!('startDate' in data) ||
+          (data.startDate is string &&
+           data.startDate.size() <= 10 &&
+           (data.startDate == '' || data.startDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
+        (!('endDate' in data) ||
+          (data.endDate is string &&
+           data.endDate.size() <= 10 &&
+           (data.endDate == '' || data.endDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
+        (!('monthKey' in data) ||
+          (data.monthKey is string &&
+           data.monthKey.size() <= 7 &&
+           (data.monthKey == '' || isValidMonthKey(data.monthKey)))) &&
+        isValidOptionalInt(data, 'updatedAt', 0) &&
+        isValidOptionalString(data, 'updatedBy', 0, 128);
+    }
+
     function isValidList(val, maxSize) {
       return val is list && val.size() <= maxSize;
     }
@@ -428,7 +474,8 @@ service cloud.firestore {
                'lastActiveAt',
                'createdAt',
                'linkedMemberId',
-               'linkedMemberName'
+               'linkedMemberName',
+               'inputRule'
              ]) &&
              hasRequiredFields(data, [
                'uid',
@@ -455,7 +502,10 @@ service cloud.firestore {
              isValidOptionalInt(data, 'lastActiveAt', 0) &&
              isValidOptionalInt(data, 'createdAt', 1) &&
              isValidOptionalString(data, 'linkedMemberId', 0, 128) &&
-             isValidOptionalString(data, 'linkedMemberName', 0, 120);
+             isValidOptionalString(data, 'linkedMemberName', 0, 120) &&
+             (!('inputRule' in data) ||
+               data.inputRule == null ||
+               isValidInputWindow(data.inputRule));
     }
 
     function isValidProject(data) {
@@ -738,6 +788,14 @@ service cloud.firestore {
       allow delete: if isActiveAdmin();
     }
 
+    // 1c. Singleton Global Default Leader Input Window Configuration
+    match /config/inputWindow {
+      allow read: if isActiveStaff();
+      allow create, update: if isActiveAdmin() &&
+        isValidInputWindow(request.resource.data);
+      allow delete: if isActiveAdmin();
+    }
+
     // 2. Users Collection (Contains PII: email)
     match /users/{uid} {
       // Strict PII protection: only the user themselves or an active admin may read.
@@ -756,7 +814,8 @@ service cloud.firestore {
            request.resource.data.canAddMembers == false &&
            (!('canSignSJ' in request.resource.data) || request.resource.data.canSignSJ == false) &&
            (!('linkedMemberId' in request.resource.data) || request.resource.data.linkedMemberId == '') &&
-           (!('linkedMemberName' in request.resource.data) || request.resource.data.linkedMemberName == '')) ||
+           (!('linkedMemberName' in request.resource.data) || request.resource.data.linkedMemberName == '') &&
+           !('inputRule' in request.resource.data)) ||
           (!appConfigExists() &&
            request.resource.data.role == 'admin' &&
            request.resource.data.canAddMembers == true)

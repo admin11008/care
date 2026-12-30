@@ -15,6 +15,8 @@ import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { LeaderInputAccessBadge } from './InputWindowControl';
+import { getDateEditStatus } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -36,7 +38,16 @@ type AttendanceFilter = 'all' | '0w' | '1w_plus' | '4w_plus' | 'exact_1' | 'exac
 type SortBy = 'format' | 'name_asc' | 'name_desc' | 'total_desc' | 'total_asc';
 
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
-  const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
+  const {
+    careUser,
+    monthKey,
+    scopedHierarchy,
+    fullHierarchy,
+    recordsByMember,
+    globalInputRule,
+    effectiveInputRule,
+  } = useCare();
+  const isAdmin = careUser?.role === 'admin';
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<AttendanceFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -188,6 +199,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     nextCode: number | null
   ) => {
     if (!careUser) return;
+    if (!getDateEditStatus(dateStr, careUser, globalInputRule).allowed) return;
     const key = `${member.id}_${dateStr}_${slot}`;
     setBusyKey(key);
     try {
@@ -205,6 +217,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     slotLabel: string,
     currentValue: AttendanceCellValue | undefined
   ) => {
+    if (!getDateEditStatus(dateStr, careUser, globalInputRule).allowed) return;
     const rect = e.currentTarget.getBoundingClientRect();
     setPickerState({
       member,
@@ -235,6 +248,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   return (
     <div className="space-y-4">
       {/* Top KPI Strip */}
+      <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-pink-500">
           <p className="text-[11px] font-bold text-slate-400 uppercase">Members</p>
@@ -452,16 +466,25 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                         const s2Val = satEntry?.S2;
                         const s3Val = satEntry?.S3;
                         const bg = weekBgPalette[wIdx % weekBgPalette.length];
+                        const tueStatus = w.tuesdayDate
+                          ? getDateEditStatus(w.tuesdayDate, careUser, globalInputRule)
+                          : { allowed: false, reason: '' };
+                        const satStatus = w.saturdayDate
+                          ? getDateEditStatus(w.saturdayDate, careUser, globalInputRule)
+                          : { allowed: false, reason: '' };
 
                         return (
                           <React.Fragment key={`${member.id}-${w.weekKey}`}>
                             <SlotCell
                               value={tueVal}
                               disabled={!w.tuesdayDate}
+                              locked={!tueStatus.allowed}
+                              lockReason={tueStatus.reason}
                               busy={busyKey === `${member.id}_${w.tuesdayDate}_T`}
                               cellClass={bg}
                               onClick={(e) =>
                                 w.tuesdayDate &&
+                                tueStatus.allowed &&
                                 openPicker(
                                   e,
                                   member,
@@ -475,10 +498,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                             <SlotCell
                               value={s1Val}
                               disabled={!w.saturdayDate}
+                              locked={!satStatus.allowed}
+                              lockReason={satStatus.reason}
                               busy={busyKey === `${member.id}_${w.saturdayDate}_S1`}
                               cellClass={bg}
                               onClick={(e) =>
                                 w.saturdayDate &&
+                                satStatus.allowed &&
                                 openPicker(
                                   e,
                                   member,
@@ -492,10 +518,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                             <SlotCell
                               value={s2Val}
                               disabled={!w.saturdayDate}
+                              locked={!satStatus.allowed}
+                              lockReason={satStatus.reason}
                               busy={busyKey === `${member.id}_${w.saturdayDate}_S2`}
                               cellClass={bg}
                               onClick={(e) =>
                                 w.saturdayDate &&
+                                satStatus.allowed &&
                                 openPicker(
                                   e,
                                   member,
@@ -509,10 +538,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                             <SlotCell
                               value={s3Val}
                               disabled={!w.saturdayDate}
+                              locked={!satStatus.allowed}
+                              lockReason={satStatus.reason}
                               busy={busyKey === `${member.id}_${w.saturdayDate}_S3`}
                               cellClass={`${bg} border-r`}
                               onClick={(e) =>
                                 w.saturdayDate &&
+                                satStatus.allowed &&
                                 openPicker(
                                   e,
                                   member,
@@ -625,6 +657,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                     const s1Val = satEntry?.S1;
                     const s2Val = satEntry?.S2;
                     const s3Val = satEntry?.S3;
+                    const tueOk = Boolean(
+                      w.tuesdayDate && getDateEditStatus(w.tuesdayDate, careUser, globalInputRule).allowed
+                    );
+                    const satOk = Boolean(
+                      w.saturdayDate && getDateEditStatus(w.saturdayDate, careUser, globalInputRule).allowed
+                    );
                     return (
                       <div
                         key={w.weekKey}
@@ -639,9 +677,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                           <MiniSlotBtn
                             label="T"
                             value={tueVal}
-                            disabled={!w.tuesdayDate}
+                            disabled={!w.tuesdayDate || !tueOk}
                             onClick={(e) =>
                               w.tuesdayDate &&
+                              tueOk &&
                               openPicker(
                                 e,
                                 member,
@@ -655,9 +694,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                           <MiniSlotBtn
                             label="S1"
                             value={s1Val}
-                            disabled={!w.saturdayDate}
+                            disabled={!w.saturdayDate || !satOk}
                             onClick={(e) =>
                               w.saturdayDate &&
+                              satOk &&
                               openPicker(
                                 e,
                                 member,
@@ -671,9 +711,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                           <MiniSlotBtn
                             label="S2"
                             value={s2Val}
-                            disabled={!w.saturdayDate}
+                            disabled={!w.saturdayDate || !satOk}
                             onClick={(e) =>
                               w.saturdayDate &&
+                              satOk &&
                               openPicker(
                                 e,
                                 member,
@@ -687,9 +728,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
                           <MiniSlotBtn
                             label="S3"
                             value={s3Val}
-                            disabled={!w.saturdayDate}
+                            disabled={!w.saturdayDate || !satOk}
                             onClick={(e) =>
                               w.saturdayDate &&
+                              satOk &&
                               openPicker(
                                 e,
                                 member,
@@ -873,10 +915,12 @@ const EmptyCard: React.FC = () => (
 const SlotCell: React.FC<{
   value: AttendanceSlotValue;
   disabled: boolean;
+  locked?: boolean;
+  lockReason?: string;
   busy: boolean;
   cellClass: string;
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
-}> = ({ value, disabled, busy, cellClass, onClick }) => {
+}> = ({ value, disabled, locked = false, lockReason, busy, cellClass, onClick }) => {
   const meta = getAttendanceCodeMeta(value);
   return (
     <td className={`px-1 py-1.5 text-center ${cellClass}`}>
@@ -885,12 +929,22 @@ const SlotCell: React.FC<{
       ) : (
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || locked}
           onClick={onClick}
-          title={meta ? `${meta.code}: ${meta.option.label}` : 'Click to select attendance code'}
-          className={`min-w-[40px] h-8 px-1.5 rounded-xl border-2 flex items-center justify-center mx-auto text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
+          title={
+            locked
+              ? lockReason || 'Locked'
+              : meta
+              ? `${meta.code}: ${meta.option.label}`
+              : 'Click to select attendance code'
+          }
+          className={`min-w-[40px] h-8 px-1.5 rounded-xl border-2 flex items-center justify-center mx-auto text-xs font-extrabold tabular-nums transition-all ${
+            locked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+          } ${
             meta
-              ? `${meta.group.cellCls} shadow-sm scale-[1.03]`
+              ? `${meta.group.cellCls} shadow-sm ${locked ? '' : 'scale-[1.03]'}`
+              : locked
+              ? 'bg-slate-100 border-slate-300 text-slate-400'
               : 'bg-white border-slate-400 text-slate-400 hover:border-amber-500 hover:bg-amber-50/40'
           } ${busy ? 'opacity-50' : ''}`}
         >

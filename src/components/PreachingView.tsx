@@ -13,6 +13,8 @@ import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { LeaderInputAccessBadge } from './InputWindowControl';
+import { getDateEditStatus } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -58,7 +60,16 @@ const COL_TINTS = [
 ];
 
 export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
-  const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
+  const {
+    careUser,
+    monthKey,
+    scopedHierarchy,
+    fullHierarchy,
+    recordsByMember,
+    globalInputRule,
+    effectiveInputRule,
+  } = useCare();
+  const isAdmin = careUser?.role === 'admin';
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<PreachingFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -211,6 +222,8 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     nextCode: number | null
   ) => {
     if (!careUser) return;
+    const dayIso = `${monthKey}-${String(day).padStart(2, '0')}`;
+    if (!getDateEditStatus(dayIso, careUser, globalInputRule).allowed) return;
     const key = `${member.id}_${day}_${slot}`;
     setBusyKey(key);
     try {
@@ -227,6 +240,8 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     slot: 'M' | 'A' | 'E',
     currentValue: PreachingSlotValue
   ) => {
+    const dayIso = `${monthKey}-${String(day).padStart(2, '0')}`;
+    if (!getDateEditStatus(dayIso, careUser, globalInputRule).allowed) return;
     const slotFull = slot === 'M' ? 'Morning' : slot === 'A' ? 'Afternoon' : 'Evening';
     setPickerState({
       member,
@@ -241,6 +256,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
   return (
     <div className="space-y-4">
       {/* KPI Cards */}
+      <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-amber-400">
           <p className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1">
@@ -516,6 +532,8 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                           const meta = getPreachingCodeMeta(rawVal);
                           const isLegacyTrue = rawVal === true;
                           const busy = busyKey === `${member.id}_${col.day}_${sr.slot}`;
+                          const dayIso = `${monthKey}-${String(col.day).padStart(2, '0')}`;
+                          const editSt = getDateEditStatus(dayIso, careUser, globalInputRule);
                           return (
                             <td
                               key={col.day}
@@ -523,20 +541,26 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
                             >
                               <button
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || !editSt.allowed}
                                 title={
-                                  meta
+                                  !editSt.allowed
+                                    ? editSt.reason || 'Locked'
+                                    : meta
                                     ? `${meta.code}: ${meta.option.label}`
                                     : isLegacyTrue
                                     ? 'Old tick (click to assign code number)'
                                     : 'Click to select preaching code'
                                 }
-                                onClick={(e) => openPicker(e, member, col.day, sr.slot, rawVal)}
-                                className={`min-w-[38px] h-7 px-1 rounded-lg border-2 flex items-center justify-center mx-auto text-[11px] font-extrabold tabular-nums transition-all cursor-pointer ${
+                                onClick={(e) => editSt.allowed && openPicker(e, member, col.day, sr.slot, rawVal)}
+                                className={`min-w-[38px] h-7 px-1 rounded-lg border-2 flex items-center justify-center mx-auto text-[11px] font-extrabold tabular-nums transition-all ${
+                                  !editSt.allowed ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                                } ${
                                   meta
                                     ? `${meta.group.cellCls} shadow-xs`
                                     : isLegacyTrue
                                     ? 'bg-emerald-600 border-emerald-700 text-white shadow-xs'
+                                    : !editSt.allowed
+                                    ? 'bg-slate-100 border-slate-300'
                                     : 'bg-white border-slate-400 hover:border-sky-500 hover:bg-sky-50/40'
                                 } ${busy ? 'opacity-50' : ''}`}
                               >

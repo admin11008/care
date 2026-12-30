@@ -9,6 +9,8 @@ import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from 
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
+import { LeaderInputAccessBadge } from './InputWindowControl';
+import { getWeekEditStatus } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -32,7 +34,16 @@ type VisitFilter = 'all' | 'visited' | 'not_visited' | 'unity';
 type SortBy = 'format' | 'name_asc' | 'name_desc' | 'visits_desc';
 
 export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
-  const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember } = useCare();
+  const {
+    careUser,
+    monthKey,
+    scopedHierarchy,
+    fullHierarchy,
+    recordsByMember,
+    globalInputRule,
+    effectiveInputRule,
+  } = useCare();
+  const isAdmin = careUser?.role === 'admin';
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<VisitFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -156,11 +167,14 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
 
   const handleSave = async (member: Member, weekKey: string, entry: VisitWeekEntry) => {
     if (!careUser) return;
+    const wk = weeks.find((w) => w.weekKey === weekKey);
+    if (wk && !getWeekEditStatus(wk, monthKey, careUser, globalInputRule).allowed) return;
     await saveVisitWeek(monthKey, member, weekKey, entry, careUser);
   };
 
   return (
     <div className="space-y-4">
+      <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="care-card rounded-2xl p-3.5 border-l-4 border-l-rose-500">
@@ -318,21 +332,26 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                         </div>
                       </td>
 
-                      {weeks.map((w) => (
-                        <td
-                          key={`${member.id}-${w.weekKey}`}
-                          className="p-2 border-l border-purple-100 bg-purple-50/15"
-                        >
-                          <VisitWeekBox
-                            initial={record?.visits?.[w.weekKey]}
-                            mainZionMembers={fullHierarchy.members.filter(
-                              (m) => !m.deleted && m.projectId === member.projectId
-                            )}
-                            hierarchy={fullHierarchy}
-                            onSave={(entry) => handleSave(member, w.weekKey, entry)}
-                          />
-                        </td>
-                      ))}
+                      {weeks.map((w) => {
+                        const wkSt = getWeekEditStatus(w, monthKey, careUser, globalInputRule);
+                        return (
+                          <td
+                            key={`${member.id}-${w.weekKey}`}
+                            className="p-2 border-l border-purple-100 bg-purple-50/15"
+                          >
+                            <VisitWeekBox
+                              initial={record?.visits?.[w.weekKey]}
+                              mainZionMembers={fullHierarchy.members.filter(
+                                (m) => !m.deleted && m.projectId === member.projectId
+                              )}
+                              hierarchy={fullHierarchy}
+                              locked={!wkSt.allowed}
+                              lockReason={wkSt.reason}
+                              onSave={(entry) => handleSave(member, w.weekKey, entry)}
+                            />
+                          </td>
+                        );
+                      })}
 
                       <td className="px-3 py-3 text-center align-middle bg-pink-50/30 border-l border-purple-100">
                         <div className="text-base font-extrabold text-rose-600">
@@ -386,21 +405,26 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                 </span>
               </div>
               <div className="space-y-2">
-                {weeks.map((w) => (
-                  <div key={w.weekKey} className="rounded-2xl bg-purple-50/40 p-2 border border-purple-100">
-                    <p className="text-[10px] font-extrabold text-violet-700 mb-1.5">
-                      {w.label} ({w.rangeLabel})
-                    </p>
-                    <VisitWeekBox
-                      initial={record?.visits?.[w.weekKey]}
-                      mainZionMembers={fullHierarchy.members.filter(
-                        (m) => !m.deleted && m.projectId === member.projectId
-                      )}
-                      hierarchy={fullHierarchy}
-                      onSave={(entry) => handleSave(member, w.weekKey, entry)}
-                    />
-                  </div>
-                ))}
+                {weeks.map((w) => {
+                  const wkSt = getWeekEditStatus(w, monthKey, careUser, globalInputRule);
+                  return (
+                    <div key={w.weekKey} className="rounded-2xl bg-purple-50/40 p-2 border border-purple-100">
+                      <p className="text-[10px] font-extrabold text-violet-700 mb-1.5">
+                        {w.label} ({w.rangeLabel})
+                      </p>
+                      <VisitWeekBox
+                        initial={record?.visits?.[w.weekKey]}
+                        mainZionMembers={fullHierarchy.members.filter(
+                          (m) => !m.deleted && m.projectId === member.projectId
+                        )}
+                        hierarchy={fullHierarchy}
+                        locked={!wkSt.allowed}
+                        lockReason={wkSt.reason}
+                        onSave={(entry) => handleSave(member, w.weekKey, entry)}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -479,6 +503,8 @@ interface VisitWeekBoxProps {
   initial?: VisitWeekEntry;
   mainZionMembers: Member[];
   hierarchy: HierarchyState;
+  locked?: boolean;
+  lockReason?: string;
   onSave: (entry: VisitWeekEntry) => Promise<void>;
 }
 
@@ -486,6 +512,8 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
   initial,
   mainZionMembers,
   hierarchy,
+  locked = false,
+  lockReason,
   onSave,
 }) => {
   const initV1 = initial?.visitor1 || '';
@@ -552,12 +580,18 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
     : '';
 
   return (
-    <div className="rounded-xl bg-white border border-purple-100 p-2 space-y-1.5">
+    <div className={`rounded-xl bg-white border border-purple-100 p-2 space-y-1.5 ${locked ? 'opacity-65' : ''}`} title={locked ? lockReason : undefined}>
+      {locked && (
+        <p className="text-[9px] font-extrabold uppercase tracking-wide text-rose-700 bg-rose-50 border border-rose-300 rounded px-1.5 py-0.5 text-center truncate">
+          Locked{lockReason ? ` · ${lockReason}` : ''}
+        </p>
+      )}
       {/* Row 1: 3 Visitor Name boxes + Unity Visit Checkbox */}
       <div className="flex items-start gap-1.5">
         <div className="flex-1 space-y-1 min-w-0">
           <MemberSearchPicker
             value={v1}
+            disabled={locked}
             onSelect={(m) => setV1(m ? m.name : '')}
             members={mainZionMembers}
             hierarchy={hierarchy}
@@ -566,6 +600,7 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           />
           <MemberSearchPicker
             value={v2}
+            disabled={locked}
             onSelect={(m) => setV2(m ? m.name : '')}
             members={mainZionMembers}
             hierarchy={hierarchy}
@@ -574,6 +609,7 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           />
           <MemberSearchPicker
             value={v3}
+            disabled={locked}
             onSelect={(m) => setV3(m ? m.name : '')}
             members={mainZionMembers}
             hierarchy={hierarchy}
@@ -585,13 +621,16 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         {/* Unity Visit Tick Box */}
         <button
           type="button"
-          onClick={() => setUnity((u) => !u)}
-          className={`flex flex-col items-center justify-center px-2 py-2 rounded-xl border-2 transition-all cursor-pointer shrink-0 w-[62px] ${
+          disabled={locked}
+          onClick={() => !locked && setUnity((u) => !u)}
+          className={`flex flex-col items-center justify-center px-2 py-2 rounded-xl border-2 transition-all shrink-0 w-[62px] ${
+            locked ? 'cursor-not-allowed' : 'cursor-pointer'
+          } ${
             unity
               ? 'bg-gradient-to-br from-violet-500 to-pink-500 border-violet-500 text-white shadow-xs'
               : 'bg-purple-50/40 border-purple-100 text-slate-500 hover:border-violet-300'
           }`}
-          title="Unity Visit"
+          title={locked ? lockReason || 'Locked' : 'Unity Visit'}
         >
           <span
             className={`w-5 h-5 rounded-md border-2 flex items-center justify-center mb-1 ${
@@ -609,18 +648,21 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
       {/* Row 2: Subject Input */}
       <input
         type="text"
+        disabled={locked}
         value={subject}
         onChange={(e) => setSubject(e.target.value)}
         placeholder="Subject..."
-        className="w-full px-2 py-1.5 rounded-lg bg-amber-50/40 border border-amber-100 text-[11px] font-bold text-slate-700 outline-none focus:border-amber-400"
+        className="w-full px-2 py-1.5 rounded-lg bg-amber-50/40 border border-amber-100 text-[11px] font-bold text-slate-700 outline-none focus:border-amber-400 disabled:bg-slate-100 disabled:text-slate-500"
       />
 
       {/* Row 3: Save Button */}
       <button
         type="button"
-        disabled={saving}
+        disabled={saving || locked}
         onClick={handleSave}
-        className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+        className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all disabled:opacity-50 ${
+          locked ? 'cursor-not-allowed' : 'cursor-pointer'
+        } ${
           justSaved
             ? 'bg-emerald-500 text-white'
             : isDirty

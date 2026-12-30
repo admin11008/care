@@ -158,6 +158,8 @@ export interface CareUser {
   canAddMembers: boolean;
   canSignSJ?: boolean;
   assignments: LeaderAssignment[];
+  linkedMemberId?: string; // Attached member record ID in `members` collection
+  linkedMemberName?: string; // Cached display name from the attached member record
   status: 'active' | 'inactive';
   lastActiveAt?: number;
   createdAt?: number;

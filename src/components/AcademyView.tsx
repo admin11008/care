@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
-import { saveAcademySlot } from '../services/careService';
+import { resolveActorName, saveAcademySlot } from '../services/careService';
 import type {
   AcademySlotData,
   AcademySlotKey,
   AcademySubjectSlots,
+  HierarchyState,
+  Member,
 } from '../types/care';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+import { MemberSearchPicker } from './MemberSearchPicker';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
@@ -767,15 +770,26 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                               : slot.key === 'sj' && !canEditSJ
                               ? 'Appointed S/J Only'
                               : null;
+                          const isConfirmSlot = slot.key === 'sj' || slot.key === 'ov';
+                          const actorName = careUser
+                            ? resolveActorName(careUser, fullHierarchy.members)
+                            : '';
 
                           return (
                             <AcademySlotBox
                               key={`${selectedRow.member.id}-${item.key}-${slot.key}`}
+                              slotKey={slot.key}
                               label={slot.label}
                               accentClass={slot.accent}
                               checkBg={slot.checkBg}
                               data={itemSlots[slot.key]}
                               lockedReason={lockedReason}
+                              isConfirmSlot={isConfirmSlot}
+                              confirmActorName={actorName}
+                              mainZionMembers={fullHierarchy.members.filter(
+                                (m) => !m.deleted && m.projectId === selectedRow.member.projectId
+                              )}
+                              hierarchy={fullHierarchy}
                               onSave={async (nextData) => {
                                 if (!careUser || lockedReason) return;
                                 await saveAcademySlot(
@@ -784,7 +798,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                                   item.key,
                                   slot.key,
                                   nextData,
-                                  careUser
+                                  careUser,
+                                  actorName
                                 );
                               }}
                             />
@@ -804,76 +819,87 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
 };
 
 interface AcademySlotBoxProps {
+  slotKey: AcademySlotKey;
   label: string;
   accentClass: string;
   checkBg: string;
   data?: AcademySlotData;
   lockedReason?: string | null;
+  isConfirmSlot?: boolean;
+  confirmActorName?: string;
+  mainZionMembers: Member[];
+  hierarchy: HierarchyState;
   onSave: (next: AcademySlotData) => Promise<void>;
 }
 
 const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
+  slotKey,
   label,
   accentClass,
   checkBg,
   data,
   lockedReason,
+  isConfirmSlot = false,
+  confirmActorName = '',
+  mainZionMembers,
+  hierarchy,
   onSave,
 }) => {
-  const [localName, setLocalName] = useState(data?.name || '');
-  const [hint, setHint] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    setLocalName(data?.name || '');
-  }, [data?.name]);
-
+  const savedName = (data?.name || '').trim();
   const checked = Boolean(data?.checked);
   const checkedAt = data?.checkedAt ?? null;
   const isLocked = Boolean(lockedReason);
 
-  const handleToggle = async () => {
+  const handleConfirmToggle = async () => {
     if (isLocked) return;
-    const trimmed = localName.trim();
-    if (!checked && !trimmed) {
-      setHint(true);
-      return;
-    }
-    setHint(false);
     setBusy(true);
     try {
-      const nextChecked = !checked;
-      await onSave({
-        name: trimmed,
-        checked: nextChecked,
-        checkedAt: nextChecked ? Date.now() : null,
-      });
+      if (checked) {
+        await onSave({ name: '', checked: false, checkedAt: null });
+      } else {
+        await onSave({
+          name: confirmActorName || 'Leader',
+          checked: true,
+          checkedAt: Date.now(),
+        });
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  const handleBlur = async () => {
+  const handleMemberPick = async (picked: Member | null) => {
     if (isLocked) return;
-    const trimmed = localName.trim();
-    if (trimmed === (data?.name || '')) return;
     setBusy(true);
     try {
-      await onSave({
-        name: trimmed,
-        checked: trimmed ? checked : false,
-        checkedAt: trimmed && checked ? checkedAt : null,
-      });
+      if (!picked) {
+        await onSave({ name: '', checked: false, checkedAt: null });
+      } else {
+        await onSave({
+          name: picked.name,
+          checked: true,
+          checkedAt: Date.now(),
+        });
+      }
     } finally {
       setBusy(false);
     }
   };
+
+  const tone =
+    slotKey === 'm1'
+      ? 'pink'
+      : slotKey === 'm2'
+      ? 'violet'
+      : 'sky';
 
   return (
     <div
       className={`rounded-xl border p-2 space-y-1.5 transition-all ${accentClass} ${
-        hint ? 'ring-2 ring-rose-400 border-rose-400' : ''
-      } ${isLocked ? 'opacity-80' : ''}`}
+        isLocked ? 'opacity-85' : ''
+      }`}
     >
       <div className="flex items-center justify-between gap-1">
         <span className="text-[10px] font-extrabold text-slate-600 truncate" title={label}>
@@ -890,51 +916,75 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
         )}
       </div>
 
-      {/* Name Input + Checkbox */}
-      <div className="flex items-center gap-1.5">
-        <input
-          type="text"
-          disabled={isLocked}
-          value={localName}
-          onChange={(e) => {
-            setLocalName(e.target.value);
-            if (hint && e.target.value.trim()) setHint(false);
-          }}
-          onBlur={handleBlur}
-          placeholder={isLocked ? 'Locked' : 'Name...'}
-          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white border border-purple-100 text-[11px] font-bold text-slate-700 outline-none focus:border-pink-400 disabled:bg-slate-50 disabled:text-slate-500"
-        />
-        <button
-          type="button"
-          disabled={busy || isLocked}
-          onClick={handleToggle}
-          title={
-            isLocked
-              ? lockedReason || 'Locked'
-              : checked
-              ? 'Checked — click to uncheck'
-              : localName.trim()
-              ? 'Check & stamp date/time'
-              : 'Enter name first to check'
-          }
-          className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${
-            isLocked ? 'cursor-not-allowed' : 'cursor-pointer'
-          } ${
-            checked
-              ? `${checkBg} text-white shadow-xs`
-              : localName.trim() && !isLocked
-              ? 'bg-white border-slate-400 hover:border-pink-500'
-              : 'bg-slate-200 border-slate-400'
-          }`}
-        >
-          {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-        </button>
-      </div>
+      {isConfirmSlot ? (
+        /* Saengdonim/Jibsanim & Overseer: 1-Click Confirm with Linked Member Name + Stamp */
+        <div className="space-y-1.5">
+          {savedName && checked && (
+            <div className="px-2 py-1 rounded-lg bg-white border border-emerald-400 text-[11px] font-extrabold text-indigo-950 flex items-center gap-1.5 truncate">
+              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 stroke-[3]" />
+              <span className="truncate">{savedName}</span>
+            </div>
+          )}
+          {!isLocked ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleConfirmToggle}
+              className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
+                checked
+                  ? 'bg-slate-100 hover:bg-rose-50 border border-slate-300 hover:border-rose-400 text-slate-700 hover:text-rose-700'
+                  : `${checkBg} text-white shadow-xs hover:brightness-110`
+              }`}
+              title={
+                checked
+                  ? 'Click to remove confirmation stamp'
+                  : `Confirm & stamp as ${confirmActorName || 'Leader'}`
+              }
+            >
+              {busy ? (
+                'Saving...'
+              ) : checked ? (
+                'Undo Confirm'
+              ) : (
+                <>
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  Confirm
+                </>
+              )}
+            </button>
+          ) : !savedName ? (
+            <div className="px-2 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-[10px] font-bold text-slate-500 text-center">
+              Waiting for confirmation
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        /* Member 1 / Member 2 / Member 3: Strict Main-Zion Members-list Search Picker */
+        <div className="flex items-center gap-1.5">
+          <MemberSearchPicker
+            value={savedName}
+            onSelect={handleMemberPick}
+            members={mainZionMembers}
+            hierarchy={hierarchy}
+            tone={tone}
+            placeholder="Select member..."
+            disabled={busy || isLocked}
+          />
+          <span
+            className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 ${
+              checked
+                ? `${checkBg} text-white shadow-xs`
+                : 'bg-slate-100 border-slate-300'
+            }`}
+            title={checked ? 'Confirmed' : 'Select member from list to confirm'}
+          >
+            {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+          </span>
+        </div>
+      )}
 
-      {/* Stamp right under Name OR validation hint */}
-      {hint ? (
-        <p className="text-[10px] font-extrabold text-rose-700">Enter name first!</p>
-      ) : checked && checkedAt ? (
+      {/* Stamp right under Name */}
+      {checked && checkedAt ? (
         <p className="text-[10px] font-bold text-emerald-700 flex items-center gap-1 truncate">
           <Clock className="w-3 h-3 shrink-0" />
           {formatStamp(checkedAt)}

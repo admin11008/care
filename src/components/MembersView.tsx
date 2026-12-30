@@ -42,6 +42,9 @@ const LocationPickerModal = React.lazy(() =>
 const MemberPhotoModal = React.lazy(() =>
   import('./MemberPhotoModal').then((m) => ({ default: m.MemberPhotoModal }))
 );
+const MemberProfileModal = React.lazy(() =>
+  import('./MemberProfileModal').then((m) => ({ default: m.MemberProfileModal }))
+);
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ShiftMembersModal } from './ShiftMembersModal';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
@@ -293,6 +296,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     label: string;
   } | null>(null);
   const [photoTarget, setPhotoTarget] = useState<Member | null>(null);
+  const [profileTarget, setProfileTarget] = useState<Member | null>(null);
   const [editName, setEditName] = useState('');
   const [editLifeNumber, setEditLifeNumber] = useState('');
   const [editPhone, setEditPhone] = useState('');
@@ -1841,7 +1845,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                                 className="w-full px-2 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none"
                               />
                             ) : (
-                              <span className="font-extrabold text-slate-800 block truncate" title={m.name}>{m.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => setProfileTarget(m)}
+                                className="font-extrabold text-indigo-950 hover:text-violet-700 hover:underline block truncate text-left w-full cursor-pointer"
+                                title={`Open full profile for ${m.name}`}
+                              >
+                                {m.name}
+                              </button>
                             );
                           } else if (col.key === 'photo') {
                             content = (
@@ -2231,7 +2242,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
                             #{displayOrderById[m.id] || '—'}
                           </span>
-                          <span className="truncate">{m.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setProfileTarget(m)}
+                            className="truncate hover:text-violet-700 hover:underline cursor-pointer text-left"
+                            title={`Open full profile for ${m.name}`}
+                          >
+                            {m.name}
+                          </button>
                         </p>
                         {m.lifeNumber && (
                           <p className="text-[10px] font-extrabold text-teal-800 inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-teal-50 border border-teal-300">
@@ -2341,7 +2359,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
                         #{displayOrderById[m.id] || '—'}
                       </span>
-                      <span className="truncate">{m.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setProfileTarget(m)}
+                        className="truncate hover:text-violet-700 hover:underline cursor-pointer text-left"
+                        title={`Open full profile for ${m.name}`}
+                      >
+                        {m.name}
+                      </button>
                       {m.lifeNumber && (
                         <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-300 text-teal-800 text-[10px] font-extrabold shrink-0">
                           {m.lifeNumber}
@@ -2491,6 +2516,21 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               );
             }}
             onClose={() => setLocationTarget(null)}
+          />
+        </React.Suspense>
+      )}
+
+      {profileTarget && (
+        <React.Suspense fallback={null}>
+          <MemberProfileModal
+            open={true}
+            member={fullHierarchy.members.find((x) => x.id === profileTarget.id) || profileTarget}
+            orderNumber={displayOrderById[profileTarget.id]}
+            isAdmin={isAdmin}
+            canManage={canManage}
+            onOpenPhoto={(m) => setPhotoTarget(m)}
+            onOpenLocation={(m, field, label) => setLocationTarget({ member: m, field, label })}
+            onClose={() => setProfileTarget(null)}
           />
         </React.Suspense>
       )}

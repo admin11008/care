@@ -38,6 +38,8 @@ rules_version = '2';
 //   - status: string (required, enum: 'active' | 'inactive')
 //   - lastActiveAt: int (optional, >= 0)
 //   - createdAt: int (optional, > 0, immutable)
+//   - linkedMemberId: string (optional, 0..128) - links account to corresponding record in members
+//   - linkedMemberName: string (optional, 0..120) - cached display name of linked member
 //
 // Collection: projects
 // Document ID: {projectId}
@@ -424,7 +426,9 @@ service cloud.firestore {
                'assignments',
                'status',
                'lastActiveAt',
-               'createdAt'
+               'createdAt',
+               'linkedMemberId',
+               'linkedMemberName'
              ]) &&
              hasRequiredFields(data, [
                'uid',
@@ -449,7 +453,9 @@ service cloud.firestore {
              isValidList(data.assignments, 50) &&
              data.status in ['active', 'inactive'] &&
              isValidOptionalInt(data, 'lastActiveAt', 0) &&
-             isValidOptionalInt(data, 'createdAt', 1);
+             isValidOptionalInt(data, 'createdAt', 1) &&
+             isValidOptionalString(data, 'linkedMemberId', 0, 128) &&
+             isValidOptionalString(data, 'linkedMemberName', 0, 120);
     }
 
     function isValidProject(data) {
@@ -748,7 +754,9 @@ service cloud.firestore {
         (
           (request.resource.data.role == 'pending' &&
            request.resource.data.canAddMembers == false &&
-           (!('canSignSJ' in request.resource.data) || request.resource.data.canSignSJ == false)) ||
+           (!('canSignSJ' in request.resource.data) || request.resource.data.canSignSJ == false) &&
+           (!('linkedMemberId' in request.resource.data) || request.resource.data.linkedMemberId == '') &&
+           (!('linkedMemberName' in request.resource.data) || request.resource.data.linkedMemberName == '')) ||
           (!appConfigExists() &&
            request.resource.data.role == 'admin' &&
            request.resource.data.canAddMembers == true)

@@ -446,10 +446,33 @@ export async function updateUserAccess(
     canAddMembers?: boolean;
     canSignSJ?: boolean;
     assignments?: LeaderAssignment[];
+    linkedMemberId?: string;
+    linkedMemberName?: string;
     status?: CareUser['status'];
   }
 ): Promise<void> {
-  await updateDoc(doc(db, 'users', targetUid), updates);
+  const patch: Record<string, unknown> = { ...updates };
+  if (updates.linkedMemberId === '') {
+    patch.linkedMemberId = deleteField();
+    patch.linkedMemberName = deleteField();
+  }
+  await updateDoc(doc(db, 'users', targetUid), patch);
+}
+
+/**
+ * Resolves the actor's display name for stamping & audit fields.
+ * Prefers the attached Members-list name (`linkedMemberId` -> live member name),
+ * falling back to `linkedMemberName` and then Gmail `displayName`.
+ */
+export function resolveActorName(actor: CareUser, members?: Member[]): string {
+  if (actor.linkedMemberId && members) {
+    const found = members.find((m) => m.id === actor.linkedMemberId && !m.deleted);
+    if (found?.name) return found.name;
+  }
+  if (actor.linkedMemberName && actor.linkedMemberName.trim()) {
+    return actor.linkedMemberName.trim();
+  }
+  return actor.displayName || actor.email?.split('@')[0] || 'Leader';
 }
 
 export async function removeUserAccount(targetUid: string): Promise<void> {
@@ -484,7 +507,7 @@ export async function toggleAttendanceSlot(
       },
       updatedAt: Date.now(),
       updatedBy: actor.uid,
-      updatedByName: actor.displayName,
+      updatedByName: resolveActorName(actor),
     },
     { merge: true }
   );
@@ -517,7 +540,7 @@ export async function toggleTitheWeek(
       },
       updatedAt: Date.now(),
       updatedBy: actor.uid,
-      updatedByName: actor.displayName,
+      updatedByName: resolveActorName(actor),
     },
     { merge: true }
   );
@@ -552,7 +575,7 @@ export async function togglePreachingSlot(
       },
       updatedAt: Date.now(),
       updatedBy: actor.uid,
-      updatedByName: actor.displayName,
+      updatedByName: resolveActorName(actor),
     },
     { merge: true }
   );
@@ -591,7 +614,7 @@ export async function saveVisitWeek(
       },
       updatedAt: Date.now(),
       updatedBy: actor.uid,
-      updatedByName: actor.displayName || '',
+      updatedByName: resolveActorName(actor),
     },
     { merge: true }
   );
@@ -604,7 +627,8 @@ export async function saveAcademySlot(
   itemKey: string,
   slotKey: AcademySlotKey,
   slotData: AcademySlotData,
-  actor: CareUser
+  actor: CareUser,
+  actorDisplayName?: string
 ): Promise<void> {
   const ref = doc(db, 'academies', member.id);
   await setDoc(
@@ -623,7 +647,7 @@ export async function saveAcademySlot(
       },
       updatedAt: Date.now(),
       updatedBy: actor.uid,
-      updatedByName: actor.displayName,
+      updatedByName: actorDisplayName || resolveActorName(actor),
     },
     { merge: true }
   );

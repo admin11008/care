@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { saveVisitWeek } from '../services/careService';
-import type { Member, VisitWeekEntry } from '../types/care';
+import type { HierarchyState, Member, VisitWeekEntry } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+import { MemberSearchPicker } from './MemberSearchPicker';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
@@ -324,6 +325,10 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                         >
                           <VisitWeekBox
                             initial={record?.visits?.[w.weekKey]}
+                            mainZionMembers={fullHierarchy.members.filter(
+                              (m) => !m.deleted && m.projectId === member.projectId
+                            )}
+                            hierarchy={fullHierarchy}
                             onSave={(entry) => handleSave(member, w.weekKey, entry)}
                           />
                         </td>
@@ -388,6 +393,10 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
                     </p>
                     <VisitWeekBox
                       initial={record?.visits?.[w.weekKey]}
+                      mainZionMembers={fullHierarchy.members.filter(
+                        (m) => !m.deleted && m.projectId === member.projectId
+                      )}
+                      hierarchy={fullHierarchy}
                       onSave={(entry) => handleSave(member, w.weekKey, entry)}
                     />
                   </div>
@@ -468,10 +477,17 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
 
 interface VisitWeekBoxProps {
   initial?: VisitWeekEntry;
+  mainZionMembers: Member[];
+  hierarchy: HierarchyState;
   onSave: (entry: VisitWeekEntry) => Promise<void>;
 }
 
-const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
+const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
+  initial,
+  mainZionMembers,
+  hierarchy,
+  onSave,
+}) => {
   const initV1 = initial?.visitor1 || '';
   const initV2 = initial?.visitor2 || '';
   const initV3 = initial?.visitor3 || '';
@@ -540,26 +556,29 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({ initial, onSave }) => {
       {/* Row 1: 3 Visitor Name boxes + Unity Visit Checkbox */}
       <div className="flex items-start gap-1.5">
         <div className="flex-1 space-y-1 min-w-0">
-          <input
-            type="text"
+          <MemberSearchPicker
             value={v1}
-            onChange={(e) => setV1(e.target.value)}
+            onSelect={(m) => setV1(m ? m.name : '')}
+            members={mainZionMembers}
+            hierarchy={hierarchy}
+            tone="pink"
             placeholder="Visitor 1..."
-            className="w-full px-2 py-1 rounded-lg bg-pink-50/40 border border-pink-100 text-[11px] font-bold text-slate-700 outline-none focus:border-pink-400"
           />
-          <input
-            type="text"
+          <MemberSearchPicker
             value={v2}
-            onChange={(e) => setV2(e.target.value)}
+            onSelect={(m) => setV2(m ? m.name : '')}
+            members={mainZionMembers}
+            hierarchy={hierarchy}
+            tone="violet"
             placeholder="Visitor 2..."
-            className="w-full px-2 py-1 rounded-lg bg-violet-50/40 border border-violet-100 text-[11px] font-bold text-slate-700 outline-none focus:border-violet-400"
           />
-          <input
-            type="text"
+          <MemberSearchPicker
             value={v3}
-            onChange={(e) => setV3(e.target.value)}
+            onSelect={(m) => setV3(m ? m.name : '')}
+            members={mainZionMembers}
+            hierarchy={hierarchy}
+            tone="sky"
             placeholder="Visitor 3..."
-            className="w-full px-2 py-1 rounded-lg bg-sky-50/40 border border-sky-100 text-[11px] font-bold text-slate-700 outline-none focus:border-sky-400"
           />
         </div>
 

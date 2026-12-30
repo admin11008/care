@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { CuteSelect } from './CuteSelect';
 import { DriveSettingsPanel } from './DriveSettingsPanel';
+import { MemberSearchPicker } from './MemberSearchPicker';
 import {
   createHierarchyNode,
   createMember,
@@ -1053,6 +1054,30 @@ export const AdminPanel: React.FC = () => {
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 truncate">{u.email}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 max-w-sm">
+                        <span className="text-[10px] font-extrabold uppercase text-teal-800 shrink-0">
+                          Linked Member:
+                        </span>
+                        <MemberSearchPicker
+                          value={
+                            (u.linkedMemberId
+                              ? activeMembers.find((m) => m.id === u.linkedMemberId)?.name
+                              : '') ||
+                            u.linkedMemberName ||
+                            ''
+                          }
+                          members={activeMembers}
+                          hierarchy={fullHierarchy}
+                          tone="teal"
+                          placeholder="Attach from Members list..."
+                          onSelect={async (picked) => {
+                            await updateUserAccess(u.uid, {
+                              linkedMemberId: picked ? picked.id : '',
+                              linkedMemberName: picked ? picked.name : '',
+                            });
+                          }}
+                        />
+                      </div>
                     </div>
                   </div>
 

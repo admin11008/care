@@ -1811,6 +1811,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             ) : canManage ? (
                               <InlineLifeNumberInput
                                 value={m.lifeNumber || ''}
+                                rowIdx={rowIdx}
                                 onSave={async (nextVal) => {
                                   if (nextVal === (m.lifeNumber || '')) return;
                                   await updateMemberLifeNumber(m.id, nextVal);
@@ -2007,6 +2008,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               <InlineOrderInput
                                 value={shownOrder}
                                 isSaved={typeof m.order === 'number' && m.order > 0}
+                                rowIdx={rowIdx}
                                 onSave={async (nextNum) => {
                                   if (nextNum === m.order) return;
                                   await updateMember(m.id, { order: nextNum });
@@ -2523,10 +2525,28 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   );
 };
 
+function focusAdjacentInlineInput(
+  col: 'lifeNumber' | 'order',
+  rowIdx: number,
+  delta: 1 | -1
+): boolean {
+  const nextEl = document.querySelector<HTMLInputElement>(
+    `input[data-care-inline-col="${col}"][data-care-inline-row="${rowIdx + delta}"]`
+  );
+  if (nextEl && !nextEl.disabled) {
+    nextEl.focus();
+    nextEl.scrollIntoView({ block: 'nearest' });
+    nextEl.select();
+    return true;
+  }
+  return false;
+}
+
 const InlineLifeNumberInput: React.FC<{
   value: string;
+  rowIdx: number;
   onSave: (next: string) => Promise<void>;
-}> = ({ value, onSave }) => {
+}> = ({ value, rowIdx, onSave }) => {
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
 
@@ -2549,17 +2569,25 @@ const InlineLifeNumberInput: React.FC<{
     <input
       type="text"
       maxLength={64}
+      enterKeyHint="next"
+      data-care-inline-col="lifeNumber"
+      data-care-inline-row={rowIdx}
       value={draft}
       disabled={saving}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          (e.target as HTMLInputElement).blur();
+        if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const delta: 1 | -1 = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1;
+          const moved = focusAdjacentInlineInput('lifeNumber', rowIdx, delta);
+          if (!moved) {
+            (e.target as HTMLInputElement).blur();
+          }
         }
       }}
       placeholder="Add No..."
-      title="Alphanumeric Life Number connected to this Member (letters & numbers allowed)"
+      title="Alphanumeric Life Number (Enter = save & jump to next row)"
       className={`w-full min-w-[78px] px-1.5 py-1 rounded-lg text-center text-[11px] font-extrabold outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-200 disabled:opacity-50 ${
         draft.trim()
           ? 'bg-teal-50 border border-teal-400 text-teal-900'
@@ -2572,8 +2600,9 @@ const InlineLifeNumberInput: React.FC<{
 const InlineOrderInput: React.FC<{
   value?: number;
   isSaved?: boolean;
+  rowIdx: number;
   onSave: (next: number) => Promise<void>;
-}> = ({ value, isSaved = true, onSave }) => {
+}> = ({ value, isSaved = true, rowIdx, onSave }) => {
   const [draft, setDraft] = useState(typeof value === 'number' && value > 0 ? String(value) : '');
   const [saving, setSaving] = useState(false);
 
@@ -2600,20 +2629,28 @@ const InlineOrderInput: React.FC<{
     <input
       type="number"
       min={1}
+      enterKeyHint="next"
+      data-care-inline-col="order"
+      data-care-inline-row={rowIdx}
       value={draft}
       disabled={saving}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
-          (e.target as HTMLInputElement).blur();
+          e.preventDefault();
+          const delta: 1 | -1 = e.shiftKey ? -1 : 1;
+          const moved = focusAdjacentInlineInput('order', rowIdx, delta);
+          if (!moved) {
+            (e.target as HTMLInputElement).blur();
+          }
         }
       }}
       placeholder="#"
       title={
         isSaved
-          ? 'Edit only this member’s Order # (never shifts other members; duplicate numbers allowed)'
-          : 'History order — editing saves only this member (never shifts others)'
+          ? 'Edit only this member’s Order # (Enter = save & jump to next row)'
+          : 'History order — editing saves only this member (Enter = next row)'
       }
       className={`w-full min-w-[42px] px-1 py-1 rounded-lg text-center text-xs font-extrabold outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-50 ${
         isSaved

@@ -2,9 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Member, MemberPhoto } from '../types/care';
 import {
-  buildMemberPhotoFileName,
-  DEFAULT_DRIVE_FOLDER_NAME,
-  DEFAULT_DRIVE_OWNER_EMAIL,
   deleteFromCareDrive,
   fetchDriveConfig,
   getMemberPhotoDisplayUrl,
@@ -12,9 +9,6 @@ import {
 } from '../services/googleDriveService';
 import {
   Camera,
-  CheckCircle2,
-  ExternalLink,
-  HardDrive,
   ImagePlus,
   Loader2,
   Trash2,
@@ -46,8 +40,6 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [driveReady, setDriveReady] = useState<boolean | null>(null);
-  const [folderName, setFolderName] = useState(DEFAULT_DRIVE_FOLDER_NAME);
-  const [ownerEmail, setOwnerEmail] = useState(DEFAULT_DRIVE_OWNER_EMAIL);
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,8 +56,6 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
 
     fetchDriveConfig().then((cfg) => {
       setDriveReady(Boolean(cfg && cfg.webAppUrl?.trim()));
-      if (cfg?.folderName) setFolderName(cfg.folderName);
-      if (cfg?.ownerEmail) setOwnerEmail(cfg.ownerEmail);
     });
 
     return () => {
@@ -81,7 +71,6 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
 
   if (!open) return null;
 
-  const targetFileName = buildMemberPhotoFileName(member.name, 'image/jpeg');
   const existingUrl = getMemberPhotoDisplayUrl(member.photo, 1200);
   const shownImage = previewUrl || existingUrl;
 
@@ -148,26 +137,26 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
     >
       <div className="w-full max-w-md max-h-[92dvh] flex flex-col rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop">
         {/* Header */}
-        <div className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 text-amber-50 px-4 py-3.5 flex items-center justify-between gap-2 shrink-0 border-b-2 border-amber-400">
+        <div className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 px-4 py-3.5 flex items-center justify-between gap-2 shrink-0 border-b-2 border-amber-400">
           <div className="min-w-0">
-            <h3 className="text-sm font-extrabold truncate flex items-center gap-1.5">
+            <h3
+              style={{ color: '#FFFFFF' }}
+              className="text-base font-extrabold truncate flex items-center gap-2 tracking-wide"
+            >
               <Camera className="w-4 h-4 text-amber-300 shrink-0" />
-              {member.name}
+              <span className="truncate">{member.name}</span>
             </h3>
-            <p className="text-[11px] font-bold text-amber-200/90 truncate flex items-center gap-1.5">
-              {member.lifeNumber ? (
-                <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/60 text-amber-100 text-[10px]">
-                  {member.lifeNumber}
-                </span>
-              ) : null}
-              <span>Photo · Google Drive</span>
-            </p>
+            {member.lifeNumber ? (
+              <span className="mt-1 inline-block px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/70 text-amber-100 text-[10px] font-extrabold">
+                {member.lifeNumber}
+              </span>
+            ) : null}
           </div>
           <button
             type="button"
             disabled={uploading || removing}
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 cursor-pointer disabled:opacity-50"
+            className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer disabled:opacity-50"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -176,39 +165,23 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
 
         {/* Body */}
         <div className="p-4 overflow-y-auto care-scroll space-y-3.5">
-          {/* Drive Destination Badge */}
-          <div className="rounded-2xl bg-purple-50 border border-purple-200 px-3 py-2 flex items-start gap-2 text-[11px]">
-            <HardDrive className="w-4 h-4 text-violet-700 shrink-0 mt-0.5" />
-            <div className="min-w-0 flex-1">
-              <p className="font-extrabold text-indigo-950 truncate">
-                Folder: <span className="text-violet-700">{folderName}</span> ({ownerEmail})
-              </p>
-              <p className="font-bold text-slate-600 truncate">
-                Save name: <span className="text-emerald-700">{targetFileName}</span>
-              </p>
-            </div>
-            {driveReady === true && (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            )}
-          </div>
-
           {driveReady === false && canEdit && (
             <div className="rounded-2xl bg-amber-50 border-2 border-amber-400 px-3 py-2.5 text-[11px] font-bold text-amber-900">
-              Google Drive upload setup incomplete.{' '}
+              Storage setup incomplete.{' '}
               {isAdmin
-                ? 'Open Admin → Drive Storage to paste your Apps Script Web App URL (1-minute setup).'
-                : 'Ask Admin to connect Google Drive (Care (App)) in Admin → Drive Storage.'}
+                ? 'Open Admin → Drive Storage to connect.'
+                : 'Please ask Admin to complete setup.'}
             </div>
           )}
 
           {/* Photo Preview */}
-          <div className="relative rounded-2xl border-2 border-dashed border-purple-300 bg-slate-50 flex items-center justify-center overflow-hidden min-h-[210px] max-h-[300px]">
+          <div className="relative rounded-2xl border-2 border-dashed border-purple-300 bg-slate-50 flex items-center justify-center overflow-hidden min-h-[220px] max-h-[320px]">
             {shownImage ? (
               <img
                 src={shownImage}
                 alt={member.name}
                 referrerPolicy="no-referrer"
-                className="w-full max-h-[296px] object-contain"
+                className="w-full max-h-[316px] object-contain"
               />
             ) : (
               <div className="text-center p-6">
@@ -216,30 +189,9 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
                   <ImagePlus className="w-8 h-8" />
                 </div>
                 <p className="text-xs font-extrabold text-slate-700">No photo added yet</p>
-                <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
-                  Photo will save automatically as &ldquo;{targetFileName}&rdquo;
-                </p>
               </div>
             )}
           </div>
-
-          {/* Saved file link */}
-          {member.photo?.url && !selectedFile && (
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-[11px]">
-              <span className="font-bold text-emerald-900 truncate">
-                Saved as: <strong>{member.photo.fileName}</strong>
-              </span>
-              <a
-                href={member.photo.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-extrabold text-sky-700 hover:underline shrink-0"
-              >
-                Open in Drive
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          )}
 
           {/* Pick / Camera Buttons */}
           {canEdit && (
@@ -324,12 +276,12 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
                 {uploading ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Saving to Drive...
+                    Saving...
                   </>
                 ) : (
                   <>
                     <Upload className="w-3.5 h-3.5" />
-                    Save to Drive
+                    Save Photo
                   </>
                 )}
               </button>

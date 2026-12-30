@@ -13,6 +13,17 @@ rules_version = '2';
 //   - createdAt: int (required, > 0)
 //   (Entire document is immutable after creation; update/delete denied)
 //
+// Document ID: drive (singleton)
+// Fields:
+//   - webAppUrl: string (required, 0..2048, empty string or http(s) URL)
+//   - secretKey: string (required, 0..256)
+//   - folderName: string (required, 1..120)
+//   - ownerEmail: string (required, 0..254, valid email or empty string)
+//   - folderId: string (optional, 0..200)
+//   - folderUrl: string (optional, 0..2048, empty string or http(s) URL)
+//   - updatedAt: int (optional, >= 0)
+//   - updatedBy: string (optional, 0..128)
+//
 // Collection: users
 // Document ID: {uid} (Firebase Auth UID)
 // Fields:
@@ -104,6 +115,8 @@ rules_version = '2';
 //   - groupId: string (required, 1..128)
 //   - unitId: string (required, 1..128)
 //   - name: string (required, 1..120)
+//   - lifeNumber: string (optional, 0..64, alphanumeric + dashes/symbols)
+//   - photo: map | null (optional, { fileId: string [1..200], fileName: string [1..200], url: string [http(s), <=2048], thumbnailUrl?: string [empty or http(s), <=2048], folderId?: string [0..200], folderName?: string [0..120], mimeType?: string [0..120], size?: number [>= 0], uploadedAt?: int [>= 0], uploadedBy?: string [0..128] })
 //   - order: int (optional, >= 0)
 //   - phone: string (optional, 0..40)
 //   - location: map | null (optional, { lat: number [-90..90], lng: number [-180..180], label?: string [0..200] })
@@ -297,6 +310,38 @@ service cloud.firestore {
       );
     }
 
+    function isValidMemberPhoto(photo) {
+      return photo == null || (
+        photo is map &&
+        photo.keys().hasOnly([
+          'fileId',
+          'fileName',
+          'url',
+          'thumbnailUrl',
+          'folderId',
+          'folderName',
+          'mimeType',
+          'size',
+          'uploadedAt',
+          'uploadedBy'
+        ]) &&
+        photo.keys().hasAll(['fileId', 'fileName', 'url']) &&
+        isNonEmptyString(photo.fileId, 200) &&
+        isNonEmptyString(photo.fileName, 200) &&
+        isValidUrl(photo.url) &&
+        (!('thumbnailUrl' in photo) ||
+          (photo.thumbnailUrl is string &&
+           photo.thumbnailUrl.size() <= 2048 &&
+           (photo.thumbnailUrl == '' || isValidUrl(photo.thumbnailUrl)))) &&
+        isValidOptionalString(photo, 'folderId', 0, 200) &&
+        isValidOptionalString(photo, 'folderName', 0, 120) &&
+        isValidOptionalString(photo, 'mimeType', 0, 120) &&
+        (!('size' in photo) || (photo['size'] is number && photo['size'] >= 0)) &&
+        isValidOptionalInt(photo, 'uploadedAt', 0) &&
+        isValidOptionalString(photo, 'uploadedBy', 0, 128)
+      );
+    }
+
     function createdByMatchesAuthOnCreate(data) {
       return !('createdBy' in data) || data.createdBy == request.auth.uid;
     }
@@ -332,6 +377,39 @@ service cloud.firestore {
              isNonEmptyString(data.ownerUid, 128) &&
              isValidEmailOrEmpty(data.ownerEmail) &&
              data.createdAt is int && data.createdAt > 0;
+    }
+
+    function isValidDriveConfig(data) {
+      return hasOnlyAllowedFields(data, [
+               'webAppUrl',
+               'secretKey',
+               'folderName',
+               'ownerEmail',
+               'folderId',
+               'folderUrl',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             hasRequiredFields(data, [
+               'webAppUrl',
+               'secretKey',
+               'folderName',
+               'ownerEmail'
+             ]) &&
+             data.webAppUrl is string &&
+             data.webAppUrl.size() <= 2048 &&
+             (data.webAppUrl == '' || isValidUrl(data.webAppUrl)) &&
+             data.secretKey is string &&
+             data.secretKey.size() <= 256 &&
+             isNonEmptyString(data.folderName, 120) &&
+             isValidEmailOrEmpty(data.ownerEmail) &&
+             isValidOptionalString(data, 'folderId', 0, 200) &&
+             (!('folderUrl' in data) ||
+               (data.folderUrl is string &&
+                data.folderUrl.size() <= 2048 &&
+                (data.folderUrl == '' || isValidUrl(data.folderUrl)))) &&
+             isValidOptionalInt(data, 'updatedAt', 0) &&
+             isValidOptionalString(data, 'updatedBy', 0, 128);
     }
 
     function isValidUser(data, uid) {
@@ -496,6 +574,8 @@ service cloud.firestore {
                'groupId',
                'unitId',
                'name',
+               'lifeNumber',
+               'photo',
                'order',
                'phone',
                'location',
@@ -523,6 +603,8 @@ service cloud.firestore {
              isNonEmptyString(data.groupId, 128) &&
              isNonEmptyString(data.unitId, 128) &&
              isNonEmptyString(data.name, 120) &&
+             isValidOptionalString(data, 'lifeNumber', 0, 64) &&
+             (!('photo' in data) || isValidMemberPhoto(data.photo)) &&
              isValidOptionalInt(data, 'order', 0) &&
              isValidOptionalString(data, 'phone', 0, 40) &&
              (!('location' in data) || isValidLocation(data.location)) &&
@@ -637,6 +719,17 @@ service cloud.firestore {
 
       // Immutable once initialized.
       allow update, delete: if false;
+    }
+
+    // 1b. Singleton Google Drive Upload Configuration
+    match /config/drive {
+      // Only active admins and leaders permitted to manage members can read Drive config to upload photos.
+      allow read: if canManageMembers();
+
+      // Only active admins may create, update, or delete Drive configuration.
+      allow create, update: if isActiveAdmin() &&
+        isValidDriveConfig(request.resource.data);
+      allow delete: if isActiveAdmin();
     }
 
     // 2. Users Collection (Contains PII: email)
@@ -757,7 +850,7 @@ service cloud.firestore {
         deletedByMatchesAuthOnCreate(request.resource.data);
       // Updates:
       // - Active admins may update any allowed member field (moving units, soft-deleting, notes, etc.).
-      // - Non-admin leaders with canAddMembers may ONLY change name, order, phone, location, location2, and location3.
+      // - Non-admin leaders with canAddMembers may ONLY change name, lifeNumber, photo, order, phone, location, location2, and location3.
       allow update: if canManageMembers() &&
         isValidMember(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
@@ -766,6 +859,8 @@ service cloud.firestore {
           isActiveAdmin() ||
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'name',
+            'lifeNumber',
+            'photo',
             'order',
             'phone',
             'location',

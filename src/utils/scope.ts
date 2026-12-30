@@ -363,3 +363,32 @@ export function getMemberPathLabel(member: Member, state: HierarchyState): strin
     .filter((v) => v && v !== '—')
     .join(' ');
 }
+
+function normalizeLifeKey(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Shared member search matcher connected to BOTH Name AND Life Number (alphanumeric),
+ * plus phone number and hierarchy path.
+ */
+export function memberMatchesSearch(
+  member: Member,
+  rawQuery: string,
+  state?: HierarchyState
+): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  if (member.name.toLowerCase().includes(q)) return true;
+
+  const life = (member.lifeNumber || '').trim();
+  if (life) {
+    if (life.toLowerCase().includes(q)) return true;
+    const qNorm = normalizeLifeKey(q);
+    if (qNorm && normalizeLifeKey(life).includes(qNorm)) return true;
+  }
+
+  if ((member.phone || '').toLowerCase().includes(q)) return true;
+  if (state && getMemberPathLabel(member, state).toLowerCase().includes(q)) return true;
+  return false;
+}

@@ -3,7 +3,7 @@ import { useCare } from '../context/CareContext';
 import { saveVisitWeek } from '../services/careService';
 import type { Member, VisitWeekEntry } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
-import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -78,12 +78,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
     });
 
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        ({ member }) =>
-          member.name.toLowerCase().includes(q) ||
-          getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
-      );
+      list = list.filter(({ member }) => memberMatchesSearch(member, search, fullHierarchy));
     }
 
     if (hFilter.age || hFilter.group || hFilter.unit) {
@@ -196,7 +191,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search member..."
+              placeholder="Search name / Life No..."
               className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-rose-400"
             />
           </div>

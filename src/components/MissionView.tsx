@@ -3,7 +3,7 @@ import { useCare } from '../context/CareContext';
 import { computeAcademySummary, type AcademySummary } from '../utils/academies';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { computeHistoricalOrderMap, stripPrefixNum } from '../utils/ordering';
-import { getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { CuteSelect } from './CuteSelect';
 import { StickyTableScroll } from './StickyTableScroll';
@@ -176,13 +176,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
   const activeList = useMemo(() => {
     let list = memberStats.filter((x) => activeBucket.match(x.stats, x.academy));
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        ({ member }) =>
-          member.name.toLowerCase().includes(q) ||
-          (member.phone || '').toLowerCase().includes(q) ||
-          getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
-      );
+      list = list.filter(({ member }) => memberMatchesSearch(member, search, fullHierarchy));
     }
     if (filterAge || filterGroup || filterUnit || filterOrder.trim()) {
       list = list.filter(({ member }) => {
@@ -353,7 +347,7 @@ export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search in list..."
+                  placeholder="Search name / Life No..."
                   className="w-full sm:w-48 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
                 />
               </div>

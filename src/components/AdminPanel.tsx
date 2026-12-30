@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { CuteSelect } from './CuteSelect';
+import { DriveSettingsPanel } from './DriveSettingsPanel';
 import {
   createHierarchyNode,
   createMember,
@@ -45,6 +46,7 @@ import {
   Crown,
   Edit3,
   FolderTree,
+  HardDrive,
   Plus,
   RotateCcw,
   Shield,
@@ -70,15 +72,17 @@ function timeAgo(ts?: number): string {
 
 export const AdminPanel: React.FC = () => {
   const { careUser, fullHierarchy, allUsers } = useCare();
-  const [subTab, setSubTabState] = useState<'structure' | 'leaders' | 'trash'>(() => {
+  const [subTab, setSubTabState] = useState<'structure' | 'leaders' | 'trash' | 'drive'>(() => {
     try {
       const saved = localStorage.getItem('care_admin_subtab');
-      if (saved === 'structure' || saved === 'leaders' || saved === 'trash') return saved;
+      if (saved === 'structure' || saved === 'leaders' || saved === 'trash' || saved === 'drive') {
+        return saved;
+      }
     } catch {}
     return 'structure';
   });
 
-  const setSubTab = (next: 'structure' | 'leaders' | 'trash') => {
+  const setSubTab = (next: 'structure' | 'leaders' | 'trash' | 'drive') => {
     setSubTabState(next);
     try {
       localStorage.setItem('care_admin_subtab', next);
@@ -525,6 +529,18 @@ export const AdminPanel: React.FC = () => {
           >
             <Trash2 className="w-4 h-4" />
             Trash ({trashedItems.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('drive')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'drive'
+                ? 'bg-white text-emerald-700 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <HardDrive className="w-4 h-4" />
+            Drive Storage
           </button>
         </div>
       </div>
@@ -1491,6 +1507,9 @@ export const AdminPanel: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* SUB-TAB 4: GOOGLE DRIVE STORAGE (Care (App) under admin11008@gmail.com) */}
+      {subTab === 'drive' && <DriveSettingsPanel uid={careUser.uid} />}
 
       {/* Shift Members Modal */}
       <ShiftMembersModal

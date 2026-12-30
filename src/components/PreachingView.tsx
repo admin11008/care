@@ -8,7 +8,7 @@ import {
   getMonthWeeks,
   parseMonthKey,
 } from '../utils/calendar';
-import { getHierarchyIndex, getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { getHierarchyIndex, getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -129,12 +129,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     });
 
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        ({ member }) =>
-          member.name.toLowerCase().includes(q) ||
-          getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
-      );
+      list = list.filter(({ member }) => memberMatchesSearch(member, search, fullHierarchy));
     }
 
     if (miniFilter.age || miniFilter.group || miniFilter.unit) {
@@ -286,7 +281,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search member..."
+              placeholder="Search name / Life No..."
               className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-sky-400"
             />
           </div>

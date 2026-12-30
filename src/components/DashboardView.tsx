@@ -10,6 +10,7 @@ import {
   getMonthWeeks,
   type MemberMonthlyStats,
 } from '../utils/calendar';
+import { memberMatchesSearch } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
@@ -549,9 +550,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const filteredDetailItems = useMemo(() => {
     if (!detailModal) return [];
     if (!detailSearch.trim()) return detailModal.items;
-    const q = detailSearch.toLowerCase();
-    return detailModal.items.filter((x) => x.member.name.toLowerCase().includes(q));
-  }, [detailModal, detailSearch]);
+    return detailModal.items.filter((x) => memberMatchesSearch(x.member, detailSearch, fullHierarchy));
+  }, [detailModal, detailSearch, fullHierarchy]);
 
   const compareMetrics = [
     {
@@ -1873,7 +1873,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="text"
                   value={detailSearch}
                   onChange={(e) => setDetailSearch(e.target.value)}
-                  placeholder="Search member in this list..."
+                  placeholder="Search name / Life No..."
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
                 />
               </div>

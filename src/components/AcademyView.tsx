@@ -6,7 +6,7 @@ import type {
   AcademySlotKey,
   AcademySubjectSlots,
 } from '../types/care';
-import { getMemberHierarchyFields } from '../utils/scope';
+import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
@@ -232,8 +232,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
     });
 
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter((x) => x.member.name.toLowerCase().includes(q));
+      list = list.filter((x) => memberMatchesSearch(x.member, search, fullHierarchy));
     }
     if (filterAge || filterGroup || filterUnit) {
       list = list.filter((x) => {
@@ -334,7 +333,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search member..."
+                placeholder="Search name / Life No..."
                 className="w-full sm:w-44 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
               />
             </div>
@@ -518,7 +517,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search member..."
+                placeholder="Search name / Life No..."
                 className="w-full pl-8 pr-2 py-1.5 rounded-xl bg-white border border-purple-200 text-[11px] font-bold outline-none focus:border-amber-500"
               />
             </div>

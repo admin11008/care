@@ -10,7 +10,7 @@ import {
   CodeCategoryStrip,
 } from './CodeBreakdownPanel';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
-import { getHierarchyIndex, getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import { getHierarchyIndex, getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { computeHistoricalOrderMap, getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { EMPTY_MINI_FILTER, HierarchyFilterBar, type MiniHierarchyFilter } from './HierarchyFilterBar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -95,12 +95,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   const filteredRows = useMemo(() => {
     let list = rows;
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        ({ member }) =>
-          member.name.toLowerCase().includes(q) ||
-          getMemberPathLabel(member, fullHierarchy).toLowerCase().includes(q)
-      );
+      list = list.filter(({ member }) => memberMatchesSearch(member, search, fullHierarchy));
     }
     if (hFilter.age || hFilter.group || hFilter.unit) {
       list = list.filter(({ member }) => {
@@ -271,7 +266,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search member..."
+              placeholder="Search name / Life No..."
               className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-semibold outline-none focus:border-pink-400"
             />
           </div>

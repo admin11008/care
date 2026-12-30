@@ -18,6 +18,7 @@ import type {
   HierarchyLevel,
   LeaderAssignment,
   Member,
+  MemberPhoto,
   VisitWeekEntry,
 } from '../types/care';
 import { emitHierarchyRefresh } from '../utils/fastCache';
@@ -339,6 +340,35 @@ export async function updateMemberLocation(
     }
     await updateDoc(doc(db, 'members', id), { [field]: clean });
   }
+}
+
+export async function updateMemberLifeNumber(id: string, lifeNumber: string): Promise<void> {
+  const clean = lifeNumber.trim().slice(0, 64);
+  if (!clean) {
+    await updateDoc(doc(db, 'members', id), { lifeNumber: deleteField() });
+  } else {
+    await updateDoc(doc(db, 'members', id), { lifeNumber: clean });
+  }
+}
+
+export async function updateMemberPhoto(id: string, photo: MemberPhoto | null): Promise<void> {
+  if (!photo) {
+    await updateDoc(doc(db, 'members', id), { photo: deleteField() });
+    return;
+  }
+  const clean: Record<string, unknown> = {
+    fileId: photo.fileId,
+    fileName: photo.fileName,
+    url: photo.url,
+  };
+  if (photo.thumbnailUrl) clean.thumbnailUrl = photo.thumbnailUrl;
+  if (photo.folderId) clean.folderId = photo.folderId;
+  if (photo.folderName) clean.folderName = photo.folderName;
+  if (photo.mimeType) clean.mimeType = photo.mimeType;
+  if (typeof photo.size === 'number' && photo.size >= 0) clean.size = photo.size;
+  if (typeof photo.uploadedAt === 'number' && photo.uploadedAt >= 0) clean.uploadedAt = photo.uploadedAt;
+  if (photo.uploadedBy) clean.uploadedBy = photo.uploadedBy;
+  await updateDoc(doc(db, 'members', id), { photo: clean });
 }
 
 export async function batchAssignMemberOrders(

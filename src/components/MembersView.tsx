@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCare } from '../context/CareContext';
-import type { Member, MemberLocation, UnitNode } from '../types/care';
+import type { Member, MemberLocation, MemberPhoto, UnitNode } from '../types/care';
 import {
   batchAssignMemberOrders,
   batchPatchMembers,
@@ -8,7 +8,9 @@ import {
   shiftMembersToUnit,
   softDeleteMembers,
   updateMember,
+  updateMemberLifeNumber,
   updateMemberLocation,
+  updateMemberPhoto,
   type MemberLocationField,
 } from '../services/careService';
 import {
@@ -25,12 +27,20 @@ import {
   getUnitShortCode,
   stripPrefixNum,
 } from '../utils/ordering';
-import { getHierarchyIndex, getMemberHierarchyFields, getMemberPathLabel } from '../utils/scope';
+import {
+  getHierarchyIndex,
+  getMemberHierarchyFields,
+  memberMatchesSearch,
+} from '../utils/scope';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CuteSelect } from './CuteSelect';
+import { MemberAvatar } from './MemberAvatar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 const LocationPickerModal = React.lazy(() =>
   import('./LocationPickerModal').then((m) => ({ default: m.LocationPickerModal }))
+);
+const MemberPhotoModal = React.lazy(() =>
+  import('./MemberPhotoModal').then((m) => ({ default: m.MemberPhotoModal }))
 );
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { ShiftMembersModal } from './ShiftMembersModal';
@@ -41,9 +51,11 @@ import {
   ArrowRightLeft,
   ArrowUp,
   ArrowUpDown,
+  Camera,
   Check,
   Edit3,
   Hash,
+  IdCard,
   MapPin,
   Phone,
   Pin,
@@ -67,7 +79,9 @@ interface MemberHistoryEntry {
 }
 
 type MemberColKey =
+  | 'lifeNumber'
   | 'member'
+  | 'photo'
   | 'project'
   | 'area'
   | 'age'
@@ -89,7 +103,9 @@ interface MemberColMeta {
 }
 
 const ALL_MEMBER_COLS: MemberColMeta[] = [
+  { key: 'lifeNumber', label: 'Life Number', align: 'center', headerBg: 'bg-teal-950', defaultW: 112 },
   { key: 'member', label: 'Member', align: 'left', headerBg: 'bg-indigo-950', defaultW: 158 },
+  { key: 'photo', label: 'Photo', align: 'center', headerBg: 'bg-violet-950', defaultW: 78 },
   { key: 'project', label: 'Main Zion', align: 'left', headerBg: 'bg-purple-950', defaultW: 98 },
   { key: 'area', label: 'Zion', align: 'left', headerBg: 'bg-purple-900', defaultW: 102 },
   { key: 'age', label: 'Age', align: 'center', headerBg: 'bg-indigo-900', defaultW: 72 },
@@ -107,7 +123,9 @@ type SortDir = 'asc' | 'desc';
 type SortableColKey = Exclude<MemberColKey, 'action'>;
 
 interface ColumnFilters {
+  lifeNumber: string;
   member: string;
+  photo: string;
   project: string;
   area: string;
   age: string;
@@ -121,7 +139,9 @@ interface ColumnFilters {
 }
 
 const EMPTY_COL_FILTERS: ColumnFilters = {
+  lifeNumber: '',
   member: '',
+  photo: '',
   project: '',
   area: '',
   age: '',
@@ -254,6 +274,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
 
   // Add form cascading select state (Main Zion -> Zion -> Age -> Group -> Unit)
   const [name, setName] = useState('');
+  const [lifeNumber, setLifeNumber] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [addOrder, setAddOrder] = useState<string>('');
@@ -271,7 +292,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     field: MemberLocationField;
     label: string;
   } | null>(null);
+  const [photoTarget, setPhotoTarget] = useState<Member | null>(null);
   const [editName, setEditName] = useState('');
+  const [editLifeNumber, setEditLifeNumber] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editOrder, setEditOrder] = useState<string>('');
   const [editUnitId, setEditUnitId] = useState<string>('');
@@ -460,22 +483,25 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const members = useMemo(() => {
     let list = baseScopedMembers;
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (m) =>
-          m.name.toLowerCase().includes(q) ||
-          (m.phone || '').toLowerCase().includes(q) ||
-          getMemberPathLabel(m, fullHierarchy).toLowerCase().includes(q)
-      );
+      list = list.filter((m) => memberMatchesSearch(m, search, fullHierarchy));
     }
 
     if (hasActiveColFilters) {
       list = list.filter((m) => {
         const f = getMemberHierarchyFields(m, fullHierarchy);
         const ordStr = String(displayOrderById[m.id] ?? '');
-        if (colFilters.member.trim() && !m.name.toLowerCase().includes(colFilters.member.trim().toLowerCase())) {
+        if (colFilters.lifeNumber.trim()) {
+          const lf = colFilters.lifeNumber.trim().toLowerCase();
+          const cur = (m.lifeNumber || '').toLowerCase();
+          if (!cur.includes(lf) && !cur.replace(/[^a-z0-9]/g, '').includes(lf.replace(/[^a-z0-9]/g, ''))) {
+            return false;
+          }
+        }
+        if (colFilters.member.trim() && !memberMatchesSearch(m, colFilters.member)) {
           return false;
         }
+        if (colFilters.photo === 'has' && !m.photo?.fileId) return false;
+        if (colFilters.photo === 'none' && Boolean(m.photo?.fileId)) return false;
         if (colFilters.project && f.project !== colFilters.project) return false;
         if (colFilters.area && f.area !== colFilters.area) return false;
         if (colFilters.age && f.age !== colFilters.age) return false;
@@ -504,8 +530,12 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         const fa = getMemberHierarchyFields(a, fullHierarchy);
         const fb = getMemberHierarchyFields(b, fullHierarchy);
         let cmp = 0;
-        if (colSort.key === 'member') {
+        if (colSort.key === 'lifeNumber') {
+          cmp = NATURAL_COLLATOR.compare(a.lifeNumber || 'zzz', b.lifeNumber || 'zzz');
+        } else if (colSort.key === 'member') {
           cmp = NATURAL_COLLATOR.compare(a.name, b.name);
+        } else if (colSort.key === 'photo') {
+          cmp = (a.photo?.fileId ? 1 : 0) - (b.photo?.fileId ? 1 : 0);
         } else if (colSort.key === 'project') {
           cmp = NATURAL_COLLATOR.compare(fa.project, fb.project);
         } else if (colSort.key === 'area') {
@@ -705,7 +735,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     });
   };
 
-  const membersResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${sortOrder}|${colSort?.key || ''}|${colSort?.dir || ''}|${colFilters.member}|${colFilters.project}|${colFilters.area}|${colFilters.age}|${colFilters.group}|${colFilters.unit}|${colFilters.order}|${colFilters.phone}|${colFilters.location}|${colFilters.location2}|${colFilters.location3}`;
+  const membersResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${sortOrder}|${colSort?.key || ''}|${colSort?.dir || ''}|${colFilters.lifeNumber}|${colFilters.member}|${colFilters.photo}|${colFilters.project}|${colFilters.area}|${colFilters.age}|${colFilters.group}|${colFilters.unit}|${colFilters.order}|${colFilters.phone}|${colFilters.location}|${colFilters.location2}|${colFilters.location3}`;
   const pagination = usePagination(members, 50, membersResetKey);
 
   // Only compute unitCounts in Summary view & use O(1) Map lookups (kills 11M-iteration render freeze!)
@@ -827,6 +857,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       await createMember(
         {
           name: name.trim(),
+          ...(lifeNumber.trim() ? { lifeNumber: lifeNumber.trim() } : {}),
           order: finalOrder,
           phone: phone.trim(),
           notes: notes.trim(),
@@ -839,6 +870,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         careUser.uid
       );
       setName('');
+      setLifeNumber('');
       setPhone('');
       setNotes('');
       setAddOrder(String(Math.max(finalOrder + 1, getNextMemberOrder(fullHierarchy.members, unit.id) + 1)));
@@ -851,6 +883,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const startEdit = (m: Member) => {
     setEditingId(m.id);
     setEditName(m.name);
+    setEditLifeNumber(m.lifeNumber || '');
     setEditPhone(m.phone || '');
     setEditOrder(typeof m.order === 'number' && m.order > 0 ? String(m.order) : '');
     setEditUnitId(m.unitId);
@@ -864,6 +897,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       fullHierarchy.units.find((u) => u.id === m.unitId);
     const patch: Partial<Member> = {
       name: editName.trim(),
+      lifeNumber: editLifeNumber.trim(),
       phone: editPhone.trim(),
     };
     if (Number.isFinite(parsedOrder) && parsedOrder > 0) {
@@ -878,6 +912,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     }
     const beforePatch: Record<string, unknown> = {
       name: m.name,
+      lifeNumber: m.lifeNumber || '',
       phone: m.phone || '',
       order: m.order,
       projectId: m.projectId,
@@ -916,10 +951,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search name, phone..."
+              placeholder="Search name, Life No..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full sm:w-44 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
+              className="w-full sm:w-48 pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-100 text-xs font-medium outline-none focus:border-pink-400"
             />
           </div>
           {isAdmin && (
@@ -1193,7 +1228,20 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                <div className="sm:col-span-1">
+                  <label className="text-[10px] font-extrabold text-teal-700 uppercase">
+                    Life Number
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={64}
+                    placeholder="e.g. SNI-1042"
+                    value={lifeNumber}
+                    onChange={(e) => setLifeNumber(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-teal-200 text-xs font-extrabold text-teal-900 outline-none focus:border-teal-500"
+                  />
+                </div>
                 <div className="sm:col-span-1">
                   <label className="text-[10px] font-extrabold text-sky-700 uppercase">
                     Order #
@@ -1520,13 +1568,38 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           style={isPinned ? { left: `${leftPx}px` } : undefined}
                           className={`px-1.5 py-1.5 ${stickyCls}`}
                         >
+                          {col.key === 'lifeNumber' && (
+                            <input
+                              type="text"
+                              value={colFilters.lifeNumber}
+                              onChange={(e) => setColFilter('lifeNumber', e.target.value)}
+                              placeholder="Life No..."
+                              className={`${inputCls} text-center`}
+                            />
+                          )}
                           {col.key === 'member' && (
                             <input
                               type="text"
                               value={colFilters.member}
                               onChange={(e) => setColFilter('member', e.target.value)}
-                              placeholder="Search..."
+                              placeholder="Name / No..."
                               className={inputCls}
+                            />
+                          )}
+                          {col.key === 'photo' && (
+                            <CuteSelect
+                              value={colFilters.photo}
+                              onChange={(v) => setColFilter('photo', v)}
+                              tone="violet"
+                              size="xs"
+                              align="center"
+                              menuTitle="Filter Photo"
+                              className="w-full"
+                              options={[
+                                { value: '', label: 'All' },
+                                { value: 'has', label: 'Photo' },
+                                { value: 'none', label: 'No Photo' },
+                              ]}
                             />
                           )}
                           {col.key === 'project' && (
@@ -1725,7 +1798,41 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                             : 'border-r border-purple-100';
 
                           let content: React.ReactNode = null;
-                          if (col.key === 'member') {
+                          if (col.key === 'lifeNumber') {
+                            content = isEditing ? (
+                              <input
+                                type="text"
+                                maxLength={64}
+                                value={editLifeNumber}
+                                onChange={(e) => setEditLifeNumber(e.target.value)}
+                                placeholder="Life No..."
+                                className="w-full px-1.5 py-1 rounded-lg border border-teal-400 text-[11px] font-extrabold text-teal-900 text-center outline-none"
+                              />
+                            ) : canManage ? (
+                              <InlineLifeNumberInput
+                                value={m.lifeNumber || ''}
+                                onSave={async (nextVal) => {
+                                  if (nextVal === (m.lifeNumber || '')) return;
+                                  await updateMemberLifeNumber(m.id, nextVal);
+                                  pushHistory({
+                                    label: `Life Number for ${m.name}`,
+                                    before: [{ id: m.id, patch: { lifeNumber: m.lifeNumber || '' } }],
+                                    after: [{ id: m.id, patch: { lifeNumber: nextVal } }],
+                                  });
+                                }}
+                              />
+                            ) : m.lifeNumber ? (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-teal-50 border border-teal-400 text-teal-900 font-extrabold text-[10px] max-w-full truncate"
+                                title={`Life Number: ${m.lifeNumber}`}
+                              >
+                                <IdCard className="w-2.5 h-2.5 shrink-0" />
+                                <span className="truncate">{m.lifeNumber}</span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 font-bold">—</span>
+                            );
+                          } else if (col.key === 'member') {
                             content = isEditing ? (
                               <input
                                 value={editName}
@@ -1734,6 +1841,37 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                               />
                             ) : (
                               <span className="font-extrabold text-slate-800 block truncate" title={m.name}>{m.name}</span>
+                            );
+                          } else if (col.key === 'photo') {
+                            content = (
+                              <button
+                                type="button"
+                                onClick={() => setPhotoTarget(m)}
+                                title={
+                                  m.photo?.fileName
+                                    ? `View/Edit photo (${m.photo.fileName})`
+                                    : canManage
+                                    ? `Upload photo for ${m.name} to Google Drive`
+                                    : `No photo for ${m.name}`
+                                }
+                                className="inline-flex items-center justify-center gap-1 cursor-pointer group mx-auto"
+                              >
+                                {m.photo?.fileId ? (
+                                  <MemberAvatar
+                                    name={m.name}
+                                    photo={m.photo}
+                                    size="sm"
+                                    className="group-hover:scale-110 transition-transform"
+                                  />
+                                ) : canManage ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-400 text-violet-800 text-[10px] font-extrabold transition-colors">
+                                    <Camera className="w-3 h-3" />
+                                    Add
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400 font-bold">—</span>
+                                )}
+                              </button>
                             );
                           } else if (col.key === 'project') {
                             const projOpts = hIndex.activeProjects;
@@ -2036,15 +2174,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-          {pagination.pageItems.map((m, idx) => {
-            const avatarColors = [
-              'from-pink-500 to-rose-400',
-              'from-violet-500 to-purple-400',
-              'from-sky-500 to-blue-400',
-              'from-emerald-500 to-teal-400',
-              'from-amber-500 to-orange-400',
-            ];
-            const color = avatarColors[idx % avatarColors.length];
+          {pagination.pageItems.map((m) => {
             const isEditing = editingId === m.id;
             const checked = selectedIds.has(m.id);
 
@@ -2064,11 +2194,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       className="w-4 h-4 mt-2 accent-pink-500 cursor-pointer shrink-0"
                     />
                   )}
-                  <div
-                    className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${color} text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm`}
+                  <button
+                    type="button"
+                    onClick={() => setPhotoTarget(m)}
+                    className="cursor-pointer shrink-0"
+                    title={m.photo?.fileId ? `View photo (${m.photo.fileName})` : `Add photo for ${m.name}`}
                   >
-                    {m.name.slice(0, 2).toUpperCase()}
-                  </div>
+                    <MemberAvatar name={m.name} photo={m.photo} size="md" />
+                  </button>
                   <div className="min-w-0 flex-1">
                     {isEditing ? (
                       <div className="space-y-1.5">
@@ -2076,6 +2209,12 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
                           className="w-full px-2.5 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none"
+                        />
+                        <input
+                          value={editLifeNumber}
+                          onChange={(e) => setEditLifeNumber(e.target.value)}
+                          placeholder="Life Number"
+                          className="w-full px-2.5 py-1 rounded-lg border border-teal-300 text-xs font-bold outline-none"
                         />
                         <input
                           value={editPhone}
@@ -2087,11 +2226,17 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                     ) : (
                       <>
                         <p className="text-sm font-extrabold text-slate-800 truncate flex items-center gap-1.5">
-                      <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
-                        #{displayOrderById[m.id] || '—'}
-                      </span>
-                      <span className="truncate">{m.name}</span>
-                    </p>
+                          <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
+                            #{displayOrderById[m.id] || '—'}
+                          </span>
+                          <span className="truncate">{m.name}</span>
+                        </p>
+                        {m.lifeNumber && (
+                          <p className="text-[10px] font-extrabold text-teal-800 inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-teal-50 border border-teal-300">
+                            <IdCard className="w-2.5 h-2.5" />
+                            {m.lifeNumber}
+                          </p>
+                        )}
                         <MemberHierarchyBadges member={m} hierarchy={fullHierarchy} compact />
                         {m.phone && (
                           <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1.5">
@@ -2181,12 +2326,25 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
                       className="w-4 h-4 accent-pink-500 cursor-pointer shrink-0"
                     />
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setPhotoTarget(m)}
+                    className="cursor-pointer shrink-0"
+                    title={m.photo?.fileId ? `View photo (${m.photo.fileName})` : `Add photo for ${m.name}`}
+                  >
+                    <MemberAvatar name={m.name} photo={m.photo} size="sm" />
+                  </button>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-extrabold text-slate-800 truncate flex items-center gap-1.5">
                       <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-extrabold shrink-0">
                         #{displayOrderById[m.id] || '—'}
                       </span>
                       <span className="truncate">{m.name}</span>
+                      {m.lifeNumber && (
+                        <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-300 text-teal-800 text-[10px] font-extrabold shrink-0">
+                          {m.lifeNumber}
+                        </span>
+                      )}
                     </p>
                     <MemberHierarchyBadges member={m} hierarchy={fullHierarchy} compact />
                   </div>
@@ -2335,12 +2493,79 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         </React.Suspense>
       )}
 
+      {photoTarget && (
+        <React.Suspense fallback={null}>
+          <MemberPhotoModal
+            open={true}
+            member={photoTarget}
+            canEdit={canManage}
+            isAdmin={isAdmin}
+            actorUid={careUser?.uid}
+            onSavePhoto={async (photo: MemberPhoto | null) => {
+              await updateMemberPhoto(photoTarget.id, photo);
+              showNotice(
+                photo
+                  ? `Saved photo "${photo.fileName}" to Google Drive`
+                  : `Removed photo for ${photoTarget.name}`
+              );
+            }}
+            onClose={() => setPhotoTarget(null)}
+          />
+        </React.Suspense>
+      )}
+
       {historyNotice && (
         <div className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[9000] px-4 py-2 rounded-2xl bg-indigo-950 border-2 border-amber-400 text-amber-50 text-xs font-extrabold shadow-xl animate-pop whitespace-nowrap">
           {historyNotice}
         </div>
       )}
     </div>
+  );
+};
+
+const InlineLifeNumberInput: React.FC<{
+  value: string;
+  onSave: (next: string) => Promise<void>;
+}> = ({ value, onSave }) => {
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+
+  React.useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const commit = async () => {
+    const clean = draft.trim().slice(0, 64);
+    if (clean === value) return;
+    setSaving(true);
+    try {
+      await onSave(clean);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      maxLength={64}
+      value={draft}
+      disabled={saving}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+      placeholder="Add No..."
+      title="Alphanumeric Life Number connected to this Member (letters & numbers allowed)"
+      className={`w-full min-w-[78px] px-1.5 py-1 rounded-lg text-center text-[11px] font-extrabold outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-200 disabled:opacity-50 ${
+        draft.trim()
+          ? 'bg-teal-50 border border-teal-400 text-teal-900'
+          : 'bg-slate-50 border border-dashed border-slate-300 text-slate-600'
+      }`}
+    />
   );
 };
 

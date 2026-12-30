@@ -89,6 +89,30 @@ export interface MemberLocation {
   label?: string;
 }
 
+export interface MemberPhoto {
+  fileId: string;
+  fileName: string; // Saved in Google Drive with Member Name (e.g. "Tiragati Baby.jpg")
+  url: string; // Full view URL (Drive)
+  thumbnailUrl?: string; // Fast thumbnail URL
+  folderId?: string;
+  folderName?: string; // "Care (App)"
+  mimeType?: string;
+  size?: number;
+  uploadedAt?: number;
+  uploadedBy?: string;
+}
+
+export interface DriveConfig {
+  webAppUrl: string;
+  secretKey: string;
+  folderName: string; // Default: "Care (App)"
+  ownerEmail: string; // Default: "admin11008@gmail.com"
+  folderId?: string;
+  folderUrl?: string;
+  updatedAt?: number;
+  updatedBy?: string;
+}
+
 export interface Member {
   id: string;
   projectId: string;
@@ -97,6 +121,8 @@ export interface Member {
   groupId: string;
   unitId: string;
   name: string;
+  lifeNumber?: string; // Alphanumeric Life Number connected to Member (e.g. "SNI-1042")
+  photo?: MemberPhoto; // Member photo stored in Google Drive folder "Care (App)"
   order?: number; // Numeric order within Unit (1, 2, 3...)
   phone?: string;
   location?: MemberLocation;  // Location 1 (preserves all existing pins!)

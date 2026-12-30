@@ -31,7 +31,7 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
     if (!open) return;
     setSearch('');
     const cur = currentValue.trim();
-    if (cur.startsWith('312:')) setOtherNote(cur.slice(4).trim());
+    if (cur.startsWith('312:') || cur.startsWith('496:')) setOtherNote(cur.slice(4).trim());
     else setOtherNote('');
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -190,9 +190,9 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
                                 key={o.code}
                                 type="button"
                                 onClick={() => {
-                                  if (o.code === '312') {
+                                  if (o.code === '312' || o.code === '496') {
                                     const note = otherNote.trim();
-                                    onSelect(note ? `312: ${note.slice(0, 150)}` : '312');
+                                    onSelect(note ? `${o.code}: ${note.slice(0, 150)}` : o.code);
                                   } else {
                                     onSelect(o.code);
                                   }
@@ -226,22 +226,28 @@ export const ReasonCodePickerModal: React.FC<ReasonCodePickerModalProps> = ({
             })
           )}
 
-          {/* Optional note field for code 312 ("Write other reasons") */}
-          {groups.some((g) => g.options.some((o) => o.code === '312')) && (
-            <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3 space-y-1.5">
-              <p className="text-[11px] font-extrabold text-amber-900">
-                312 · Custom Note (Optional — then click 312 above)
-              </p>
-              <input
-                type="text"
-                maxLength={140}
-                value={otherNote}
-                onChange={(e) => setOtherNote(e.target.value)}
-                placeholder="Type other reason..."
-                className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-amber-400 text-xs font-bold outline-none focus:border-violet-500"
-              />
-            </div>
-          )}
+          {/* Optional note field for custom reason codes (312 / 496: "Write other reasons.") */}
+          {(() => {
+            const customCode = groups
+              .flatMap((g) => g.options)
+              .find((o) => o.code === '312' || o.code === '496')?.code;
+            if (!customCode) return null;
+            return (
+              <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3 space-y-1.5">
+                <p className="text-[11px] font-extrabold text-amber-900">
+                  {customCode} · Custom Note (Optional — then click {customCode} above)
+                </p>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={otherNote}
+                  onChange={(e) => setOtherNote(e.target.value)}
+                  placeholder="Type other reason..."
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-amber-400 text-xs font-bold outline-none focus:border-violet-500"
+                />
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>,

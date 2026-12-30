@@ -424,7 +424,8 @@ export const AdminPanel: React.FC = () => {
 
   const handleAddAssignment = async (target: CareUser) => {
     if (!resolvedAssignment || assignSaving) return;
-    const exists = target.assignments.some(
+    const currentAssignments = target.assignments || [];
+    const exists = currentAssignments.some(
       (a) => a.level === assignLevel && a.nodeId === resolvedAssignment.nodeId
     );
     if (exists) {
@@ -442,7 +443,7 @@ export const AdminPanel: React.FC = () => {
       await updateUserAccess(target.uid, {
         role: target.role === 'admin' ? 'admin' : 'leader',
         status: 'active',
-        assignments: [...target.assignments, nextAssignment],
+        assignments: [...currentAssignments, nextAssignment],
       });
       setAppointingUid(null);
     } finally {
@@ -451,7 +452,7 @@ export const AdminPanel: React.FC = () => {
   };
 
   const handleRemoveAssignment = async (target: CareUser, idx: number) => {
-    const next = target.assignments.filter((_, i) => i !== idx);
+    const next = (target.assignments || []).filter((_, i) => i !== idx);
     await updateUserAccess(target.uid, {
       assignments: next,
       role: target.role === 'admin' ? 'admin' : next.length > 0 ? 'leader' : 'pending',
@@ -1145,26 +1146,49 @@ export const AdminPanel: React.FC = () => {
 
                 {u.assignments?.length > 0 && (
                   <div className="flex flex-wrap gap-2 pt-2 border-t border-purple-50">
-                    {u.assignments.map((a, i) => (
-                      <span
-                        key={`${a.level}-${a.nodeId}-${i}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-violet-50 to-pink-50 border border-purple-100 text-xs font-bold text-violet-800"
-                      >
-                        <Building2 className="w-3 h-3 text-pink-500" />
-                        <span className="uppercase text-[10px] text-pink-600">
-                          {LEVEL_LABELS[a.level].singular}:
-                        </span>
-                        {a.nodeName}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAssignment(u, i)}
-                          className="ml-1 p-0.5 rounded-full hover:bg-rose-100 text-rose-500 cursor-pointer"
-                          title="Remove assignment"
+                    {u.assignments.map((a, i) => {
+                      const matchCount = activeMembers.filter((m) =>
+                        a.level === 'project'
+                          ? m.projectId === a.nodeId
+                          : a.level === 'area'
+                          ? m.areaId === a.nodeId
+                          : a.level === 'age'
+                          ? m.ageId === a.nodeId
+                          : a.level === 'group'
+                          ? m.groupId === a.nodeId
+                          : m.unitId === a.nodeId
+                      ).length;
+                      return (
+                        <span
+                          key={`${a.level}-${a.nodeId}-${i}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-violet-50 to-pink-50 border border-purple-100 text-xs font-bold text-violet-800"
                         >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
-                    ))}
+                          <Building2 className="w-3 h-3 text-pink-500" />
+                          <span className="uppercase text-[10px] text-pink-600">
+                            {LEVEL_LABELS[a.level].singular}:
+                          </span>
+                          {a.nodeName}
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border tabular-nums ${
+                              matchCount > 0
+                                ? 'bg-emerald-100 border-emerald-400 text-emerald-800'
+                                : 'bg-amber-100 border-amber-400 text-amber-900'
+                            }`}
+                            title={`${matchCount} active member(s) in this assigned scope`}
+                          >
+                            {matchCount}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAssignment(u, i)}
+                            className="ml-0.5 p-0.5 rounded-full hover:bg-rose-100 text-rose-500 cursor-pointer"
+                            title="Remove assignment"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
                   </div>
                 )}
 

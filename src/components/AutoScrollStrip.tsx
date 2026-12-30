@@ -29,6 +29,10 @@ export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
   const maxScrollRef = useRef<number>(0);
   const startLoopRef = useRef<(() => void) | null>(null);
 
+  const pauseBriefly = () => {
+    pausedUntilRef.current = performance.now() + 1800;
+  };
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -133,10 +137,6 @@ export const AutoScrollStrip: React.FC<AutoScrollStripProps> = ({
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [speedPxPerSec]);
-
-  const pauseBriefly = () => {
-    pausedUntilRef.current = performance.now() + 1800;
-  };
 
   return (
     <div

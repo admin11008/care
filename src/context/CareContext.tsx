@@ -90,16 +90,6 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [monthKey, setMonthKeyState] = useState<string>(readInitialMonthKey);
   const prevMonthKey = useMemo(() => shiftMonthKey(monthKey, -1), [monthKey]);
 
-  const setMonthKey = useCallback((key: string) => {
-    setMonthKeyState(key);
-    try {
-      localStorage.setItem('care_month_key', key);
-    } catch {}
-    // Swap in cached records for the newly chosen month immediately (~1ms)
-    setRecordsByMember(fastCacheSync.getRecords(key));
-    setPrevRecordsByMember(fastCacheSync.getRecords(shiftMonthKey(key, -1)));
-  }, []);
-
   // Tier 1: 0ms synchronous localStorage hydration for small hot slices
   const [projects, setProjects] = useState<ProjectNode[]>(() => fastCacheSync.getProjects());
   const [areas, setAreas] = useState<AreaNode[]>(() => fastCacheSync.getAreas());
@@ -127,6 +117,18 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const bigHierarchyFetchingRef = useRef(false);
+  const bigHierarchyCountRef = useRef<{ groups: number; units: number }>({ groups: 0, units: 0 });
+  const retryTimerRef = useRef<number | null>(null);
+
+  const setMonthKey = useCallback((key: string) => {
+    setMonthKeyState(key);
+    try {
+      localStorage.setItem('care_month_key', key);
+    } catch {}
+    // Swap in cached records for the newly chosen month immediately (~1ms)
+    setRecordsByMember(fastCacheSync.getRecords(key));
+    setPrevRecordsByMember(fastCacheSync.getRecords(shiftMonthKey(key, -1)));
+  }, []);
 
   // 0. Hydrate Groups & Units from fast single-key IndexedDB IMMEDIATELY on mount (~15–25ms)
   useEffect(() => {
@@ -134,7 +136,13 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void loadBigHierarchyFromIdb().then((cached) => {
       if (cancelled) return;
       if (cached && (cached.groups.length > 0 || cached.units.length > 0)) {
-        setBigHierarchy(cached);
+        const sortedGroups = [...cached.groups].sort(compareGroups);
+        const sortedUnits = [...cached.units].sort(compareUnits);
+        bigHierarchyCountRef.current = {
+          groups: sortedGroups.length,
+          units: sortedUnits.length,
+        };
+        setBigHierarchy({ groups: sortedGroups, units: sortedUnits });
       }
     });
     return () => {
@@ -155,10 +163,30 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!user) {
         setCareUser(null);
+        bigHierarchyCountRef.current = { groups: 0, units: 0 };
         fastCacheSync.clearAll();
         setAuthLoading(false);
         return;
       }
+
+      // Guard against cross-account bleed: if a different user signed in, wipe previous cached profile/data
+      setCareUser((prev) => {
+        if (prev && prev.uid !== user.uid) {
+          bigHierarchyCountRef.current = { groups: 0, units: 0 };
+          fastCacheSync.clearAll();
+          setProjects([]);
+          setAreas([]);
+          setAges([]);
+          setBigHierarchy({ groups: [], units: [] });
+          setMembers([]);
+          setRecordsByMember({});
+          setPrevRecordsByMember({});
+          setAcademiesByMember({});
+          setAllUsers([]);
+          return null;
+        }
+        return prev;
+      });
 
       unsubUserDoc = onSnapshot(
         doc(db, 'users', user.uid),
@@ -207,8 +235,8 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const hasFirebaseAuth = Boolean(firebaseUser);
   const canSyncFirestore = hasFirebaseAuth && isAuthorized;
 
-  // On-demand / stale-refresh fetcher for huge Groups (~2,300) & Units (~6,900) collections
-  const fetchBigHierarchy = useCallback(async () => {
+  // On-demand / stale-refresh fetcher for huge Groups & Units collections (with automatic retry!)
+  const fetchBigHierarchy = useCallback(async (attempt = 0) => {
     if (bigHierarchyFetchingRef.current) return;
     bigHierarchyFetchingRef.current = true;
     try {
@@ -223,11 +251,19 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .map((d) => ({ id: d.id, ...(d.data() as Omit<UnitNode, 'id'>) }))
         .sort(compareUnits);
 
+      bigHierarchyCountRef.current = { groups: nextGroups.length, units: nextUnits.length };
       // Single batched state update (1 render instead of 2!)
       setBigHierarchy({ groups: nextGroups, units: nextUnits });
       void saveBigHierarchyToIdb(nextGroups, nextUnits);
     } catch (err) {
       console.error('Failed to sync groups/units:', err);
+      // Retry automatically if network/auth wasn't ready yet (max 2 retries)
+      if (attempt < 2) {
+        if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = window.setTimeout(() => {
+          void fetchBigHierarchy(attempt + 1);
+        }, attempt === 0 ? 2000 : 5000);
+      }
     } finally {
       bigHierarchyFetchingRef.current = false;
     }
@@ -308,42 +344,64 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       )
     );
 
-    // Smart Groups/Units sync:
-    // - If cache is missing (brand-new device), fetch immediately after IDB check finishes.
-    // - If cache exists & is fresh (<15m), ZERO Firestore reads on boot!
-    // - If cache exists & is stale (>=15m), refresh quietly in the background after first paint!
+    // Smart Groups/Units sync (NEVER leaves structure empty or stuck stale!):
+    // - Always verify IDB actually has groups/units (never trust localStorage timestamp alone).
+    // - If cache is missing or empty, fetch immediately from Firestore.
+    // - If cache exists & is stale (>=2 min), refresh quietly in the background.
+    // - Also re-check when returning to the tab if cache became stale.
     let timerId: number | null = null;
-    const scheduleBigSync = () => {
+    const ensureBigSynced = () => {
       const lastSync = fastCacheSync.getBigHierarchySyncedAt();
       const ageMs = Date.now() - lastSync;
-      const hasCached = lastSync > 0;
-      if (!hasCached) {
-        // Check if IDB has anything before hitting network
+      const inMemoryReady =
+        bigHierarchyCountRef.current.groups > 0 && bigHierarchyCountRef.current.units > 0;
+
+      if (!inMemoryReady) {
         void loadBigHierarchyFromIdb().then((cached) => {
-          if (cached && cached.units.length > 0) {
-            setBigHierarchy(cached);
-            fastCacheSync.setBigHierarchySyncedAt(Date.now());
+          if (cached && cached.groups.length > 0 && cached.units.length > 0) {
+            const sortedGroups = [...cached.groups].sort(compareGroups);
+            const sortedUnits = [...cached.units].sort(compareUnits);
+            bigHierarchyCountRef.current = {
+              groups: sortedGroups.length,
+              units: sortedUnits.length,
+            };
+            setBigHierarchy({ groups: sortedGroups, units: sortedUnits });
+            // If cached copy is stale, silently refresh from Firestore after first paint
+            if (lastSync === 0 || ageMs >= BIG_HIERARCHY_TTL_MS) {
+              if (timerId !== null) window.clearTimeout(timerId);
+              timerId = window.setTimeout(() => {
+                void fetchBigHierarchy();
+              }, 800);
+            }
           } else {
+            // IDB is empty — fetch fresh immediately regardless of timestamp!
             void fetchBigHierarchy();
           }
         });
-      } else if (ageMs >= BIG_HIERARCHY_TTL_MS) {
+      } else if (lastSync === 0 || ageMs >= BIG_HIERARCHY_TTL_MS) {
+        if (timerId !== null) window.clearTimeout(timerId);
         timerId = window.setTimeout(() => {
           void fetchBigHierarchy();
-        }, 1800);
+        }, 800);
       }
     };
-    scheduleBigSync();
+    ensureBigSynced();
 
     // Immediately re-sync groups/units when Admin creates/renames/deletes/restores a node
     const onRefreshEvent = () => {
       void fetchBigHierarchy();
     };
+    const onVisibility = () => {
+      if (!document.hidden) ensureBigSynced();
+    };
     window.addEventListener(HIERARCHY_REFRESH_EVENT, onRefreshEvent);
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
+      if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
       window.removeEventListener(HIERARCHY_REFRESH_EVENT, onRefreshEvent);
+      document.removeEventListener('visibilitychange', onVisibility);
       unsubs.forEach((u) => u());
     };
   }, [canSyncFirestore, hasSession, fetchBigHierarchy]);
@@ -450,6 +508,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const logout = useCallback(async () => {
+    bigHierarchyCountRef.current = { groups: 0, units: 0 };
     fastCacheSync.clearAll();
     await signOut(auth);
   }, []);

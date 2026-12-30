@@ -149,8 +149,9 @@ interface MembersViewProps {
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
-  const { careUser, scopedHierarchy, fullHierarchy } = useCare();
+  const { careUser, scopedHierarchy, fullHierarchy, refreshHierarchy } = useCare();
   const hIndex = useMemo(() => getHierarchyIndex(fullHierarchy), [fullHierarchy]);
+  const [syncingStruct, setSyncingStruct] = useState(false);
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'format' | 'asc' | 'desc'>('format');
   const [colSort, setColSort] = useState<{ key: SortableColKey; dir: SortDir } | null>(null);
@@ -527,6 +528,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     colSort,
     sortOrder,
     fullHierarchy,
+    hIndex,
     displayOrderById,
   ]);
 
@@ -538,9 +540,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     newId: string
   ) => {
     const pool = careUser?.role === 'admin' ? fullHierarchy : scopedHierarchy;
-    const curAgeCode = getAgeShortCode(pool.ages.find((x) => x.id === m.ageId));
-    const curGroupCode = getGroupShortCode(pool.groups.find((x) => x.id === m.groupId));
-    const curUnitCode = getUnitShortCode(pool.units.find((x) => x.id === m.unitId));
+    const pIdx = getHierarchyIndex(pool);
+    const curAgeCode = getAgeShortCode(pIdx.ages.get(m.ageId));
+    const curGroupCode = getGroupShortCode(pIdx.groups.get(m.groupId));
+    const curUnitCode = getUnitShortCode(pIdx.units.get(m.unitId));
 
     let nextProjectId = m.projectId;
     let nextAreaId = m.areaId;
@@ -551,7 +554,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
     if (level === 'project') {
       if (newId === m.projectId) return;
       nextProjectId = newId;
-      const areas = pool.areas.filter((a) => a.projectId === nextProjectId && !a.deleted);
+      const areas = pIdx.areasByProject.get(nextProjectId) || [];
       if (areas.length === 0) return;
       nextAreaId = areas[0].id;
     }
@@ -560,10 +563,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
       if (level === 'area') {
         if (newId === m.areaId) return;
         nextAreaId = newId;
-        const area = pool.areas.find((a) => a.id === newId);
+        const area = pIdx.areas.get(newId);
         if (area) nextProjectId = area.projectId;
       }
-      const ages = pool.ages.filter((ag) => ag.areaId === nextAreaId && !ag.deleted);
+      const ages = pIdx.agesByArea.get(nextAreaId) || [];
       const matchedAge = ages.find((ag) => getAgeShortCode(ag) === curAgeCode) || ages[0];
       if (!matchedAge) return;
       nextAgeId = matchedAge.id;
@@ -574,7 +577,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         if (newId === m.ageId) return;
         nextAgeId = newId;
       }
-      const groups = pool.groups.filter((g) => g.ageId === nextAgeId && !g.deleted);
+      const groups = pIdx.groupsByAge.get(nextAgeId) || [];
       const matchedGroup = groups.find((g) => getGroupShortCode(g) === curGroupCode) || groups[0];
       if (!matchedGroup) return;
       nextGroupId = matchedGroup.id;
@@ -585,7 +588,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
         if (newId === m.groupId) return;
         nextGroupId = newId;
       }
-      const units = pool.units.filter((u) => u.groupId === nextGroupId && !u.deleted);
+      const units = pIdx.unitsByGroup.get(nextGroupId) || [];
       const matchedUnit = units.find((u) => getUnitShortCode(u) === curUnitCode) || units[0];
       if (!matchedUnit) return;
       nextUnitId = matchedUnit.id;
@@ -664,7 +667,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
           const sorted = [...list].sort((a, b) => {
             const cDiff = (a.createdAt ?? 0) - (b.createdAt ?? 0);
             if (cDiff !== 0) return cDiff;
-            return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+            return NATURAL_COLLATOR.compare(a.name, b.name);
           });
           sorted.forEach((m, idx) => {
             const nextOrd = idx + 1;
@@ -1240,6 +1243,31 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
               Clear selection
             </button>
           )}
+        </div>
+      )}
+
+      {/* Show subtle sync bar if Groups/Units haven't loaded yet so order is never silently wrong */}
+      {fullHierarchy.members.length > 0 && fullHierarchy.units.length === 0 && (
+        <div className="rounded-2xl bg-amber-50 border-2 border-amber-400 px-4 py-2.5 flex items-center justify-between gap-2 text-xs font-extrabold text-amber-900">
+          <span className="flex items-center gap-2">
+            <span className="w-3.5 h-3.5 rounded-full border-2 border-amber-600 border-t-transparent animate-spin" />
+            Syncing Group &amp; Unit structure for exact ordering...
+          </span>
+          <button
+            type="button"
+            disabled={syncingStruct}
+            onClick={async () => {
+              setSyncingStruct(true);
+              try {
+                await refreshHierarchy();
+              } finally {
+                setSyncingStruct(false);
+              }
+            }}
+            className="px-3 py-1 rounded-xl bg-amber-500 text-white hover:bg-amber-600 cursor-pointer disabled:opacity-60"
+          >
+            {syncingStruct ? 'Syncing...' : 'Sync Now'}
+          </button>
         </div>
       )}
 

@@ -75,9 +75,13 @@ export function getAgeShortCode(age?: Pick<AgeNode, 'name' | 'code'> | null): st
   return age.name || '—';
 }
 
-export function getAgeOrderIndex(age?: Pick<AgeNode, 'name' | 'orderIndex'> | null): number {
+export function getAgeOrderIndex(age?: Pick<AgeNode, 'name' | 'code' | 'orderIndex'> | null): number {
   if (!age) return 9999;
   if (typeof age.orderIndex === 'number' && age.orderIndex > 0) return age.orderIndex;
+  if (age.code && age.code.trim()) {
+    const byCode = lookupCanonicalAge(age.code);
+    if (byCode) return byCode.orderIndex;
+  }
   const matched = lookupCanonicalAge(age.name);
   if (matched) return matched.orderIndex;
   return 900;
@@ -96,9 +100,13 @@ export function getGroupShortCode(group?: Pick<GroupNode, 'name' | 'code' | 'ord
   return group.name || '—';
 }
 
-export function getGroupOrderIndex(group?: Pick<GroupNode, 'name' | 'orderIndex'> | null): number {
+export function getGroupOrderIndex(group?: Pick<GroupNode, 'name' | 'code' | 'orderIndex'> | null): number {
   if (!group) return 9999;
   if (typeof group.orderIndex === 'number' && group.orderIndex > 0) return group.orderIndex;
+  if (group.code && group.code.trim()) {
+    const codeNum = extractTrailingNumber(group.code);
+    if (codeNum !== null) return codeNum;
+  }
   const num = extractTrailingNumber(group.name);
   if (num !== null) return num;
   return 900;
@@ -117,9 +125,13 @@ export function getUnitShortCode(unit?: Pick<UnitNode, 'name' | 'code' | 'orderI
   return unit.name || '—';
 }
 
-export function getUnitOrderIndex(unit?: Pick<UnitNode, 'name' | 'orderIndex'> | null): number {
+export function getUnitOrderIndex(unit?: Pick<UnitNode, 'name' | 'code' | 'orderIndex'> | null): number {
   if (!unit) return 9999;
   if (typeof unit.orderIndex === 'number' && unit.orderIndex > 0) return unit.orderIndex;
+  if (unit.code && unit.code.trim()) {
+    const codeNum = extractTrailingNumber(unit.code);
+    if (codeNum !== null) return codeNum;
+  }
   const num = extractTrailingNumber(unit.name);
   if (num !== null) return num;
   return 900;

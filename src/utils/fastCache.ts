@@ -34,8 +34,10 @@ const IDB_STORE = 'kv';
 const IDB_KEY_GROUPS = 'groups_v1';
 const IDB_KEY_UNITS = 'units_v1';
 
-// How long cached groups/units stay fresh before background refresh (15 minutes)
-export const BIG_HIERARCHY_TTL_MS = 15 * 60 * 1000;
+// How long cached groups/units stay fresh before background refresh (2 minutes)
+export const BIG_HIERARCHY_TTL_MS = 2 * 60 * 1000;
+
+let pendingClearPromise: Promise<void> | null = null;
 
 function safeReadLS<T>(key: string, fallback: T): T {
   try {
@@ -104,12 +106,20 @@ export const fastCacheSync = {
     pendingLsWrites.clear();
     try {
       Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith('care_fc_') || k === 'care_cached_profile') {
+        if (
+          k.startsWith('care_fc_') ||
+          k === 'care_cached_profile' ||
+          k === 'care_scope_selection' ||
+          k === 'care_mission_bucket' ||
+          k.startsWith('care_academy_member_')
+        ) {
           localStorage.removeItem(k);
         }
       });
     } catch {}
-    void clearIdbCache();
+    pendingClearPromise = clearIdbCache().finally(() => {
+      pendingClearPromise = null;
+    });
   },
 };
 
@@ -272,6 +282,7 @@ export async function loadBigHierarchyFromIdb(): Promise<{
   groups: GroupNode[];
   units: UnitNode[];
 } | null> {
+  if (pendingClearPromise) await pendingClearPromise;
   const [rawGroups, rawUnits] = await Promise.all([
     idbGet<GroupTuple[]>(IDB_KEY_GROUPS),
     idbGet<UnitTuple[]>(IDB_KEY_UNITS),
@@ -287,6 +298,7 @@ export async function saveBigHierarchyToIdb(
   groups: GroupNode[],
   units: UnitNode[]
 ): Promise<void> {
+  if (pendingClearPromise) await pendingClearPromise;
   await Promise.all([
     idbSet(IDB_KEY_GROUPS, packGroups(groups)),
     idbSet(IDB_KEY_UNITS, packUnits(units)),

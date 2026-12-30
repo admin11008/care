@@ -83,7 +83,7 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 export function App() {
-  const { careUser, authLoading, monthKey, setMonthKey, logout } = useCare();
+  const { careUser, authLoading, monthKey, setMonthKey, scopedHierarchy, logout } = useCare();
   const [activeTab, setActiveTabState] = useState<MainTab>(() =>
     readStored<MainTab>(STORAGE_KEYS.tab, 'dashboard')
   );
@@ -168,6 +168,82 @@ export function App() {
       localStorage.setItem(STORAGE_KEYS.scope, JSON.stringify(next));
     } catch {}
   };
+
+  // Auto-sanitize saved `scope` against the current user's `scopedHierarchy`
+  // so an old/stale/reassigned scope in localStorage NEVER hides members from an appointed leader!
+  useEffect(() => {
+    if (!careUser) {
+      setScopeState(INITIAL_SCOPE);
+      return;
+    }
+    if (scopedHierarchy.projects.length === 0 && scopedHierarchy.members.length === 0) return;
+
+    const projIds = new Set(scopedHierarchy.projects.map((p) => p.id));
+    const areaMap = new Map(scopedHierarchy.areas.map((a) => [a.id, a]));
+    const ageMap = new Map(scopedHierarchy.ages.map((ag) => [ag.id, ag]));
+    const groupMap = new Map(scopedHierarchy.groups.map((g) => [g.id, g]));
+    const unitMap = new Map(scopedHierarchy.units.map((u) => [u.id, u]));
+    const groupsReady = scopedHierarchy.groups.length > 0;
+    const unitsReady = scopedHierarchy.units.length > 0;
+
+    setScopeState((prev) => {
+      let next = prev;
+      const update = (patch: Partial<ScopeSelection>) => {
+        next = { ...next, ...patch };
+      };
+
+      if (next.projectId !== 'all' && !projIds.has(next.projectId)) {
+        update({ projectId: 'all', areaId: 'all', ageId: 'all', groupId: 'all', unitId: 'all' });
+      }
+      if (next.areaId !== 'all') {
+        const a = areaMap.get(next.areaId);
+        if (!a || (next.projectId !== 'all' && a.projectId !== next.projectId)) {
+          update({ areaId: 'all', ageId: 'all', groupId: 'all', unitId: 'all' });
+        }
+      }
+      if (next.ageId !== 'all') {
+        const ag = ageMap.get(next.ageId);
+        if (
+          !ag ||
+          (next.projectId !== 'all' && ag.projectId !== next.projectId) ||
+          (next.areaId !== 'all' && ag.areaId !== next.areaId)
+        ) {
+          update({ ageId: 'all', groupId: 'all', unitId: 'all' });
+        }
+      }
+      if (next.groupId !== 'all' && groupsReady) {
+        const g = groupMap.get(next.groupId);
+        if (
+          !g ||
+          (next.projectId !== 'all' && g.projectId !== next.projectId) ||
+          (next.areaId !== 'all' && g.areaId !== next.areaId) ||
+          (next.ageId !== 'all' && g.ageId !== next.ageId)
+        ) {
+          update({ groupId: 'all', unitId: 'all' });
+        }
+      }
+      if (next.unitId !== 'all' && unitsReady) {
+        const u = unitMap.get(next.unitId);
+        if (
+          !u ||
+          (next.projectId !== 'all' && u.projectId !== next.projectId) ||
+          (next.areaId !== 'all' && u.areaId !== next.areaId) ||
+          (next.ageId !== 'all' && u.ageId !== next.ageId) ||
+          (next.groupId !== 'all' && u.groupId !== next.groupId)
+        ) {
+          update({ unitId: 'all' });
+        }
+      }
+
+      if (next !== prev) {
+        try {
+          localStorage.setItem(STORAGE_KEYS.scope, JSON.stringify(next));
+        } catch {}
+        return next;
+      }
+      return prev;
+    });
+  }, [careUser, scopedHierarchy]);
 
   const setMissionBucket = (next: string) => {
     setMissionBucketState(next);

@@ -61,10 +61,13 @@ import {
   X,
 } from 'lucide-react';
 
+export type DashView = 'overview' | 'charts' | 'compare' | 'table' | 'cards';
+
 interface DashboardViewProps {
   scope: ScopeSelection;
   onScopeChange: (next: ScopeSelection) => void;
   onJumpToMission: (bucketId: string) => void;
+  requestedView?: { view: DashView; ts: number } | null;
 }
 
 type DashFilter =
@@ -79,7 +82,6 @@ type DashFilter =
   | 'visit0'
   | 'elohim'
   | 'preach_acad';
-type DashView = 'overview' | 'charts' | 'compare' | 'table' | 'cards';
 type BreakdownSort =
   | 'name'
   | 'oneW'
@@ -104,6 +106,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   scope,
   onScopeChange,
   onJumpToMission,
+  requestedView,
 }) => {
   const {
     monthKey,
@@ -116,6 +119,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } = useCare();
 
   const [dashView, setDashView] = useState<DashView>('overview');
+  React.useEffect(() => {
+    if (requestedView?.view) setDashView(requestedView.view);
+  }, [requestedView?.ts, requestedView?.view]);
   const [dashFilter, setDashFilter] = useState<DashFilter>('all');
   const [chartType, setChartType] = useState<'line' | 'bar'>('line');
   const [breakdownSort, setBreakdownSort] = useState<BreakdownSort>('name');

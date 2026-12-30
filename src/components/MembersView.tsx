@@ -177,11 +177,12 @@ function loadPinnedCols(): MemberColKey[] {
 
 interface MembersViewProps {
   scope: ScopeSelection;
+  requestedViewMode?: { mode: ViewMode; ts: number } | null;
 }
 
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
+export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMode }) => {
   const { careUser, scopedHierarchy, fullHierarchy, refreshHierarchy } = useCare();
   const hIndex = useMemo(() => getHierarchyIndex(fullHierarchy), [fullHierarchy]);
   const [syncingStruct, setSyncingStruct] = useState(false);
@@ -195,6 +196,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope }) => {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
+  useEffect(() => {
+    if (requestedViewMode?.mode) setViewMode(requestedViewMode.mode);
+  }, [requestedViewMode?.ts, requestedViewMode?.mode]);
   const [showAdd, setShowAdd] = useState(false);
 
   const showNotice = useCallback((msg: string) => {

@@ -97,8 +97,8 @@ export const ELOHIM_SECTIONS: AcademySectionDef[] = [
   },
   {
     id: 'SM1',
-    label: 'Staff of Moses · Part 1',
-    shortLabel: 'SM Part 1',
+    label: 'Staff of Moses · 1',
+    shortLabel: 'SM 1',
     items: [
       { key: 'SM_S1', label: "1-1 'క్రీస్తు యొక్క భార్య'కు కలిగిన రెండు అర్థములు" },
       { key: 'SM_S2', label: '1-2 ప్రక 22:17 యొక్క పెండ్లికుమార్తె సంఘము (పరిశుద్ధులు) ను సూచించును అనే అబద్ధ వాదన' },
@@ -114,8 +114,8 @@ export const ELOHIM_SECTIONS: AcademySectionDef[] = [
   },
   {
     id: 'SM2',
-    label: 'Staff of Moses · Part 2',
-    shortLabel: 'SM Part 2',
+    label: 'Staff of Moses · 2',
+    shortLabel: 'SM 2',
     items: [
       { key: 'SM_S11', label: '2-1 కుడి ప్రక్కన దొంగ వలె క్రియలు రక్షణతో సంబంధము లేదు అనే అబద్ధ వాదన' },
       { key: 'SM_S12', label: '2-2 క్రొత్త నిబంధన పస్కా రద్దుచేయబడిన చరిత్ర' },
@@ -274,7 +274,7 @@ const PREACHING_ACADEMY_KEY_SET = new Set(
   PREACHING_ACADEMY_SECTIONS.flatMap((s) => s.items.map((it) => it.key))
 );
 
-export const ELOHIM_TOTAL_SUBJECTS = 70; // 5 levels * 10 + Staff of Moses Part 1 (10) + Part 2 (10)
+export const ELOHIM_TOTAL_SUBJECTS = 70; // 5 levels * 10 + Staff of Moses 1 (10) + 2 (10)
 export const ELOHIM_TOTAL_SLOTS = ELOHIM_TOTAL_SUBJECTS * 5; // 350
 
 export const PREACHING_ACADEMY_TOTAL_SUBJECTS = 80; // 8 books * 10

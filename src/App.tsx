@@ -4,7 +4,10 @@ import { AuthScreen } from './components/AuthScreen';
 import { CinematicSplash } from './components/CinematicSplash';
 import { INITIAL_SCOPE, ScopeTabsBar, type ScopeSelection } from './components/ScopeTabsBar';
 import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
-import { AutoScrollStrip } from './components/AutoScrollStrip';
+import { DesktopTabPopover, MobileTabSheet, type TabMenuItem } from './components/TabDropdownMenu';
+import type { DashView } from './components/DashboardView';
+import type { AdminSubTab } from './components/AdminPanel';
+import type { ViewMode } from './components/ViewModeBar';
 import { PrivacyShield } from './components/PrivacyShield';
 
 // Code-split heavy views so initial load is blazing fast!
@@ -45,8 +48,10 @@ const TabFallback = () => (
 import type { InputSubTab, MainTab } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
+  BarChart3,
   BookOpen,
   CalendarCheck2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -55,13 +60,19 @@ import {
   Compass,
   Crown,
   Download,
+  FolderTree,
   GraduationCap,
+  HardDrive,
   Home,
   LayoutDashboard,
+  LayoutGrid,
+  List,
   LogOut,
   Megaphone,
   Moon,
   Sun,
+  Table2,
+  Trash2,
   Users,
 } from 'lucide-react';
 
@@ -108,6 +119,17 @@ export function App() {
   const [splashKey, setSplashKey] = useState(0);
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
   const pwa = usePwaInstall();
+
+  // Cross-tab dropdown menu state & sub-view jump requests
+  const [openDesktopMenu, setOpenDesktopMenu] = useState<{
+    tab: MainTab | 'input_switcher';
+    rect: DOMRect;
+  } | null>(null);
+  const [openMobileMenu, setOpenMobileMenu] = useState<MainTab | null>(null);
+  const [requestedDashView, setRequestedDashView] = useState<{ view: DashView; ts: number } | null>(null);
+  const [requestedMissionBucket, setRequestedMissionBucket] = useState<{ id: string; ts: number } | null>(null);
+  const [requestedMembersView, setRequestedMembersView] = useState<{ mode: ViewMode; ts: number } | null>(null);
+  const [requestedAdminSubTab, setRequestedAdminSubTab] = useState<{ tab: AdminSubTab; ts: number } | null>(null);
 
   // Replay cinematic intro EVERY time the app is reopened (bfcache restore or returning from background)
   useEffect(() => {
@@ -322,6 +344,77 @@ export function App() {
 
   const isAdmin = careUser.role === 'admin';
 
+  const inputSectionMeta: { id: InputSubTab; label: string; sublabel: string; icon: React.ReactNode; badge: string }[] = [
+    { id: 'attendance', label: 'Attendance', sublabel: 'Tuesday & Saturday', icon: <CalendarCheck2 className="w-4 h-4" />, badge: 'from-violet-700 to-purple-800' },
+    { id: 'tithe', label: 'Tithe', sublabel: 'Weekly status', icon: <Coins className="w-4 h-4" />, badge: 'from-amber-600 to-orange-600' },
+    { id: 'preaching', label: 'Preaching', sublabel: 'Daily M / A / E codes', icon: <Megaphone className="w-4 h-4" />, badge: 'from-sky-600 to-blue-700' },
+    { id: 'elohim', label: 'Elohim Academy', sublabel: 'Levels 1–5 & Staff of Moses', icon: <GraduationCap className="w-4 h-4" />, badge: 'from-indigo-900 via-purple-800 to-pink-700' },
+    { id: 'preaching_academy', label: 'Preaching Academy', sublabel: 'Books 1–8', icon: <BookOpen className="w-4 h-4" />, badge: 'from-teal-700 via-emerald-700 to-sky-700' },
+    { id: 'visit', label: 'Visit', sublabel: 'Visitors & Unity Visit', icon: <Home className="w-4 h-4" />, badge: 'from-rose-700 via-pink-700 to-purple-800' },
+  ];
+
+  const activeInputMeta = inputSectionMeta.find((s) => s.id === inputSubTab) || inputSectionMeta[0];
+
+  const getTabMenuItems = (tab: MainTab): TabMenuItem[] => {
+    const now = Date.now();
+    if (tab === 'dashboard') {
+      return [
+        { id: 'overview', label: 'Overview & KPIs', sublabel: 'Full dashboard summary', icon: <LayoutDashboard className="w-4 h-4" />, active: activeTab === 'dashboard' && (!requestedDashView || requestedDashView.view === 'overview'), onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'overview', ts: now }); } },
+        { id: 'charts', label: 'Charts & Graphs', sublabel: 'Trends & breakdowns', icon: <BarChart3 className="w-4 h-4" />, active: activeTab === 'dashboard' && requestedDashView?.view === 'charts', onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'charts', ts: now }); } },
+        { id: 'compare', label: 'Month Compare', sublabel: 'Last vs This month', icon: <Clock className="w-4 h-4" />, active: activeTab === 'dashboard' && requestedDashView?.view === 'compare', onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'compare', ts: now }); } },
+        { id: 'table', label: 'Units Table', sublabel: 'Row-by-row breakdown', icon: <Table2 className="w-4 h-4" />, active: activeTab === 'dashboard' && requestedDashView?.view === 'table', onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'table', ts: now }); } },
+        { id: 'cards', label: 'Unit Cards', sublabel: 'Visual cards grid', icon: <LayoutGrid className="w-4 h-4" />, active: activeTab === 'dashboard' && requestedDashView?.view === 'cards', onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'cards', ts: now }); } },
+      ];
+    }
+    if (tab === 'input') {
+      return inputSectionMeta.map((s) => ({
+        id: s.id,
+        label: s.label,
+        sublabel: s.sublabel,
+        icon: s.icon,
+        active: activeTab === 'input' && inputSubTab === s.id,
+        onSelect: () => {
+          setInputSubTab(s.id);
+          setActiveTab('input');
+        },
+      }));
+    }
+    if (tab === 'mission') {
+      const buckets = [
+        ['0w', '0 Worship'], ['1w', '1 Worship'], ['2w', '2 Worship'], ['3w', '3 Worship'],
+        ['tithe0', 'Tithe 0'], ['visit0', 'Visit 0'],
+        ['p0', 'Preaching 0'], ['p1_4', 'Preaching 1~4'],
+        ['p5_8', 'Preaching 5~8'], ['p9_12', 'Preaching 9~12'],
+        ['p12plus', 'Preaching 12+'],
+        ['elohim0', 'Elohim 0%'], ['pacad0', 'P.Acad 0%'],
+      ];
+      return buckets.map(([id, label]) => ({
+        id,
+        label,
+        active: activeTab === 'mission' && missionBucket === id,
+        onSelect: () => {
+          setMissionBucketState(id);
+          setRequestedMissionBucket({ id, ts: now });
+          setActiveTab('mission');
+        },
+      }));
+    }
+    if (tab === 'members') {
+      return [
+        { id: 'table', label: 'Table View', sublabel: 'Full spreadsheet columns', icon: <Table2 className="w-4 h-4" />, active: activeTab === 'members' && (!requestedMembersView || requestedMembersView.mode === 'table'), onSelect: () => { setActiveTab('members'); setRequestedMembersView({ mode: 'table', ts: now }); } },
+        { id: 'grid', label: 'Grid View', sublabel: 'Photo profile cards', icon: <LayoutGrid className="w-4 h-4" />, active: activeTab === 'members' && requestedMembersView?.mode === 'grid', onSelect: () => { setActiveTab('members'); setRequestedMembersView({ mode: 'grid', ts: now }); } },
+        { id: 'list', label: 'List View', sublabel: 'Compact quick list', icon: <List className="w-4 h-4" />, active: activeTab === 'members' && requestedMembersView?.mode === 'list', onSelect: () => { setActiveTab('members'); setRequestedMembersView({ mode: 'list', ts: now }); } },
+        { id: 'summary', label: 'Summary View', sublabel: 'Counts per Unit', icon: <BarChart3 className="w-4 h-4" />, active: activeTab === 'members' && requestedMembersView?.mode === 'summary', onSelect: () => { setActiveTab('members'); setRequestedMembersView({ mode: 'summary', ts: now }); } },
+      ];
+    }
+    return [
+      { id: 'structure', label: 'Structure', sublabel: 'Main Zions, Ages, Groups, Units', icon: <FolderTree className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'structure', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'structure', ts: now }); } },
+      { id: 'leaders', label: 'Leaders & Access', sublabel: 'Appoint, link & input dates', icon: <Users className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'leaders', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'leaders', ts: now }); } },
+      { id: 'trash', label: 'Trash', sublabel: 'Restore or delete', icon: <Trash2 className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'trash', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'trash', ts: now }); } },
+      { id: 'drive', label: 'Drive Storage', sublabel: 'Care (App) connection', icon: <HardDrive className="w-4 h-4" />, active: activeTab === 'admin' && requestedAdminSubTab?.tab === 'drive', onSelect: () => { setActiveTab('admin'); setRequestedAdminSubTab({ tab: 'drive', ts: now }); } },
+    ];
+  };
+
   const navItems: {
     id: MainTab;
     label: string;
@@ -459,24 +552,35 @@ export function App() {
           </div>
         </div>
 
-        {/* Desktop Horizontal Nav Tabs */}
+        {/* Desktop Horizontal Nav Tabs (Every tab opens a clean royal list menu!) */}
         <div className="hidden lg:block care-header-nav">
           <div className="w-full px-6 lg:px-8 py-2 flex items-center gap-2">
             {navItems.map((item) => {
               const active = activeTab === item.id;
+              const menuOpen = openDesktopMenu?.tab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setOpenDesktopMenu((prev) =>
+                      prev?.tab === item.id ? null : { tab: item.id, rect }
+                    );
+                  }}
                   className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
-                    active
+                    active || menuOpen
                       ? `bg-gradient-to-r ${item.activeColor} text-amber-50 shadow-md`
                       : 'text-indigo-950 border border-amber-400/50 bg-white/80 hover:border-amber-600'
                   }`}
                 >
                   {item.icon}
                   {item.label}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      menuOpen ? 'rotate-180 text-amber-300' : 'opacity-70'
+                    }`}
+                  />
                 </button>
               );
             })}
@@ -495,86 +599,47 @@ export function App() {
               scope={scope}
               onScopeChange={setScope}
               onJumpToMission={handleJumpToMission}
+              requestedView={requestedDashView}
             />
           )}
 
           {activeTab === 'input' && (
             <div className="space-y-4">
-              {/* Input Sub-Tabs: Attendance | Tithe | Preaching | Elohim Academy | Preaching Academy */}
-              <AutoScrollStrip className="care-card rounded-2xl p-1.5 flex items-center gap-1.5">
+              {/* Sleek Compact Input Section Switcher (Opens clean list menu on click!) */}
+              <div className="care-card rounded-2xl p-2 flex items-center justify-between gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => setInputSubTab('attendance')}
-                  className={`flex-1 min-w-[105px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                    inputSubTab === 'attendance'
-                      ? 'bg-gradient-to-r from-violet-700 to-purple-800 border-amber-300 text-white shadow-md'
-                      : 'bg-white border-purple-200 text-slate-700 hover:bg-purple-50'
-                  }`}
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setOpenDesktopMenu((prev) =>
+                      prev?.tab === 'input_switcher' ? null : { tab: 'input_switcher', rect }
+                    );
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-gradient-to-r ${activeInputMeta.badge} border border-amber-300 shadow-sm flex items-center gap-2 cursor-pointer`}
                 >
-                  <CalendarCheck2 className="w-4 h-4 shrink-0" />
-                  Attendance
+                  {activeInputMeta.icon}
+                  <span>{activeInputMeta.label}</span>
+                  <ChevronDown className="w-4 h-4 text-amber-200 ml-1" />
                 </button>
+
+                <span className="text-[11px] font-bold text-slate-600 hidden sm:inline">
+                  {activeInputMeta.sublabel} · Click menu to switch
+                </span>
+
                 <button
                   type="button"
-                  onClick={() => setInputSubTab('tithe')}
-                  className={`flex-1 min-w-[85px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                    inputSubTab === 'tithe'
-                      ? 'bg-gradient-to-r from-amber-600 to-orange-600 border-amber-200 text-white shadow-md'
-                      : 'bg-white border-amber-200 text-slate-700 hover:bg-amber-50'
-                  }`}
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setOpenDesktopMenu((prev) =>
+                      prev?.tab === 'input_switcher' ? null : { tab: 'input_switcher', rect }
+                    );
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-amber-50 border border-purple-300 text-indigo-950 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
                 >
-                  <Coins className="w-4 h-4 shrink-0" />
-                  Tithe
+                  Switch Input
+                  <ChevronDown className="w-3.5 h-3.5 text-violet-700" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setInputSubTab('preaching')}
-                  className={`flex-1 min-w-[100px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                    inputSubTab === 'preaching'
-                      ? 'bg-gradient-to-r from-sky-600 to-blue-700 border-sky-200 text-white shadow-md'
-                      : 'bg-white border-sky-200 text-slate-700 hover:bg-sky-50'
-                  }`}
-                >
-                  <Megaphone className="w-4 h-4 shrink-0" />
-                  Preaching
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputSubTab('elohim')}
-                  className={`flex-1 min-w-[135px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                    inputSubTab === 'elohim'
-                      ? 'bg-gradient-to-r from-indigo-900 via-purple-800 to-pink-700 border-amber-300 text-white shadow-md'
-                      : 'bg-white border-indigo-200 text-slate-700 hover:bg-pink-50'
-                  }`}
-                >
-                  <GraduationCap className="w-4 h-4 shrink-0" />
-                  Elohim Academy
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputSubTab('preaching_academy')}
-                  className={`flex-1 min-w-[148px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                    inputSubTab === 'preaching_academy'
-                      ? 'bg-gradient-to-r from-teal-700 via-emerald-700 to-sky-700 border-emerald-200 text-white shadow-md'
-                      : 'bg-white border-emerald-200 text-slate-700 hover:bg-emerald-50'
-                  }`}
-                >
-                  <BookOpen className="w-4 h-4 shrink-0" />
-                  Preaching Academy
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputSubTab('visit')}
-                  className={`flex-1 min-w-[92px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
-                    inputSubTab === 'visit'
-                      ? 'bg-gradient-to-r from-rose-700 via-pink-700 to-purple-800 border-amber-300 text-white shadow-md'
-                      : 'bg-white border-rose-200 text-slate-700 hover:bg-rose-50'
-                  }`}
-                >
-                  <Home className="w-4 h-4 shrink-0" />
-                  Visit
-                </button>
-              </AutoScrollStrip>
+              </div>
 
               {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
               {inputSubTab === 'tithe' && <TitheView scope={scope} />}
@@ -587,9 +652,19 @@ export function App() {
             </div>
           )}
 
-          {activeTab === 'mission' && <MissionView scope={scope} initialBucket={missionBucket} />}
-          {activeTab === 'members' && <MembersView scope={scope} />}
-          {activeTab === 'admin' && isAdmin && <AdminPanel />}
+          {activeTab === 'mission' && (
+            <MissionView
+              scope={scope}
+              initialBucket={missionBucket}
+              requestedBucket={requestedMissionBucket}
+            />
+          )}
+          {activeTab === 'members' && (
+            <MembersView scope={scope} requestedViewMode={requestedMembersView} />
+          )}
+          {activeTab === 'admin' && isAdmin && (
+            <AdminPanel requestedSubTab={requestedAdminSubTab} />
+          )}
           {activeTab === 'admin' && !isAdmin && (
             <DashboardView
               scope={scope}
@@ -613,16 +688,43 @@ export function App() {
         onDismiss={pwa.dismissPopup}
       />
 
+      {/* Desktop Dropdown Menu & Mobile Bottom Sheet for ALL Tabs */}
+      {openDesktopMenu && (
+        <DesktopTabPopover
+          open={true}
+          anchorRect={openDesktopMenu.rect}
+          title={
+            openDesktopMenu.tab === 'input_switcher'
+              ? 'Select Input Section'
+              : navItems.find((n) => n.id === openDesktopMenu.tab)?.label || 'Menu'
+          }
+          columns={openDesktopMenu.tab === 'mission' ? 2 : 1}
+          items={getTabMenuItems(
+            openDesktopMenu.tab === 'input_switcher' ? 'input' : openDesktopMenu.tab
+          )}
+          onClose={() => setOpenDesktopMenu(null)}
+        />
+      )}
+
+      {openMobileMenu && (
+        <MobileTabSheet
+          open={true}
+          title={navItems.find((n) => n.id === openMobileMenu)?.label || 'Menu'}
+          items={getTabMenuItems(openMobileMenu)}
+          onClose={() => setOpenMobileMenu(null)}
+        />
+      )}
+
       {/* Mobile Bottom Tab Navigation */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 care-bottom-nav px-1.5 py-1.5">
-        <AutoScrollStrip className="flex items-center justify-around gap-0.5">
+        <div className="flex items-center justify-around gap-0.5">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => setOpenMobileMenu(item.id)}
                 className={`flex flex-col items-center justify-center min-w-[56px] py-1.5 px-2 rounded-2xl transition-all cursor-pointer shrink-0 ${
                   active
                     ? `bg-gradient-to-br ${item.activeColor} text-amber-50 shadow-sm`
@@ -634,7 +736,7 @@ export function App() {
               </button>
             );
           })}
-        </AutoScrollStrip>
+        </div>
       </nav>
     </div>
   );

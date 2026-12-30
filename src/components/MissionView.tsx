@@ -15,6 +15,7 @@ import { ArrowUpDown, Check, Compass, Phone, Search, Sparkles, X } from 'lucide-
 interface MissionViewProps {
   scope: ScopeSelection;
   initialBucket?: string;
+  requestedBucket?: { id: string; ts: number } | null;
 }
 
 interface MissionBucket {
@@ -133,9 +134,16 @@ const MISSION_BUCKETS: MissionBucket[] = [
   },
 ];
 
-export const MissionView: React.FC<MissionViewProps> = ({ scope, initialBucket }) => {
+export const MissionView: React.FC<MissionViewProps> = ({
+  scope,
+  initialBucket,
+  requestedBucket,
+}) => {
   const { monthKey, scopedHierarchy, fullHierarchy, recordsByMember, academiesByMember } = useCare();
   const [selectedBucketId, setSelectedBucketId] = useState<string>(initialBucket || '0w');
+  React.useEffect(() => {
+    if (requestedBucket?.id) setSelectedBucketId(requestedBucket.id);
+  }, [requestedBucket?.ts, requestedBucket?.id]);
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'format' | 'asc' | 'desc'>('format');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');

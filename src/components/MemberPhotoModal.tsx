@@ -9,6 +9,7 @@ import {
 } from '../services/googleDriveService';
 import {
   Camera,
+  Download,
   ImagePlus,
   Loader2,
   Trash2,
@@ -175,14 +176,31 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
           )}
 
           {/* Photo Preview */}
-          <div className="relative rounded-2xl border-2 border-dashed border-purple-300 bg-slate-50 flex items-center justify-center overflow-hidden min-h-[220px] max-h-[320px]">
+          <div
+            className="relative rounded-2xl border-2 border-dashed border-purple-300 bg-slate-50 flex items-center justify-center overflow-hidden min-h-[220px] max-h-[320px] select-none"
+            onContextMenu={(e) => {
+              if (!isAdmin) e.preventDefault();
+            }}
+          >
             {shownImage ? (
-              <img
-                src={shownImage}
-                alt={member.name}
-                referrerPolicy="no-referrer"
-                className="w-full max-h-[316px] object-contain"
-              />
+              <>
+                <img
+                  src={shownImage}
+                  alt={member.name}
+                  draggable={isAdmin}
+                  referrerPolicy="no-referrer"
+                  className={`w-full max-h-[316px] object-contain ${
+                    isAdmin ? '' : 'pointer-events-none select-none'
+                  }`}
+                />
+                {!isAdmin && (
+                  <div
+                    className="absolute inset-0 z-10 bg-transparent"
+                    aria-hidden="true"
+                    onContextMenu={(e) => e.preventDefault()}
+                  />
+                )}
+              </>
             ) : (
               <div className="text-center p-6">
                 <div className="w-16 h-16 mx-auto rounded-3xl bg-purple-100 border-2 border-purple-300 flex items-center justify-center text-violet-700 mb-2">
@@ -242,20 +260,32 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 bg-purple-50/70 border-t-2 border-purple-200 flex items-center justify-between gap-2 shrink-0">
-          {canEdit && member.photo ? (
-            <button
-              type="button"
-              disabled={uploading || removing}
-              onClick={handleRemove}
-              className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-400 text-rose-700 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {removing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-              Remove
-            </button>
-          ) : (
-            <span />
-          )}
+        <div className="px-4 py-3 bg-purple-50/70 border-t-2 border-purple-200 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+          <div className="flex items-center gap-2">
+            {canEdit && member.photo && (
+              <button
+                type="button"
+                disabled={uploading || removing}
+                onClick={handleRemove}
+                className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-400 text-rose-700 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {removing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                Remove
+              </button>
+            )}
+            {isAdmin && member.photo?.fileId && !selectedFile && (
+              <a
+                href={`https://drive.google.com/uc?export=download&id=${encodeURIComponent(member.photo.fileId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-500 text-emerald-800 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                title="Download photo (Admin only)"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download
+              </a>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <button

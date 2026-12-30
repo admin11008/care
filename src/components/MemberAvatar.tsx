@@ -48,9 +48,10 @@ export const MemberAvatar: React.FC<MemberAvatarProps> = React.memo(
           src={src}
           alt={name}
           loading="lazy"
+          draggable={false}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className={`${meta.box} object-cover border border-amber-400/80 shadow-sm shrink-0 bg-purple-50 ${className}`}
+          className={`${meta.box} object-cover border border-amber-400/80 shadow-sm shrink-0 bg-purple-50 select-none pointer-events-none ${className}`}
         />
       );
     }

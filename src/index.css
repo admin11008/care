@@ -1021,3 +1021,37 @@ html.dark .cute-opt-active-emerald { background: rgba(16, 185, 129, 0.28); color
   0% { opacity: 0; transform: translateY(12px); }
   100% { opacity: 1; transform: translateY(0); }
 }
+
+/* =====================================================================
+   NON-ADMIN CONTENT PROTECTION (Blocks Download, Drag, Long-Press, Print)
+   ===================================================================== */
+html.care-protected body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html.care-protected input,
+html.care-protected textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+html.care-protected img {
+  -webkit-user-drag: none;
+  user-drag: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media print {
+  html.care-no-print body {
+    background: #000000 !important;
+  }
+  html.care-no-print body > * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+}

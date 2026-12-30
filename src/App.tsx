@@ -5,6 +5,7 @@ import { CinematicSplash } from './components/CinematicSplash';
 import { INITIAL_SCOPE, ScopeTabsBar, type ScopeSelection } from './components/ScopeTabsBar';
 import { InstallPopup, usePwaInstall } from './components/InstallPrompt';
 import { AutoScrollStrip } from './components/AutoScrollStrip';
+import { PrivacyShield } from './components/PrivacyShield';
 
 // Code-split heavy views so initial load is blazing fast!
 const DashboardView = lazy(() =>
@@ -598,6 +599,9 @@ export function App() {
           )}
         </Suspense>
       </main>
+
+      {/* Non-Admin Protection Shield (Admins have full download/access) */}
+      <PrivacyShield enabled={Boolean(careUser)} isAdmin={isAdmin} />
 
       {/* Install App Popup */}
       <InstallPopup

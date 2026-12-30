@@ -610,6 +610,38 @@ export async function saveAttendanceReason(
   touchLastActive(actor.uid);
 }
 
+export async function toggleSabbathSchoolWeek(
+  monthKey: string,
+  member: Member,
+  weekKey: string,
+  nextValue: boolean,
+  actor: CareUser
+): Promise<void> {
+  const recId = `${monthKey}_${member.id}`;
+  const recRef = doc(db, 'records', recId);
+  await setDoc(
+    recRef,
+    {
+      id: recId,
+      monthKey,
+      memberId: member.id,
+      projectId: member.projectId,
+      areaId: member.areaId,
+      ageId: member.ageId,
+      groupId: member.groupId,
+      unitId: member.unitId,
+      sabbathSchool: {
+        [weekKey]: nextValue,
+      },
+      updatedAt: Date.now(),
+      updatedBy: actor.uid,
+      updatedByName: resolveActorName(actor),
+    },
+    { merge: true }
+  );
+  touchLastActive(actor.uid);
+}
+
 export async function toggleTitheWeek(
   monthKey: string,
   member: Member,

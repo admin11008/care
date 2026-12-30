@@ -158,6 +158,7 @@ rules_version = '2';
 //   - unitId: string (required, 1..128)
 //   - attendance: map (optional, max 31 entries)
 //   - tithe: map (optional, max 6 entries)
+//   - sabbathSchool: map (optional, max 6 entries)
 //   - preaching: map (optional, max 31 entries)
 //   - visits: map (optional, max 6 entries)
 //   - reasonNonattendance: string (optional, 0..160)
@@ -696,6 +697,7 @@ service cloud.firestore {
                'unitId',
                'attendance',
                'tithe',
+               'sabbathSchool',
                'preaching',
                'visits',
                'reasonNonattendance',
@@ -726,6 +728,7 @@ service cloud.firestore {
              isNonEmptyString(data.unitId, 128) &&
              isValidOptionalMap(data, 'attendance', 31) &&
              isValidOptionalMap(data, 'tithe', 6) &&
+             isValidOptionalMap(data, 'sabbathSchool', 6) &&
              isValidOptionalMap(data, 'preaching', 31) &&
              isValidOptionalMap(data, 'visits', 6) &&
              isValidOptionalString(data, 'reasonNonattendance', 0, 160) &&

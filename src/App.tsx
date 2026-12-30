@@ -23,6 +23,9 @@ const DashboardView = lazy(() =>
 const AttendanceView = lazy(() =>
   import('./components/AttendanceView').then((m) => ({ default: m.AttendanceView }))
 );
+const SabbathSchoolView = lazy(() =>
+  import('./components/SabbathSchoolView').then((m) => ({ default: m.SabbathSchoolView }))
+);
 const TitheView = lazy(() =>
   import('./components/TitheView').then((m) => ({ default: m.TitheView }))
 );
@@ -58,6 +61,7 @@ import type { InputSubTab, MainTab, Member } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
   BarChart3,
+  BookMarked,
   BookOpen,
   CalendarCheck2,
   ChevronDown,
@@ -412,6 +416,7 @@ export function App() {
 
   const inputSectionMeta: { id: InputSubTab; label: string; sublabel: string; icon: React.ReactNode; badge: string }[] = [
     { id: 'attendance', label: 'Attendance', sublabel: 'Tuesday & Saturday', icon: <CalendarCheck2 className="w-4 h-4" />, badge: 'from-violet-700 to-purple-800' },
+    { id: 'sabbath_school', label: 'Sabbath School', sublabel: 'Weekly attendance', icon: <BookMarked className="w-4 h-4" />, badge: 'from-purple-700 via-fuchsia-700 to-indigo-800' },
     { id: 'tithe', label: 'Tithe', sublabel: 'Weekly status', icon: <Coins className="w-4 h-4" />, badge: 'from-amber-600 to-orange-600' },
     { id: 'preaching', label: 'Preaching', sublabel: 'Daily M / A / E codes', icon: <Megaphone className="w-4 h-4" />, badge: 'from-sky-600 to-blue-700' },
     { id: 'elohim', label: 'Elohim Academy', sublabel: 'Levels 1–5 & Staff of Moses', icon: <GraduationCap className="w-4 h-4" />, badge: 'from-indigo-900 via-purple-800 to-pink-700' },
@@ -677,6 +682,7 @@ export function App() {
           {activeTab === 'input' && (
             <div className="space-y-2">
               {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
+              {inputSubTab === 'sabbath_school' && <SabbathSchoolView scope={scope} />}
               {inputSubTab === 'tithe' && <TitheView scope={scope} />}
               {inputSubTab === 'preaching' && <PreachingView scope={scope} />}
               {inputSubTab === 'elohim' && <AcademyView mode="elohim" scope={scope} />}

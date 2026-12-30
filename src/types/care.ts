@@ -225,6 +225,7 @@ export interface MemberMonthRecord {
   groupId: string;
   unitId: string;
   attendance: Record<string, AttendanceDayEntry>; // key = YYYY-MM-DD
+  sabbathSchool?: Record<string, boolean>; // key = W1..W5 (weekly Sabbath School tick)
   reasonNonattendance?: string;
   reasonAttendance?: string;
   tithe: Record<string, boolean>; // key = W1..W5
@@ -268,6 +269,7 @@ export type MainTab =
 
 export type InputSubTab =
   | 'attendance'
+  | 'sabbath_school'
   | 'tithe'
   | 'preaching'
   | 'elohim'

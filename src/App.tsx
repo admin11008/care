@@ -777,8 +777,8 @@ export function App() {
         </Suspense>
       </main>
 
-      {/* Non-Admin Protection Shield (Admins have full download/access) */}
-      <PrivacyShield enabled={Boolean(careUser)} isAdmin={isAdmin} />
+      {/* Non-Admin Protection Shield + Email Watermark (Admins have full download/access) */}
+      <PrivacyShield enabled={Boolean(careUser)} isAdmin={isAdmin} userEmail={careUser.email} />
 
       {/* Install App Popup */}
       <InstallPopup

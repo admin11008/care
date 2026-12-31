@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { PhotoEditorModal } from './PhotoEditorModal';
+import { toSafeErrorMessage, validateImageFile } from '../utils/security';
 
 interface MemberPhotoModalProps {
   open: boolean;
@@ -79,15 +80,12 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
   const existingUrl = getMemberPhotoDisplayUrl(member.photo, 1200);
   const shownImage = previewUrl || existingUrl;
 
-  const handleFilePicked = (file: File | null | undefined) => {
+  const handleFilePicked = async (file: File | null | undefined) => {
     if (!file) return;
     setError(null);
-    if (!file.type.startsWith('image/')) {
-      setError('Please select a valid image file (JPG, PNG, or WebP).');
-      return;
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      setError('Image is too large (max 20 MB).');
+    const check = await validateImageFile(file);
+    if (!check.ok) {
+      setError(check.error);
       return;
     }
     if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
@@ -112,7 +110,7 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
       await onSavePhoto(savedPhoto);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed. Please try again.');
+      setError(toSafeErrorMessage(err, 'Upload failed. Please try again.'));
     } finally {
       setUploading(false);
     }
@@ -130,7 +128,7 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove photo.');
+      setError(toSafeErrorMessage(err, 'Could not remove photo. Please try again.'));
     } finally {
       setRemoving(false);
     }

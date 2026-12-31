@@ -1,10 +1,20 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import type { DriveConfig, MemberPhoto } from '../types/care';
+import { createRateLimiter, sanitizeFileName, validateImageFile } from '../utils/security';
 
 export const DEFAULT_DRIVE_FOLDER_NAME = 'Care (App)';
 export const DEFAULT_DRIVE_OWNER_EMAIL = 'admin11008@gmail.com';
 const DRIVE_CONFIG_CACHE_KEY = 'care_drive_config_cache';
+const uploadLimiter = createRateLimiter(12, 60_000); // Max 12 uploads/min per client
+
+async function getCurrentIdToken(): Promise<string> {
+  try {
+    return (await auth.currentUser?.getIdToken()) || '';
+  } catch {
+    return '';
+  }
+}
 
 export const APPS_SCRIPT_CODE = `/**
  * Care App — Google Drive Uploader (Google Apps Script Web App)
@@ -114,12 +124,7 @@ function doPost(e) {
 }`;
 
 export function buildMemberPhotoFileName(memberName: string, mimeType = 'image/jpeg'): string {
-  const cleanName = memberName
-    .replace(/[\\/:*?"<>|]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 110) || 'Member';
-
+  const cleanName = sanitizeFileName(memberName, 'Member', 110);
   const ext =
     mimeType === 'image/png'
       ? 'png'
@@ -200,21 +205,24 @@ export async function testDriveConnection(config: Pick<DriveConfig, 'webAppUrl' 
     return { ok: false, error: 'Please paste a valid https:// Google Apps Script Web App URL.' };
   }
   try {
+    const idToken = await getCurrentIdToken();
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'ping',
+        idToken,
+        origin: typeof window !== 'undefined' ? window.location.origin : '',
         secret: config.secretKey || '',
         folderName: config.folderName || DEFAULT_DRIVE_FOLDER_NAME,
       }),
     });
     const data = (await res.json()) as DrivePingResult;
     return data;
-  } catch (err) {
+  } catch {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Could not reach Google Apps Script URL.',
+      error: 'Could not reach Google Apps Script URL. Please verify the deployment URL.',
     };
   }
 }
@@ -303,6 +311,11 @@ export interface DriveUploadResult {
  * Saves directly to admin11008@gmail.com's Google Drive inside folder "Care (App)".
  */
 export async function uploadToCareDrive(req: DriveUploadRequest): Promise<DriveUploadResult> {
+  if (!uploadLimiter.allow()) {
+    throw new Error(
+      `Too many uploads. Please wait ${uploadLimiter.retryAfterSeconds()}s and try again.`
+    );
+  }
   const cfg = await fetchDriveConfig();
   if (!cfg || !cfg.webAppUrl?.trim()) {
     throw new Error(
@@ -310,15 +323,18 @@ export async function uploadToCareDrive(req: DriveUploadRequest): Promise<DriveU
     );
   }
 
+  const idToken = await getCurrentIdToken();
   const res = await fetch(cfg.webAppUrl.trim(), {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
       action: 'upload',
+      idToken,
+      origin: typeof window !== 'undefined' ? window.location.origin : '',
       secret: cfg.secretKey || '',
       folderName: cfg.folderName || DEFAULT_DRIVE_FOLDER_NAME,
-      subFolder: req.subFolder || '',
-      fileName: req.fileName,
+      subFolder: req.subFolder ? sanitizeFileName(req.subFolder, '', 80) : '',
+      fileName: sanitizeFileName(req.fileName, 'Member.jpg', 120),
       mimeType: req.mimeType,
       base64: req.base64,
       existingFileId: req.existingFileId || '',
@@ -363,11 +379,14 @@ export async function deleteFromCareDrive(fileId: string): Promise<void> {
   const cfg = await fetchDriveConfig();
   if (!cfg || !cfg.webAppUrl?.trim()) return;
   try {
+    const idToken = await getCurrentIdToken();
     await fetch(cfg.webAppUrl.trim(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'delete',
+        idToken,
+        origin: typeof window !== 'undefined' ? window.location.origin : '',
         secret: cfg.secretKey || '',
         folderName: cfg.folderName || DEFAULT_DRIVE_FOLDER_NAME,
         fileId,
@@ -384,6 +403,10 @@ export async function uploadMemberPhotoToDrive(
   existingFileId?: string,
   uploadedBy?: string
 ): Promise<MemberPhoto> {
+  const validation = await validateImageFile(file);
+  if (!validation.ok) {
+    throw new Error(validation.error);
+  }
   const compressed = await compressImageToBase64(file, 900, 0.84);
   const fileName = buildMemberPhotoFileName(memberName, compressed.mimeType);
   const result = await uploadToCareDrive({

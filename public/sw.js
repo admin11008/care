@@ -1,7 +1,8 @@
-const CACHE_NAME = 'care-pwa-v54';
+const CACHE_NAME = 'care-pwa-v55';
 const APP_SHELL = [
   '/',
   '/index.html',
+  '/theme-init.js',
   '/care-icon.svg?v=3',
   '/favicon.svg?v=3',
   '/favicon-32.png?v=3',

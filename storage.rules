@@ -1,0 +1,111 @@
+rules_version = '2';
+
+// ===============================================================
+// Cloud Storage Security Rules — Care App
+// ===============================================================
+// Status: Strict least-privilege prototype prepared in case
+// Firebase Storage is ever enabled. (Currently photos are stored
+// via Google Drive.)
+//
+// Notes:
+// - Default deny everything.
+// - Reads of /member-photos/{memberId}/{fileName} require an
+//   authenticated active admin or leader (status != 'inactive').
+// - Uploads (create/update) require an active admin OR an active
+//   leader with canAddMembers == true, strictly bounded to > 0 and
+//   <= 5 MB, and restricted to JPEG, PNG, or WebP MIME types
+//   (explicitly blocking SVG, HTML, JS, PHP, EXE, etc.).
+// - Deletes require an active admin OR an active leader with
+//   canAddMembers == true. (Split from create/update because
+//   request.resource is null on delete.)
+// ===============================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function userDocPath() {
+      return /databases/(default)/documents/users/$(request.auth.uid);
+    }
+
+    function currentUserExists() {
+      return isAuthenticated() && firestore.exists(userDocPath());
+    }
+
+    function currentUserData() {
+      return firestore.get(userDocPath()).data;
+    }
+
+    function isActiveAdmin() {
+      return currentUserExists() &&
+        currentUserData().role == 'admin' &&
+        currentUserData().status != 'inactive';
+    }
+
+    function isActiveLeader() {
+      return currentUserExists() &&
+        currentUserData().role == 'leader' &&
+        currentUserData().status != 'inactive';
+    }
+
+    function isActiveStaff() {
+      return currentUserExists() &&
+        currentUserData().role in ['admin', 'leader'] &&
+        currentUserData().status != 'inactive';
+    }
+
+    function canManageMembers() {
+      return isActiveAdmin() ||
+        (isActiveLeader() && currentUserData().canAddMembers == true);
+    }
+
+    function isValidPhotoPath(memberId, fileName) {
+      return memberId.size() >= 1 &&
+        memberId.size() <= 128 &&
+        fileName.size() >= 1 &&
+        fileName.size() <= 200 &&
+        !fileName.lower().matches('.*\\.(svg|html?|xhtml|xml|js|mjs|cjs|php\\d?|phtml|exe|dll|bat|cmd|sh|ps1|vbs|jar|msi|apk)$');
+    }
+
+    function isValidMemberPhotoUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType is string &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // ===============================================================
+    // Member Photos (Optional future Firebase Storage backend)
+    // ===============================================================
+
+    match /member-photos/{memberId}/{fileName} {
+      allow read: if isActiveStaff() &&
+        memberId.size() >= 1 && memberId.size() <= 128 &&
+        fileName.size() >= 1 && fileName.size() <= 200;
+
+      allow create, update: if canManageMembers() &&
+        isValidPhotoPath(memberId, fileName) &&
+        isValidMemberPhotoUpload();
+
+      allow delete: if canManageMembers() &&
+        memberId.size() >= 1 && memberId.size() <= 128 &&
+        fileName.size() >= 1 && fileName.size() <= 200;
+    }
+
+    // ===============================================================
+    // Default Deny All Other Paths
+    // ===============================================================
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -5,17 +5,16 @@ import { ShieldAlert } from 'lucide-react';
 interface PrivacyShieldProps {
   enabled: boolean;
   isAdmin: boolean;
+  userEmail?: string;
 }
 
 /**
  * Protects Care content from downloads, right-click/long-press saves,
  * drag-save, print/PDF, DevTools shortcuts, and app-switcher/PrintScreen captures
- * for ALL non-admin users. Admins remain 100% unrestricted.
- *
- * Note: Web browsers cannot override OS-level hardware screenshots on their own;
- * this turns PrintScreen, tab/app-switch previews, and Print output solid black.
+ * for ALL non-admin users, plus renders a subtle non-blocking SVG email watermark.
+ * Admins remain 100% unrestricted.
  */
-export const PrivacyShield: React.FC<PrivacyShieldProps> = ({ enabled, isAdmin }) => {
+export const PrivacyShield: React.FC<PrivacyShieldProps> = ({ enabled, isAdmin, userEmail }) => {
   const [blackout, setBlackout] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -138,8 +137,27 @@ export const PrivacyShield: React.FC<PrivacyShieldProps> = ({ enabled, isAdmin }
 
   if (!active) return null;
 
+  // Non-blocking tiled SVG email watermark (zero interference with clicks or scrolling)
+  const safeWatermarkText = String(userEmail || 'PROTECTED')
+    .replace(/[<>&"']/g, '')
+    .slice(0, 48);
+  const watermarkSvg = encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="280" height="160">` +
+      `<text x="16" y="90" transform="rotate(-24 140 80)" fill="#4c1d95" fill-opacity="0.06" ` +
+      `font-family="system-ui,sans-serif" font-size="13" font-weight="700">${safeWatermarkText}</text>` +
+      `</svg>`
+  );
+
   return createPortal(
     <>
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-[9000] pointer-events-none select-none"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,${watermarkSvg}")`,
+          backgroundRepeat: 'repeat',
+        }}
+      />
       {blackout && (
         <div
           aria-hidden="true"

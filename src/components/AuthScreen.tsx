@@ -6,7 +6,10 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
+import { createRateLimiter, toSafeErrorMessage } from '../utils/security';
 import { Download, Heart, Lock, Mail, Moon, Sparkles, Sun, User as UserIcon, ArrowRight } from 'lucide-react';
+
+const authLimiter = createRateLimiter(6, 60_000); // Max 6 sign-in attempts/min
 
 export const AuthScreen: React.FC<{
   onInstallClick?: () => void;
@@ -22,12 +25,15 @@ export const AuthScreen: React.FC<{
 
   const handleGoogle = async () => {
     setError(null);
+    if (!authLimiter.allow()) {
+      setError(`Too many attempts. Please wait ${authLimiter.retryAfterSeconds()} seconds.`);
+      return;
+    }
     setLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
-      setError(msg.replace('Firebase: ', ''));
+      setError(toSafeErrorMessage(err, 'Google sign-in could not be completed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -36,6 +42,14 @@ export const AuthScreen: React.FC<{
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!authLimiter.allow()) {
+      setError(`Too many attempts. Please wait ${authLimiter.retryAfterSeconds()} seconds.`);
+      return;
+    }
+    if (mode === 'signup' && password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
     setLoading(true);
     try {
       if (mode === 'signup') {
@@ -45,13 +59,12 @@ export const AuthScreen: React.FC<{
           return;
         }
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(cred.user, { displayName: name.trim() });
+        await updateProfile(cred.user, { displayName: name.trim().slice(0, 120) });
       } else {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Authentication failed.';
-      setError(msg.replace('Firebase: ', ''));
+      setError(toSafeErrorMessage(err, 'Authentication failed. Please check your details.'));
     } finally {
       setLoading(false);
     }

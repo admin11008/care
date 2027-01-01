@@ -101,9 +101,9 @@ const FOCUS_BUCKETS: {
 }[] = [
   {
     id: '1w',
-    label: 'For 1 Worship',
+    label: 'For 1 Worship : 0 Worship',
     short: 'For 1W',
-    sublabel: 'Currently 0 this month',
+    sublabel: '0 Worship',
     activeCls: 'from-rose-600 to-amber-600 border-amber-300 text-white',
     badgeCls: 'bg-rose-100 border-rose-400 text-rose-900',
     borderCls: 'border-l-rose-500',
@@ -111,9 +111,9 @@ const FOCUS_BUCKETS: {
   },
   {
     id: '2w',
-    label: 'For 2 Worship',
+    label: 'For 2 Worship : 1 Worship',
     short: 'For 2W',
-    sublabel: 'Currently 1 this month',
+    sublabel: '1 Worship',
     activeCls: 'from-amber-600 to-yellow-600 border-amber-200 text-white',
     badgeCls: 'bg-amber-100 border-amber-400 text-amber-900',
     borderCls: 'border-l-amber-500',
@@ -121,9 +121,9 @@ const FOCUS_BUCKETS: {
   },
   {
     id: '3w',
-    label: 'For 3 Worship',
+    label: 'For 3 Worship : 2 Worship',
     short: 'For 3W',
-    sublabel: 'Currently 2 this month',
+    sublabel: '2 Worship',
     activeCls: 'from-sky-600 to-indigo-700 border-amber-300 text-white',
     badgeCls: 'bg-sky-100 border-sky-400 text-sky-900',
     borderCls: 'border-l-sky-500',
@@ -131,9 +131,9 @@ const FOCUS_BUCKETS: {
   },
   {
     id: '4w',
-    label: 'For 4 Worship',
+    label: 'For 4 Worship : 3 Worship',
     short: 'For 4W',
-    sublabel: 'Currently 3 this month',
+    sublabel: '3 Worship',
     activeCls: 'from-violet-700 via-purple-700 to-emerald-600 border-amber-300 text-white',
     badgeCls: 'bg-emerald-100 border-emerald-500 text-emerald-900',
     borderCls: 'border-l-emerald-500',
@@ -307,8 +307,8 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
           </button>
         </div>
 
-        {/* 1 Worship / 2 Worship / 3 Worship / 4 Worship Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {/* Compact & Cute For 1–4 Worship Mini Cards (This Month) */}
+        <div className="flex flex-wrap items-center gap-1.5">
           {FOCUS_BUCKETS.map((b) => {
             const count = bucketCounts[b.id];
             const isActive = bucket === b.id;
@@ -317,42 +317,35 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
                 key={b.id}
                 type="button"
                 onClick={() => onBucketChange(b.id)}
-                className={`rounded-2xl p-3 border-2 text-left transition-all cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer inline-flex items-center gap-2 ${
                   isActive
-                    ? `bg-gradient-to-br ${b.activeCls} shadow-md scale-[1.01]`
-                    : `bg-white hover:bg-amber-50/60 border-purple-200 border-l-4 ${b.borderCls}`
+                    ? `bg-gradient-to-r ${b.activeCls} shadow-sm scale-[1.02]`
+                    : `bg-white hover:bg-amber-50/70 border-purple-200 border-l-[3px] ${b.borderCls}`
                 }`}
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`text-xs font-black uppercase tracking-wide ${
-                      isActive ? 'text-amber-100' : 'text-indigo-950'
+                <div className="leading-tight">
+                  <div
+                    className={`text-[10px] font-black whitespace-nowrap ${
+                      isActive ? 'text-amber-50' : 'text-indigo-950'
                     }`}
                   >
                     {b.label}
-                  </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-purple-100 text-violet-800'
+                  </div>
+                  <div
+                    className={`text-[9px] font-bold ${
+                      isActive ? 'text-white/80' : 'text-slate-400'
                     }`}
                   >
-                    {pct(count, rows.length)}%
-                  </span>
+                    {pct(count, rows.length)}% · This Month
+                  </div>
                 </div>
-                <div
-                  className={`text-2xl font-black tabular-nums mt-0.5 ${
-                    isActive ? 'text-white' : 'text-indigo-950'
+                <span
+                  className={`px-1.5 py-0.5 rounded-lg text-xs font-black tabular-nums ${
+                    isActive ? 'bg-white/25 text-white' : 'bg-purple-100 text-indigo-950'
                   }`}
                 >
                   {count}
-                </div>
-                <p
-                  className={`text-[10px] font-bold mt-0.5 ${
-                    isActive ? 'text-white/85' : 'text-slate-500'
-                  }`}
-                >
-                  {b.sublabel}
-                </p>
+                </span>
               </button>
             );
           })}
@@ -528,6 +521,9 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastMonthBucket, setLastMonthBucket] = useState<AttendanceFocusBucket | null>(null);
+  const [lastMonthSearch, setLastMonthSearch] = useState('');
+  const [lastBulkBusy, setLastBulkBusy] = useState(false);
 
   // Picker Modal State
   const [pickerSearch, setPickerSearch] = useState('');
@@ -603,6 +599,85 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   }, [allTargetEntries, periodFilter, search, noteFilter, fullHierarchy]);
 
   const goalAchievedCount = summaryProgress.reached;
+
+  const lastMonthCounts = useMemo(() => {
+    const counts: Record<AttendanceFocusBucket, number> = {
+      '1w': 0,
+      '2w': 0,
+      '3w': 0,
+      '4w': 0,
+    };
+    rows.forEach((r) => {
+      const t = r.lastTotal;
+      if (t === 0) counts['1w'] += 1;
+      else if (t === 1) counts['2w'] += 1;
+      else if (t === 2) counts['3w'] += 1;
+      else if (t === 3) counts['4w'] += 1;
+    });
+    return counts;
+  }, [rows]);
+
+  const activeLastMeta = lastMonthBucket
+    ? FOCUS_BUCKETS.find((b) => b.id === lastMonthBucket) || null
+    : null;
+
+  const lastMonthMembers = useMemo(() => {
+    if (!activeLastMeta) return [];
+    let list = rows.filter((r) => activeLastMeta.match(r.lastTotal));
+    if (lastMonthSearch.trim()) {
+      list = list.filter((r) => memberMatchesSearch(r.member, lastMonthSearch, fullHierarchy));
+    }
+    return list;
+  }, [rows, activeLastMeta, lastMonthSearch, fullHierarchy]);
+
+  const handleToggleTargetQuick = async (row: AttendanceRowLite, goalNum: number) => {
+    if (!careUser) return;
+    setErrorMsg(null);
+    setBusyId(row.member.id);
+    try {
+      if (targetsByMember[row.member.id]) {
+        await removeAttendanceTarget(monthKey, row.member.id);
+      } else {
+        await saveAttendanceTarget(
+          monthKey,
+          row.member,
+          { note: '', goalWorship: goalNum, period: 'monthly' },
+          careUser,
+          true
+        );
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update target.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAddAllLastMonth = async () => {
+    if (!careUser || !lastMonthBucket || lastMonthMembers.length === 0) return;
+    const toAdd = lastMonthMembers.filter((r) => !targetsByMember[r.member.id]);
+    if (toAdd.length === 0) return;
+    setErrorMsg(null);
+    setLastBulkBusy(true);
+    try {
+      const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
+      const goalNum =
+        lastMonthBucket === '1w' ? 1 : lastMonthBucket === '2w' ? 2 : lastMonthBucket === '3w' ? 3 : 4;
+      await batchAddAttendanceTargets(
+        monthKey,
+        toAdd.map((r) => r.member),
+        '',
+        goalNum,
+        careUser,
+        existingIds,
+        { period: 'monthly' }
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to add members to target.');
+    } finally {
+      setLastBulkBusy(false);
+    }
+  };
 
   const handleSaveNote = async (row: AttendanceRowLite, target: AttendanceTargetEntry) => {
     if (!careUser) return;
@@ -833,6 +908,164 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
             ))}
           </div>
         </div>
+        {/* Cute Compact Last-Month Quick Focus Strip (For 1–4 Worship based on Last Month!) */}
+        <div className="space-y-1.5 pt-2 border-t border-purple-100">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wide text-violet-800">
+              Last Month Base · Tap to View &amp; Add to Target
+            </span>
+            {lastMonthBucket && (
+              <button
+                type="button"
+                onClick={() => setLastMonthBucket(null)}
+                className="text-[10px] font-extrabold text-rose-700 hover:underline cursor-pointer"
+              >
+                Close list
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {FOCUS_BUCKETS.map((b) => {
+              const count = lastMonthCounts[b.id];
+              const isActive = lastMonthBucket === b.id;
+              return (
+                <button
+                  key={`lm-${b.id}`}
+                  type="button"
+                  onClick={() => {
+                    setLastMonthSearch('');
+                    setLastMonthBucket((prev) => (prev === b.id ? null : b.id));
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer inline-flex items-center gap-2 ${
+                    isActive
+                      ? `bg-gradient-to-r ${b.activeCls} shadow-sm scale-[1.02]`
+                      : `bg-white hover:bg-amber-50/70 border-purple-200 border-l-[3px] ${b.borderCls}`
+                  }`}
+                >
+                  <div className="leading-tight">
+                    <div
+                      className={`text-[10px] font-black whitespace-nowrap ${
+                        isActive ? 'text-amber-50' : 'text-indigo-950'
+                      }`}
+                    >
+                      {b.label}
+                    </div>
+                    <div
+                      className={`text-[9px] font-bold ${
+                        isActive ? 'text-white/80' : 'text-slate-400'
+                      }`}
+                    >
+                      {pct(count, rows.length)}% · Last Month
+                    </div>
+                  </div>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-lg text-xs font-black tabular-nums ${
+                      isActive ? 'bg-white/25 text-white' : 'bg-purple-100 text-indigo-950'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeLastMeta && (
+            <div className="rounded-2xl border border-amber-300 bg-white overflow-hidden animate-pop">
+              <div className="px-3 py-2 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 flex flex-wrap items-center justify-between gap-2">
+                <span style={{ color: '#FFFFFF' }} className="text-[11px] font-black">
+                  {activeLastMeta.label} · Last Month ({lastMonthMembers.length})
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <input
+                    type="text"
+                    value={lastMonthSearch}
+                    onChange={(e) => setLastMonthSearch(e.target.value)}
+                    placeholder="Search name..."
+                    className="w-36 px-2.5 py-1 rounded-lg bg-white text-[11px] font-bold text-slate-800 outline-none border border-amber-300"
+                  />
+                  {lastMonthMembers.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={lastBulkBusy}
+                      onClick={handleAddAllLastMonth}
+                      className="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-indigo-950 text-[10px] font-black cursor-pointer disabled:opacity-50"
+                    >
+                      {lastBulkBusy ? 'Adding...' : 'Add All'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="max-h-56 overflow-y-auto divide-y divide-purple-100 care-scroll">
+                {lastMonthMembers.length === 0 ? (
+                  <p className="py-5 text-center text-[11px] font-bold text-slate-500">
+                    No members had {activeLastMeta.sublabel} last month.
+                  </p>
+                ) : (
+                  lastMonthMembers.map((r, i) => {
+                    const inTarget = Boolean(targetsByMember[r.member.id]);
+                    const f = getMemberHierarchyFields(r.member, fullHierarchy);
+                    const goalNum =
+                      activeLastMeta.id === '1w'
+                        ? 1
+                        : activeLastMeta.id === '2w'
+                        ? 2
+                        : activeLastMeta.id === '3w'
+                        ? 3
+                        : 4;
+                    return (
+                      <div
+                        key={`lmrow-${r.member.id}`}
+                        className="px-3 py-1.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 hover:bg-amber-50/50"
+                      >
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <span className="min-w-[20px] h-5 px-1 rounded bg-purple-100 text-indigo-950 text-[10px] font-black tabular-nums flex items-center justify-center shrink-0">
+                            {i + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => emitOpenMemberProfile(r.member)}
+                              className="text-xs font-extrabold text-indigo-950 hover:text-violet-700 hover:underline truncate block cursor-pointer"
+                            >
+                              {r.member.name}
+                            </button>
+                            <p className="text-[9px] font-bold text-slate-400 truncate">
+                              {f.area} · {f.age} · G{stripPrefixNum(f.group)} · U
+                              {stripPrefixNum(f.unit)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <MonthTrendPills
+                            thisVal={r.stats.attendanceTotal}
+                            lastVal={r.lastTotal}
+                            twoVal={r.twoTotal}
+                            threeVal={r.threeTotal}
+                          />
+                          <button
+                            type="button"
+                            disabled={busyId === r.member.id}
+                            onClick={() => handleToggleTargetQuick(r, goalNum)}
+                            className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                              inTarget
+                                ? 'bg-amber-400 border-amber-500 text-indigo-950'
+                                : 'bg-white border-violet-300 text-violet-800 hover:bg-violet-600 hover:text-white'
+                            }`}
+                          >
+                            {inTarget ? <UserCheck className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                            {inTarget ? 'Added' : 'Target'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
         <TargetSummaryBar
           total={summaryProgress.total}
           reached={summaryProgress.reached}

@@ -705,11 +705,6 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
     }
   };
 
-  const gridCols =
-    cfg.buckets.length === 5
-      ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
-      : 'grid-cols-2 lg:grid-cols-4';
-
   const scopedTargetCount = useMemo(
     () => rows.reduce((sum, r) => sum + (targetsByMember[r.member.id] ? 1 : 0), 0),
     [rows, targetsByMember]
@@ -746,7 +741,7 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
           </button>
         </div>
 
-        <div className={`grid ${gridCols} gap-2`}>
+        <div className="flex flex-wrap items-center gap-1.5">
           {cfg.buckets.map((b) => {
             const count = bucketCounts[b.id] || 0;
             const isActive = activeMeta.id === b.id;
@@ -755,42 +750,35 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
                 key={b.id}
                 type="button"
                 onClick={() => onBucketChange(b.id)}
-                className={`rounded-2xl p-3 border-2 text-left transition-all cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer inline-flex items-center gap-2 ${
                   isActive
-                    ? `bg-gradient-to-br ${b.activeCls} shadow-md scale-[1.01]`
-                    : `bg-white hover:bg-amber-50/60 border-purple-200 border-l-4 ${b.borderCls}`
+                    ? `bg-gradient-to-r ${b.activeCls} shadow-sm scale-[1.02]`
+                    : `bg-white hover:bg-amber-50/70 border-purple-200 border-l-[3px] ${b.borderCls}`
                 }`}
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`text-xs font-black uppercase tracking-wide truncate ${
-                      isActive ? 'text-amber-100' : 'text-indigo-950'
+                <div className="leading-tight">
+                  <div
+                    className={`text-[10px] font-black whitespace-nowrap ${
+                      isActive ? 'text-amber-50' : 'text-indigo-950'
                     }`}
                   >
                     {b.label}
-                  </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums shrink-0 ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-purple-100 text-violet-800'
+                  </div>
+                  <div
+                    className={`text-[9px] font-bold whitespace-nowrap ${
+                      isActive ? 'text-white/80' : 'text-slate-400'
                     }`}
                   >
-                    {pct(count, rows.length)}%
-                  </span>
+                    {pct(count, rows.length)}% · {b.sublabel}
+                  </div>
                 </div>
-                <div
-                  className={`text-2xl font-black tabular-nums mt-0.5 ${
-                    isActive ? 'text-white' : 'text-indigo-950'
+                <span
+                  className={`px-1.5 py-0.5 rounded-lg text-xs font-black tabular-nums ${
+                    isActive ? 'bg-white/25 text-white' : 'bg-purple-100 text-indigo-950'
                   }`}
                 >
                   {count}
-                </div>
-                <p
-                  className={`text-[10px] font-bold mt-0.5 truncate ${
-                    isActive ? 'text-white/85' : 'text-slate-500'
-                  }`}
-                >
-                  {b.sublabel}
-                </p>
+                </span>
               </button>
             );
           })}

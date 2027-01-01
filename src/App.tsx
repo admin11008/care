@@ -602,10 +602,10 @@ export function App() {
                 onSelect: () => jumpToAttendance('focus', curFocusBucket),
                 children: (
                   [
-                    ['1w', 'For 1 Worship', 'Currently 0'],
-                    ['2w', 'For 2 Worship', 'Currently 1'],
-                    ['3w', 'For 3 Worship', 'Currently 2'],
-                    ['4w', 'For 4 Worship', 'Currently 3'],
+                    ['1w', 'For 1 Worship : 0 Worship', '0 Worship list'],
+                    ['2w', 'For 2 Worship : 1 Worship', '1 Worship list'],
+                    ['3w', 'For 3 Worship : 2 Worship', '2 Worship list'],
+                    ['4w', 'For 4 Worship : 3 Worship', '3 Worship list'],
                   ] as [AttendanceFocusBucket, string, string][]
                 ).map(([fb, lbl, sub]) => ({
                   id: `att_focus_${fb}`,

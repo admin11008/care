@@ -2289,6 +2289,10 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
       ? 'M2'
       : slotKey === 'm3'
       ? 'M3'
+      : slotKey === 'teacher'
+      ? 'Teacher'
+      : slotKey === 'leader'
+      ? 'Leader'
       : slotKey === 'sj'
       ? 'S/J'
       : 'OV';
@@ -2301,7 +2305,10 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
     >
       <div className="flex items-center justify-between gap-1">
         <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-700 truncate" title={label}>
-          {shortLabel} <span className="hidden 2xl:inline normal-case tracking-normal font-bold text-slate-500">· {label}</span>
+          {shortLabel}
+          {label !== shortLabel && (
+            <span className="hidden 2xl:inline normal-case tracking-normal font-bold text-slate-500"> · {label}</span>
+          )}
         </span>
         {isLocked ? (
           <span
@@ -2309,7 +2316,13 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
             title={lockedReason || 'Locked'}
           >
             <Lock className="w-2 h-2" />
-            {lockedReason === 'Admin Only' ? 'Admin' : 'S/J'}
+            {slotKey === 'teacher'
+              ? 'Teacher'
+              : slotKey === 'leader'
+              ? 'Leader'
+              : slotKey === 'sj'
+              ? 'S/J'
+              : 'OV'}
           </span>
         ) : checked && checkedAt ? (
           <span className="text-[8px] font-bold text-emerald-700 inline-flex items-center gap-0.5 truncate" title={formatStamp(checkedAt)}>

@@ -9,6 +9,7 @@ import { formatLifeNumber } from '../utils/lifeNumber';
 import { TargetStudyModal } from './StudyAndVisitModals';
 import { RichNoteContent } from './RichNoteEditor';
 import {
+  ACADEMY_SLOT_KEYS,
   computeAcademySummary,
   ELOHIM_SECTIONS,
   ELOHIM_TOTAL_SUBJECTS,
@@ -108,11 +109,11 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
     const calcSection = (mode: 'elohim' | 'preachingAcademy', section: AcademySectionDef) => {
       const store = acad?.[mode] || {};
       let checkedSlots = 0;
-      const totalSlots = section.items.length * 5;
+      const totalSlots = section.items.length * ACADEMY_SLOT_KEYS.length;
       section.items.forEach((it) => {
         const s = store[it.key];
         if (!s) return;
-        (['m1', 'm2', 'm3', 'sj', 'ov'] as const).forEach((k) => {
+        ACADEMY_SLOT_KEYS.forEach((k) => {
           if (s[k]?.checked && s[k]?.name?.trim()) checkedSlots += 1;
         });
       });

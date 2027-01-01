@@ -22,6 +22,13 @@ import {
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { emitOpenMemberProfile } from '../utils/careEvents';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
+import { MemberAvatar } from './MemberAvatar';
+import { CompactSearch } from './CompactSearch';
+import {
+  EMPTY_MINI_FILTER,
+  HierarchyFilterBar,
+  type MiniHierarchyFilter,
+} from './HierarchyFilterBar';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
@@ -35,13 +42,16 @@ import {
   type AcademySectionDef,
 } from '../utils/academies';
 import {
+  ArrowUpDown,
   Award,
   BookOpen,
   Check,
   ChevronDown,
   Clock,
+  Filter,
   GraduationCap,
   LayoutGrid,
+  ListChecks,
   Lock,
   Search,
   Table2,
@@ -140,11 +150,16 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
 
   const [view, setViewState] = useState<'input' | 'summary'>(() => {
     try {
-      const saved = localStorage.getItem(`care_academy_view_${mode}`);
+      const saved = localStorage.getItem(`care_academy_view_v2_${mode}`);
       if (saved === 'input' || saved === 'summary') return saved;
     } catch {}
-    return 'input';
+    return 'summary';
   });
+  const [matrixMode, setMatrixMode] = useState<'sections' | 'subjects'>('sections');
+  const [tableSectionFilter, setTableSectionFilter] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'any' | 'zero' | 'p1_24' | 'p25_49' | 'p50_74' | 'p75_99' | 'p100'
+  >('all');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'format' | 'asc' | 'desc' | 'pct_desc' | 'pct_asc'>('format');
   const [filterAge, setFilterAge] = useState('');
@@ -170,7 +185,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
   const setView = (next: 'input' | 'summary') => {
     setViewState(next);
     try {
-      localStorage.setItem(`care_academy_view_${mode}`, next);
+      localStorage.setItem(`care_academy_view_v2_${mode}`, next);
     } catch {}
   };
   const setSelectedMemberId = (id: string) => {
@@ -188,6 +203,14 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
 
   // Restore saved section when switching between Elohim Academy and Preaching Academy
   useEffect(() => {
+    setTableSectionFilter('');
+    setStatusFilter('all');
+    try {
+      const savedView = localStorage.getItem(`care_academy_view_v2_${mode}`);
+      setViewState(savedView === 'input' || savedView === 'summary' ? savedView : 'summary');
+    } catch {
+      setViewState('summary');
+    }
     try {
       const saved = localStorage.getItem(`care_academy_sec_${mode}`);
       if (saved && sections.some((s) => s.id === saved)) {
@@ -226,7 +249,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
       const rec = academiesByMember[member.id];
       const map = mode === 'elohim' ? rec?.elohim : rec?.preachingAcademy;
       const prog = computeProgress(map, sections);
-      return { member, map, prog };
+      return { member, map, prog, updatedAt: rec?.updatedAt, updatedByName: rec?.updatedByName };
     });
 
     if (search.trim()) {
@@ -241,15 +264,80 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
         return true;
       });
     }
+    if (statusFilter !== 'all') {
+      list = list.filter((x) => {
+        const p = x.prog.pct;
+        if (statusFilter === 'any') return x.prog.totalChecks > 0;
+        if (statusFilter === 'zero') return x.prog.totalChecks === 0;
+        if (statusFilter === 'p1_24') return x.prog.totalChecks > 0 && p <= 24;
+        if (statusFilter === 'p25_49') return p >= 25 && p <= 49;
+        if (statusFilter === 'p50_74') return p >= 50 && p <= 74;
+        if (statusFilter === 'p75_99') return p >= 75 && p <= 99;
+        if (statusFilter === 'p100') return p === 100;
+        return true;
+      });
+    }
     if (sortBy === 'asc') return [...list].sort((a, b) => a.member.name.localeCompare(b.member.name));
     if (sortBy === 'desc') return [...list].sort((a, b) => b.member.name.localeCompare(a.member.name));
-    if (sortBy === 'pct_desc') return [...list].sort((a, b) => b.prog.pct - a.prog.pct);
-    if (sortBy === 'pct_asc') return [...list].sort((a, b) => a.prog.pct - b.prog.pct);
+    if (sortBy === 'pct_desc') return [...list].sort((a, b) => b.prog.pct - a.prog.pct || b.prog.totalChecks - a.prog.totalChecks);
+    if (sortBy === 'pct_asc') return [...list].sort((a, b) => a.prog.pct - b.prog.pct || a.prog.totalChecks - b.prog.totalChecks);
     return list;
-  }, [scopedMembers, academiesByMember, mode, sections, search, filterAge, filterGroup, filterUnit, sortBy, fullHierarchy]);
+  }, [scopedMembers, academiesByMember, mode, sections, search, filterAge, filterGroup, filterUnit, statusFilter, sortBy, fullHierarchy]);
 
-  const acadResetKey = `${mode}|${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filterAge}|${filterGroup}|${filterUnit}|${sortBy}`;
+  const acadResetKey = `${mode}|${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${filterAge}|${filterGroup}|${filterUnit}|${statusFilter}|${sortBy}|${tableSectionFilter}`;
   const pagination = usePagination(memberRows, 50, acadResetKey);
+
+  const visibleTableSections = useMemo(
+    () => (tableSectionFilter ? sections.filter((s) => s.id === tableSectionFilter) : sections),
+    [sections, tableSectionFilter]
+  );
+
+  const visibleTableSubjects = useMemo(
+    () =>
+      visibleTableSections.flatMap((sec) =>
+        sec.items.map((item) => ({ sec, item }))
+      ),
+    [visibleTableSections]
+  );
+
+  const tableSummary = useMemo(() => {
+    const memberCount = memberRows.length;
+    let membersStarted = 0;
+    let totalCompleted = 0;
+    let totalChecks = 0;
+    let pctSum = 0;
+    const secCompleted: Record<string, number> = {};
+    const subjCompleted: Record<string, number> = {};
+
+    memberRows.forEach(({ map, prog }) => {
+      if (prog.totalChecks > 0) membersStarted += 1;
+      totalCompleted += prog.completedItems;
+      totalChecks += prog.totalChecks;
+      pctSum += prog.pct;
+      prog.perSection.forEach((sp) => {
+        secCompleted[sp.id] = (secCompleted[sp.id] || 0) + sp.completed;
+      });
+      if (map) {
+        Object.entries(map).forEach(([itemKey, slots]) => {
+          if (!slots) return;
+          const cnt = SLOTS.filter((s) => slots[s.key]?.checked).length;
+          if (cnt === SLOTS.length) {
+            subjCompleted[itemKey] = (subjCompleted[itemKey] || 0) + 1;
+          }
+        });
+      }
+    });
+
+    return {
+      memberCount,
+      membersStarted,
+      avgPct: memberCount > 0 ? Math.round(pctSum / memberCount) : 0,
+      totalCompleted,
+      totalChecks,
+      secCompleted,
+      subjCompleted,
+    };
+  }, [memberRows]);
 
   const allSelected = memberRows.length > 0 && memberRows.every((r) => selectedIds.has(r.member.id));
   const toggleSelect = (id: string) => {
@@ -403,26 +491,30 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
               />
             </div>
 
-            <div className="inline-flex p-0.5 rounded-xl bg-purple-50 border border-purple-200">
-              <button
-                type="button"
-                onClick={() => setView('input')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
-                  view === 'input' ? 'bg-white text-violet-800 shadow-2xs' : 'text-slate-500'
-                }`}
-              >
-                <LayoutGrid className="w-3 h-3" />
-                Input
-              </button>
+            <div className="inline-flex p-0.5 rounded-xl bg-purple-100/80 border border-purple-300">
               <button
                 type="button"
                 onClick={() => setView('summary')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
-                  view === 'summary' ? 'bg-white text-pink-700 shadow-2xs' : 'text-slate-500'
+                  view === 'summary'
+                    ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-200 shadow-xs'
+                    : 'text-indigo-950 hover:bg-white/70'
                 }`}
               >
                 <Table2 className="w-3 h-3" />
-                Summary
+                Members Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('input')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                  view === 'input'
+                    ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-200 shadow-xs'
+                    : 'text-indigo-950 hover:bg-white/70'
+                }`}
+              >
+                <LayoutGrid className="w-3 h-3" />
+                Input Cards
               </button>
             </div>
           </div>
@@ -437,96 +529,134 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
         </div>
       </div>
 
-      {memberRows.length === 0 ? (
-        <div className="care-card rounded-3xl p-10 text-center text-xs font-bold text-slate-400">
-          No members found in current scope.
-        </div>
-      ) : view === 'summary' ? (
-        /* SUMMARY TABLE VIEW */
-        <div className="rounded-3xl bg-white border border-purple-100 shadow-sm overflow-x-clip">
-          <StickyTableScroll>
-            <table className="w-full text-xs border-collapse">
-              <thead>
-                <tr className={`bg-gradient-to-r ${gradClass} text-white`}>
-                  <th className="sticky left-0 z-20 bg-indigo-600 px-3.5 py-3 text-left font-extrabold sticky-col-shadow">
-                    Member
-                  </th>
-                  <th className="px-2.5 py-3 text-left font-extrabold">Main Zion</th>
-                  <th className="px-2.5 py-3 text-left font-extrabold">Zion</th>
-                  <th className="px-2.5 py-3 text-left font-extrabold">Unit</th>
-                  {sections.map((sec) => (
-                    <th key={sec.id} className="px-2.5 py-3 text-center font-extrabold whitespace-nowrap">
-                      {sec.shortLabel}
-                    </th>
-                  ))}
-                  <th className="px-3 py-3 text-center font-extrabold">Completed</th>
-                  <th className="px-3 py-3 text-left font-extrabold min-w-[140px]">Progress</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pagination.pageItems.map(({ member, prog }) => {
-                  const f = getMemberHierarchyFields(member, fullHierarchy);
-                  return (
-                    <tr
-                      key={member.id}
-                      onClick={() => {
-                        setSelectedMemberId(member.id);
-                        setView('input');
-                      }}
-                      className="border-b border-purple-50 hover:bg-pink-50/40 cursor-pointer"
-                    >
-                      <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 font-extrabold text-slate-800 whitespace-nowrap sticky-col-shadow">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            emitOpenMemberProfile(member);
-                          }}
-                          className="hover:text-violet-700 hover:underline cursor-pointer text-left"
-                          title={`Open full profile for ${member.name}`}
-                        >
-                          {member.name}
-                        </button>
-                      </td>
-                      <td className="px-2.5 py-2.5 whitespace-nowrap text-pink-700 font-bold">
-                        {f.project}
-                      </td>
-                      <td className="px-2.5 py-2.5 whitespace-nowrap text-violet-700 font-bold">
-                        {f.area}
-                      </td>
-                      <td className="px-2.5 py-2.5 whitespace-nowrap text-emerald-700 font-bold">
-                        {stripPrefixNum(f.unit)}
-                      </td>
-                      {prog.perSection.map((sp) => (
-                        <td key={sp.id} className="px-2.5 py-2.5 text-center whitespace-nowrap">
-                          <span className="font-extrabold text-slate-700">{sp.pct}%</span>
-                          <span className="text-[10px] text-slate-400 ml-1">
-                            ({sp.completed}/{sp.total})
-                          </span>
-                        </td>
-                      ))}
-                      <td className="px-3 py-2.5 text-center font-extrabold text-emerald-600">
-                        {prog.completedItems}/{prog.totalItems}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 rounded-full bg-purple-100 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full bg-gradient-to-r ${gradClass}`}
-                              style={{ width: `${prog.pct}%` }}
-                            />
-                          </div>
-                          <span className="text-[11px] font-extrabold text-violet-700 w-9 text-right">
-                            {prog.pct}%
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </StickyTableScroll>
+      {view === 'summary' ? (
+        /* ROYAL ALL-MEMBERS PROGRESS TABLE (Matches Study Tracker Table!) */
+        <div className="space-y-2.5">
+          {/* Section Filter Chips */}
+          {sections.length > 1 && (
+            <div className="care-card rounded-2xl px-3 py-2 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTableSectionFilter('')}
+                className={`px-2.5 py-1 rounded-xl border text-[10px] font-black cursor-pointer ${
+                  !tableSectionFilter
+                    ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                    : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
+                }`}
+              >
+                All Sections ({sections.length})
+              </button>
+              {sections.map((sec) => (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() =>
+                    setTableSectionFilter(tableSectionFilter === sec.id ? '' : sec.id)
+                  }
+                  className={`px-2 py-1 rounded-xl border text-[10px] font-black cursor-pointer tabular-nums ${
+                    tableSectionFilter === sec.id
+                      ? 'bg-amber-400 border-amber-500 text-indigo-950'
+                      : 'bg-purple-50 border-purple-200 text-indigo-950 hover:border-amber-400'
+                  }`}
+                  title={sec.label}
+                >
+                  {sec.shortLabel} ({sec.items.length})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Control Bar */}
+          <div className="care-card rounded-2xl p-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 flex-1">
+              <CompactSearch
+                value={search}
+                onChange={setSearch}
+                placeholder="Search member / Life No..."
+                focusRingClass="focus:border-violet-400"
+              />
+              <div className="flex items-center gap-1">
+                <Filter className="w-3 h-3 text-violet-600 hidden sm:block" />
+                <CuteSelect
+                  value={statusFilter}
+                  onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+                  tone="violet"
+                  size="xs"
+                  menuTitle="Progress Filter"
+                  options={[
+                    { value: 'all', label: 'All Members' },
+                    { value: 'any', label: 'Started (≥1 stamp)' },
+                    { value: 'zero', label: 'Not Started (0)' },
+                    { value: 'p1_24', label: '1% – 24%' },
+                    { value: 'p25_49', label: '25% – 49%' },
+                    { value: 'p50_74', label: '50% – 74%' },
+                    { value: 'p75_99', label: '75% – 99%' },
+                    { value: 'p100', label: '100% Complete' },
+                  ]}
+                />
+              </div>
+              <div className="flex items-center gap-1">
+                <ArrowUpDown className="w-3 h-3 text-amber-600" />
+                <CuteSelect
+                  value={sortBy}
+                  onChange={(v) => setSortBy(v as typeof sortBy)}
+                  tone="amber"
+                  size="xs"
+                  menuTitle="Sort Members"
+                  options={[
+                    { value: 'format', label: 'Format Order' },
+                    { value: 'asc', label: 'Name A → Z' },
+                    { value: 'desc', label: 'Name Z → A' },
+                    { value: 'pct_desc', label: 'Progress High → Low' },
+                    { value: 'pct_asc', label: 'Progress Low → High' },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between lg:justify-end gap-1.5">
+              <HierarchyFilterBar
+                value={{ age: filterAge, group: filterGroup, unit: filterUnit }}
+                onChange={(next: MiniHierarchyFilter) => {
+                  setFilterAge(next.age);
+                  setFilterGroup(next.group);
+                  setFilterUnit(next.unit);
+                }}
+                options={filterOptions}
+                selectedCount={selectedIds.size}
+                allSelected={allSelected}
+                onToggleSelectAll={toggleSelectAll}
+                onClearSelection={() => setSelectedIds(new Set())}
+              />
+              <div className="inline-flex p-0.5 rounded-xl bg-amber-50 border border-amber-400/80">
+                <button
+                  type="button"
+                  onClick={() => setMatrixMode('sections')}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer inline-flex items-center gap-1 ${
+                    matrixMode === 'sections'
+                      ? 'bg-indigo-950 text-amber-200'
+                      : 'text-indigo-950 hover:bg-white'
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  Sections
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMatrixMode('subjects')}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer inline-flex items-center gap-1 ${
+                    matrixMode === 'subjects'
+                      ? 'bg-indigo-950 text-amber-200'
+                      : 'text-indigo-950 hover:bg-white'
+                  }`}
+                >
+                  <ListChecks className="w-3 h-3" />
+                  Subjects ({visibleTableSubjects.length})
+                </button>
+              </div>
+            </div>
+          </div>
+
           <PaginationBar
             page={pagination.page}
             pageSize={pagination.pageSize}
@@ -536,8 +666,359 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
             endIdx={pagination.endIdx}
             onPageChange={pagination.setPage}
             onPageSizeChange={pagination.setPageSize}
-            className="m-2"
           />
+
+          <div className="care-card rounded-3xl overflow-hidden">
+            {memberRows.length === 0 ? (
+              <div className="py-12 text-center space-y-2">
+                <p className="text-sm font-black text-slate-600">No members match your filter</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setStatusFilter('all');
+                    setFilterAge(EMPTY_MINI_FILTER.age);
+                    setFilterGroup(EMPTY_MINI_FILTER.group);
+                    setFilterUnit(EMPTY_MINI_FILTER.unit);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-100 border border-amber-400 text-[11px] font-black text-indigo-950 cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            ) : (
+              <StickyTableScroll>
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className={`bg-gradient-to-r ${gradClass} text-white`}>
+                      <th
+                        rowSpan={2}
+                        style={{ width: '215px', minWidth: '215px', maxWidth: '215px', left: 0 }}
+                        className="sticky z-40 px-2.5 py-2 text-left font-black border-b-2 border-r border-amber-400/70 bg-indigo-950"
+                      >
+                        <span style={{ color: '#FFFFFF' }} className="text-[11px]">
+                          # · Member ({memberRows.length})
+                        </span>
+                      </th>
+                      <th
+                        rowSpan={2}
+                        style={{ width: '132px', minWidth: '132px', maxWidth: '132px', left: '215px' }}
+                        className="sticky z-40 px-2 py-2 text-center font-black border-b-2 border-r-2 border-r-amber-400 border-b-amber-400/70 bg-purple-950 sticky-col-shadow"
+                      >
+                        <div className="text-[10px] text-amber-200 leading-tight">Progress</div>
+                        <div className="text-[9px] text-amber-100/80 font-bold">
+                          Done / Stamps
+                        </div>
+                      </th>
+                      <th
+                        rowSpan={2}
+                        className="px-2 py-2 text-center font-black border-b-2 border-l border-white/20 bg-indigo-950 min-w-[110px]"
+                      >
+                        <span className="text-[10px] text-amber-200">Last Updated</span>
+                      </th>
+                      {matrixMode === 'sections' ? (
+                        <th
+                          colSpan={visibleTableSections.length}
+                          className="px-2 py-1 text-center font-black text-[10px] text-amber-200 border-b border-l border-amber-400/50 bg-indigo-900"
+                        >
+                          {title} Sections ({visibleTableSections.length}) · Click any cell to sign
+                          5 slots
+                        </th>
+                      ) : (
+                        visibleTableSections.map((sec) => (
+                          <th
+                            key={`asg-${sec.id}`}
+                            colSpan={sec.items.length}
+                            className={`px-2 py-1 text-center font-black text-[10px] border-b border-l border-amber-400/50 whitespace-nowrap ${
+                              isElohim ? 'bg-indigo-900 text-amber-200' : 'bg-teal-900 text-teal-100'
+                            }`}
+                          >
+                            {sec.label} ({sec.items.length})
+                          </th>
+                        ))
+                      )}
+                    </tr>
+                    <tr className="bg-purple-50 text-indigo-950">
+                      {matrixMode === 'sections'
+                        ? visibleTableSections.map((sec) => (
+                            <th
+                              key={`ash-${sec.id}`}
+                              className={`px-1.5 py-1.5 text-center font-extrabold text-[10px] border-b-2 border-l border-purple-200 whitespace-nowrap min-w-[60px] ${
+                                isElohim ? 'bg-indigo-50 text-indigo-950' : 'bg-teal-50 text-teal-950'
+                              }`}
+                              title={`${sec.label} (${sec.items.length} subjects)`}
+                            >
+                              <div>{sec.shortLabel}</div>
+                              <div className="text-[9px] opacity-70 tabular-nums">
+                                /{sec.items.length}
+                              </div>
+                            </th>
+                          ))
+                        : visibleTableSubjects.map(({ sec, item }) => {
+                            const shortCode = item.label.match(/^(\d+-\d+)/)?.[1] || sec.shortLabel;
+                            return (
+                              <th
+                                key={`asubh-${item.key}`}
+                                className={`px-1 py-1.5 text-center font-extrabold text-[9px] border-b-2 border-l border-purple-200 min-w-[44px] max-w-[54px] ${
+                                  isElohim
+                                    ? 'bg-indigo-50/80 text-indigo-950'
+                                    : 'bg-teal-50/80 text-teal-950'
+                                }`}
+                                title={`${sec.label}\n${item.label}`}
+                              >
+                                <div className="truncate">{shortCode}</div>
+                              </th>
+                            );
+                          })}
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-purple-100 bg-white">
+                    {pagination.pageItems.map((row, idx) => {
+                      const rowNum = pagination.startIdx + idx + 1;
+                      const isCheckedRow = selectedIds.has(row.member.id);
+                      const { member, map, prog } = row;
+                      return (
+                        <tr
+                          key={member.id}
+                          className={`group transition-colors ${
+                            isCheckedRow ? 'bg-amber-50/70' : 'hover:bg-purple-50/40'
+                          }`}
+                        >
+                          {/* Sticky Col 1: # · Member */}
+                          <td
+                            style={{ width: '215px', minWidth: '215px', maxWidth: '215px', left: 0 }}
+                            className={`sticky z-20 px-2.5 py-2 border-r border-purple-200 align-middle ${
+                              isCheckedRow ? 'bg-amber-50' : 'bg-white group-hover:bg-purple-50'
+                            }`}
+                          >
+                            <div className="flex items-start gap-1.5 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={isCheckedRow}
+                                onChange={() => toggleSelect(member.id)}
+                                className="w-3.5 h-3.5 mt-1 accent-amber-500 cursor-pointer shrink-0"
+                              />
+                              <span className="text-[10px] font-black text-slate-400 mt-1 tabular-nums w-5 shrink-0">
+                                {rowNum}
+                              </span>
+                              <MemberAvatar name={member.name} photo={member.photo} size="xs" />
+                              <div className="min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={() => emitOpenMemberProfile(member)}
+                                  className="text-[11px] font-black text-indigo-950 hover:text-violet-700 hover:underline truncate block max-w-full text-left cursor-pointer leading-tight"
+                                >
+                                  {member.name}
+                                </button>
+                                <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                  <span className="px-1 rounded bg-purple-100 text-purple-900 text-[9px] font-bold tabular-nums">
+                                    {prog.totalChecks}/{prog.totalSlots} stamps
+                                  </span>
+                                </div>
+                                <MemberHierarchyBadges member={member} hierarchy={fullHierarchy} compact />
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Sticky Col 2: Progress + % */}
+                          <td
+                            style={{ width: '132px', minWidth: '132px', maxWidth: '132px', left: '215px' }}
+                            className={`sticky z-20 px-2 py-2 border-r-2 border-r-amber-400 sticky-col-shadow align-middle ${
+                              isCheckedRow ? 'bg-amber-50' : 'bg-white group-hover:bg-purple-50'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedMemberId(member.id);
+                                setView('input');
+                              }}
+                              className="w-full text-left space-y-1 cursor-pointer hover:opacity-85"
+                              title="Open Input Cards for this member"
+                            >
+                              <div className="flex items-center justify-between text-[10px] font-black tabular-nums">
+                                <span className="text-indigo-950">
+                                  {prog.completedItems}/{prog.totalItems}
+                                </span>
+                                <span
+                                  className={
+                                    prog.pct === 100
+                                      ? 'text-emerald-700'
+                                      : prog.pct >= 50
+                                      ? 'text-violet-700'
+                                      : prog.pct > 0
+                                      ? 'text-amber-700'
+                                      : 'text-slate-400'
+                                  }
+                                >
+                                  {prog.pct}%
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-purple-100 overflow-hidden border border-purple-200">
+                                <div
+                                  className={`h-full rounded-full transition-all ${
+                                    prog.pct === 100
+                                      ? 'bg-emerald-500'
+                                      : `bg-gradient-to-r ${gradClass}`
+                                  }`}
+                                  style={{ width: `${prog.pct}%` }}
+                                />
+                              </div>
+                            </button>
+                          </td>
+
+                          {/* Col 3: Last Updated */}
+                          <td className="px-2 py-1.5 border-l border-purple-100 text-center align-middle">
+                            {row.updatedAt && prog.totalChecks > 0 ? (
+                              <div className="text-left">
+                                <div className="text-[9px] font-black text-amber-950 tabular-nums">
+                                  {formatStamp(row.updatedAt)}
+                                </div>
+                                {row.updatedByName && (
+                                  <div className="text-[9px] font-bold text-teal-800 truncate max-w-[104px]">
+                                    by {row.updatedByName}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[10px] font-bold text-slate-300">—</span>
+                            )}
+                          </td>
+
+                          {/* Matrix Cells: Sections OR Individual Subjects */}
+                          {matrixMode === 'sections'
+                            ? visibleTableSections.map((sec) => {
+                                const sp = prog.perSection.find((x) => x.id === sec.id);
+                                const completed = sp?.completed || 0;
+                                const total = sp?.total || sec.items.length;
+                                const pct = sp?.pct || 0;
+                                const checks = sp?.checks || 0;
+                                return (
+                                  <td
+                                    key={`asc-${member.id}-${sec.id}`}
+                                    className="px-1 py-1.5 border-l border-purple-100 text-center align-middle"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedMemberId(member.id);
+                                        setActiveSectionId(sec.id);
+                                        setView('input');
+                                      }}
+                                      className={`w-full min-w-[48px] px-1 py-1 rounded-lg border text-[10px] font-black tabular-nums cursor-pointer transition-all hover:scale-[1.03] ${
+                                        pct === 100
+                                          ? 'bg-emerald-500 border-emerald-600 text-white shadow-xs'
+                                          : checks > 0
+                                          ? 'bg-amber-100 border-amber-400 text-indigo-950'
+                                          : 'bg-slate-50 border-slate-200 text-slate-300 hover:border-amber-400 hover:text-indigo-900'
+                                      }`}
+                                      title={`${member.name} · ${sec.label}\nCompleted: ${completed}/${total} (${pct}%)\nStamps: ${checks}/${sp?.slots || total * 5}\nClick to open & sign`}
+                                    >
+                                      <div>{completed}/{total}</div>
+                                      {checks > 0 && pct < 100 && (
+                                        <div className="text-[8px] opacity-75">{pct}%</div>
+                                      )}
+                                    </button>
+                                  </td>
+                                );
+                              })
+                            : visibleTableSubjects.map(({ sec, item }) => {
+                                const slots = map?.[item.key];
+                                const cnt = SLOTS.filter((s) => slots?.[s.key]?.checked).length;
+                                const allDone = cnt === SLOTS.length;
+                                return (
+                                  <td
+                                    key={`asubc-${member.id}-${item.key}`}
+                                    className="px-0.5 py-1 border-l border-purple-100 text-center align-middle"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedMemberId(member.id);
+                                        setActiveSectionId(sec.id);
+                                        setView('input');
+                                      }}
+                                      className={`w-8 h-7 mx-auto rounded-lg border inline-flex items-center justify-center text-[9px] font-black tabular-nums cursor-pointer transition-all hover:scale-105 ${
+                                        allDone
+                                          ? 'bg-emerald-500 border-emerald-600 text-white'
+                                          : cnt > 0
+                                          ? 'bg-amber-100 border-amber-400 text-indigo-950'
+                                          : 'bg-white border-purple-200 text-slate-300 hover:border-amber-500 hover:bg-amber-50'
+                                      }`}
+                                      title={`${member.name} · ${item.label}\nSigned slots: ${cnt}/${SLOTS.length}\nClick to open & sign`}
+                                    >
+                                      {allDone ? (
+                                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                      ) : cnt > 0 ? (
+                                        `${cnt}/5`
+                                      ) : (
+                                        '·'
+                                      )}
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+
+                  <tfoot>
+                    <tr className="bg-indigo-950 text-amber-200 font-black text-[10px]">
+                      <td
+                        style={{ left: 0 }}
+                        className="sticky z-20 px-2.5 py-2 bg-indigo-950 border-t-2 border-amber-400 border-r border-amber-400/50"
+                      >
+                        TOTAL / AVG ({tableSummary.memberCount} members)
+                      </td>
+                      <td
+                        style={{ left: '215px' }}
+                        className="sticky z-20 px-2 py-2 bg-purple-950 text-center border-t-2 border-amber-400 border-r-2 border-r-amber-400 tabular-nums sticky-col-shadow"
+                      >
+                        Avg {tableSummary.avgPct}%
+                      </td>
+                      <td className="px-2 py-2 text-center border-t-2 border-amber-400 border-l border-purple-700/60 tabular-nums">
+                        {tableSummary.membersStarted} started
+                      </td>
+                      {matrixMode === 'sections'
+                        ? visibleTableSections.map((sec) => (
+                            <td
+                              key={`afts-${sec.id}`}
+                              className="px-1 py-2 text-center border-t-2 border-amber-400 border-l border-purple-700/60 tabular-nums"
+                            >
+                              {tableSummary.secCompleted[sec.id] || 0}
+                            </td>
+                          ))
+                        : visibleTableSubjects.map(({ item }) => (
+                            <td
+                              key={`aftsub-${item.key}`}
+                              className="px-1 py-2 text-center border-t-2 border-amber-400 border-l border-purple-700/60 tabular-nums"
+                            >
+                              {tableSummary.subjCompleted[item.key] || 0}
+                            </td>
+                          ))}
+                    </tr>
+                  </tfoot>
+                </table>
+              </StickyTableScroll>
+            )}
+          </div>
+
+          <PaginationBar
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            totalItems={pagination.totalItems}
+            totalPages={pagination.totalPages}
+            startIdx={pagination.startIdx}
+            endIdx={pagination.endIdx}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
+        </div>
+      ) : memberRows.length === 0 ? (
+        <div className="care-card rounded-3xl p-10 text-center text-xs font-bold text-slate-400">
+          No members found in current scope.
         </div>
       ) : (
         /* INPUT / DETAIL VIEW: Smart Mobile Popup Picker + PC Sidebar + Compact Subject Cards */

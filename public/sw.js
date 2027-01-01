@@ -1,4 +1,4 @@
-const CACHE_NAME = 'care-pwa-v72';
+const CACHE_NAME = 'care-pwa-v73';
 const APP_SHELL = [
   '/',
   '/index.html',

@@ -7,6 +7,7 @@ import { formatLifeNumber } from '../utils/lifeNumber';
 import type { InputSubTab, Member, MemberAcademyRecord, MemberMonthRecord } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks, shiftMonthKey } from '../utils/calendar';
 import { isPreachingPresent } from '../utils/preachingCodes';
+import { getVisitWeekCounts } from '../utils/visits';
 import { fastCacheSync } from '../utils/fastCache';
 import {
   ELOHIM_SECTIONS,
@@ -998,8 +999,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           });
           if (active) have.push(m);
         } else if (category === 'visit') {
-          const v = rec.visits?.[w.weekKey];
-          if (v && (v.visitor1?.trim() || v.visitor2?.trim() || v.visitor3?.trim() || v.subject?.trim() || v.unityVisit)) {
+          if (getVisitWeekCounts(rec.visits?.[w.weekKey]).hasAny) {
             have.push(m);
           }
         }

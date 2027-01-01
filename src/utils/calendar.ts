@@ -1,6 +1,7 @@
 import type { MemberMonthRecord } from '../types/care';
 import { getAttendanceCodeMeta, isAttendancePresent } from './attendanceCodes';
 import { getPreachingCodeMeta, isPreachingPresent } from './preachingCodes';
+import { getVisitWeekCounts } from './visits';
 
 export interface WeekSchedule {
   weekNumber: number; // 1..5
@@ -227,16 +228,9 @@ export function computeMemberStats(
   let visitsCount = 0;
   let unityVisitsCount = 0;
   weeks.forEach((w) => {
-    const v = visits[w.weekKey];
-    if (!v) return;
-    const hasVisit =
-      Boolean(v.visitor1?.trim()) ||
-      Boolean(v.visitor2?.trim()) ||
-      Boolean(v.visitor3?.trim()) ||
-      Boolean(v.subject?.trim()) ||
-      Boolean(v.unityVisit);
-    if (hasVisit) visitsCount += 1;
-    if (v.unityVisit) unityVisitsCount += 1;
+    const counts = getVisitWeekCounts(visits[w.weekKey]);
+    visitsCount += counts.total;
+    unityVisitsCount += counts.unity;
   });
 
   return {

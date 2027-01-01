@@ -1,14 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCare } from '../context/CareContext';
-import { saveVisitWeek } from '../services/careService';
+import { saveVisitWeekItems } from '../services/careService';
 import type {
   CategorySubView,
   CategorySubViewRequest,
   HierarchyState,
   Member,
+  VisitLogItem,
   VisitWeekEntry,
 } from '../types/care';
+import {
+  createEmptyVisitItem,
+  getVisitMissingParts,
+  getVisitWeekCounts,
+  getVisitWeekItems,
+  hasVisitItemAnyContent,
+} from '../utils/visits';
 import {
   CategoryFocusPanel,
   CategoryModeBar,
@@ -38,8 +46,10 @@ import {
   HeartHandshake,
   Home,
   Maximize2,
+  Plus,
   Save,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import { CompactSearch } from './CompactSearch';
@@ -168,16 +178,9 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
       totalVisits += stats.visitsCount;
       unityVisits += stats.unityVisitsCount;
       weeks.forEach((w, idx) => {
-        const v = record?.visits?.[w.weekKey];
-        if (!v) return;
-        const hasAny =
-          Boolean(v.visitor1?.trim()) ||
-          Boolean(v.visitor2?.trim()) ||
-          Boolean(v.visitor3?.trim()) ||
-          Boolean(v.subject?.trim()) ||
-          Boolean(v.unityVisit);
-        if (hasAny) perWeek[idx].visits += 1;
-        if (v.unityVisit) perWeek[idx].unity += 1;
+        const counts = getVisitWeekCounts(record?.visits?.[w.weekKey]);
+        perWeek[idx].visits += counts.total;
+        perWeek[idx].unity += counts.unity;
       });
     });
 
@@ -190,11 +193,11 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
     };
   }, [rows, weeks]);
 
-  const handleSave = async (member: Member, weekKey: string, entry: VisitWeekEntry) => {
+  const handleSave = async (member: Member, weekKey: string, items: VisitLogItem[]) => {
     if (!careUser) return;
     const wk = weeks.find((w) => w.weekKey === weekKey);
     if (wk && !getWeekEditStatus(wk, monthKey, careUser, globalInputRule).allowed) return;
-    await saveVisitWeek(monthKey, member, weekKey, entry, careUser);
+    await saveVisitWeekItems(monthKey, member, weekKey, items, careUser);
   };
 
   const focusRows = useMemo<CategoryFocusMemberRow[]>(
@@ -614,7 +617,7 @@ interface VisitWeekBoxProps {
   hierarchy: HierarchyState;
   locked?: boolean;
   lockReason?: string;
-  onSave: (entry: VisitWeekEntry) => Promise<void>;
+  onSave: (items: VisitLogItem[]) => Promise<void>;
 }
 
 const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
@@ -629,165 +632,142 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
   onSave,
 }) => {
   const { careUser } = useCare();
-  const initV1 = initial?.visitor1 || '';
-  const initV2 = initial?.visitor2 || '';
-  const initV3 = initial?.visitor3 || '';
-  const initUnity = Boolean(initial?.unityVisit);
-  const initSubject = initial?.subject || '';
-  const initStudyKey = initial?.studySubjectKey || '';
-  const initStudyLabel = initial?.studySubjectLabel || '';
-  const initStudyCat = initial?.studyCategory || '';
-  const initStudySec = initial?.studySectionLabel || '';
-  const initStudyDate = initial?.studyDate || '';
-  const initStudyPreacher = initial?.studyPreacherName || '';
-  const initLinkedStudyId = initial?.linkedStudyId || '';
-  const initSavedAt = initial?.savedAt || 0;
-
-  const [v1, setV1] = useState(initV1);
-  const [v2, setV2] = useState(initV2);
-  const [v3, setV3] = useState(initV3);
-  const [unity, setUnity] = useState(initUnity);
-  const [subject, setSubject] = useState(initSubject);
-  const [studyKey, setStudyKey] = useState(initStudyKey);
-  const [studyLabel, setStudyLabel] = useState(initStudyLabel);
-  const [studyCat, setStudyCat] = useState(initStudyCat);
-  const [studySec, setStudySec] = useState(initStudySec);
-  const [studyDate, setStudyDate] = useState(initStudyDate);
-  const [studyPreacher, setStudyPreacher] = useState(initStudyPreacher);
-  const [linkedStudyId, setLinkedStudyId] = useState(initLinkedStudyId);
+  const initialSig = useMemo(() => JSON.stringify(getVisitWeekItems(initial)), [initial]);
+  const [items, setItems] = useState<VisitLogItem[]>(() => {
+    const parsed = getVisitWeekItems(initial);
+    return parsed.length > 0 ? parsed : [createEmptyVisitItem()];
+  });
+  const [activeIdx, setActiveIdx] = useState(0);
   const [studyPickerOpen, setStudyPickerOpen] = useState(false);
   const [subjectModalOpen, setSubjectModalOpen] = useState(false);
-  const [subjectDraft, setSubjectDraft] = useState(initSubject);
+  const [subjectDraft, setSubjectDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Only sync when primitive values from Firestore actually change (never wipe while typing!)
+  // Keep synced when Firestore updates arrive (preserving active tab index safely)
   useEffect(() => {
-    setV1(initV1);
-    setV2(initV2);
-    setV3(initV3);
-    setUnity(initUnity);
-    setSubject(initSubject);
-    setStudyKey(initStudyKey);
-    setStudyLabel(initStudyLabel);
-    setStudyCat(initStudyCat);
-    setStudySec(initStudySec);
-    setStudyDate(initStudyDate);
-    setStudyPreacher(initStudyPreacher);
-    setLinkedStudyId(initLinkedStudyId);
-  }, [initV1, initV2, initV3, initUnity, initSubject, initStudyKey, initStudyLabel, initStudyCat, initStudySec, initStudyDate, initStudyPreacher, initLinkedStudyId, initSavedAt]);
+    const parsed = getVisitWeekItems(initial);
+    const next = parsed.length > 0 ? parsed : [createEmptyVisitItem()];
+    setItems(next);
+    setActiveIdx((prev) => (prev < next.length ? prev : 0));
+  }, [initialSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const isDirty =
-    v1 !== initV1 ||
-    v2 !== initV2 ||
-    v3 !== initV3 ||
-    unity !== initUnity ||
-    subject !== initSubject ||
-    studyKey !== initStudyKey;
+  const persistedItems = useMemo(() => getVisitWeekItems(initial), [initial]);
+  const safeIdx = Math.min(activeIdx, Math.max(0, items.length - 1));
+  const current = items[safeIdx] || createEmptyVisitItem();
+  const persistedCurrent = persistedItems.find((p) => p.id === current.id);
 
-  const getMissingParts = (
-    cv1: string,
-    cv2: string,
-    cv3: string,
-    cUnity: boolean,
-    cStudyKey: string,
-    cStudyLabel: string,
-    cNotes: string
-  ): string[] => {
-    const missing: string[] = [];
-    if (!cv1.trim() && !cv2.trim() && !cv3.trim() && !cUnity) {
-      missing.push('1 Visitor or Unity Visit');
-    }
-    if (!cStudyKey.trim() && !cStudyLabel.trim()) {
-      missing.push('Subject');
-    }
-    if (!cNotes.trim()) {
-      missing.push('Notes');
-    }
-    return missing;
+  const v1 = current.visitor1 || '';
+  const v2 = current.visitor2 || '';
+  const v3 = current.visitor3 || '';
+  const unity = Boolean(current.unityVisit);
+  const subject = current.subject || '';
+  const studyKey = current.studySubjectKey || '';
+  const studyLabel = current.studySubjectLabel || '';
+  const studyCat = current.studyCategory || '';
+  const studySec = current.studySectionLabel || '';
+  const studyDate = current.studyDate || '';
+  const studyPreacher = current.studyPreacherName || '';
+  const linkedStudyId = current.linkedStudyId || '';
+  const initSavedAt = persistedCurrent?.savedAt || current.savedAt || 0;
+
+  const updateCurrent = (patch: Partial<VisitLogItem>): VisitLogItem[] => {
+    const nextItems = items.map((it, idx) => (idx === safeIdx ? { ...it, ...patch } : it));
+    setItems(nextItems);
+    return nextItems;
   };
 
-  const currentMissing = getMissingParts(v1, v2, v3, unity, studyKey, studyLabel, subject);
+  const currentMissing = getVisitMissingParts(current);
   const currentComplete = currentMissing.length === 0;
-  const allCleared =
-    !v1.trim() && !v2.trim() && !v3.trim() && !unity && !studyKey.trim() && !studyLabel.trim() && !subject.trim();
+  const allCleared = !hasVisitItemAnyContent(current);
 
-  const handleSave = async () => {
+  const isDirty = (() => {
+    if (!persistedCurrent) return hasVisitItemAnyContent(current);
+    return (
+      v1 !== (persistedCurrent.visitor1 || '') ||
+      v2 !== (persistedCurrent.visitor2 || '') ||
+      v3 !== (persistedCurrent.visitor3 || '') ||
+      unity !== Boolean(persistedCurrent.unityVisit) ||
+      subject !== (persistedCurrent.subject || '') ||
+      studyKey !== (persistedCurrent.studySubjectKey || '')
+    );
+  })();
+
+  const handleAddVisit = () => {
+    if (locked) return;
+    const fresh = createEmptyVisitItem();
+    const next = [...items, fresh];
+    setItems(next);
+    setActiveIdx(next.length - 1);
     setSaveError(null);
-    if (!currentComplete && !allCleared) {
-      setSaveError(`Required to save: ${currentMissing.join(' · ')}`);
-      return;
-    }
+    setJustSaved(false);
+  };
+
+  const handleDeleteVisit = async (idxToRemove: number) => {
+    if (locked) return;
+    setSaveError(null);
+    const remaining = items.filter((_, i) => i !== idxToRemove);
+    const nextLocal = remaining.length > 0 ? remaining : [createEmptyVisitItem()];
+    setItems(nextLocal);
+    setActiveIdx(Math.max(0, Math.min(idxToRemove, nextLocal.length - 1)));
     setSaving(true);
     try {
-      await onSave({
-        visitor1: v1.trim(),
-        visitor2: v2.trim(),
-        visitor3: v3.trim(),
-        unityVisit: unity,
-        subject: subject.trim(),
-        studySubjectKey: studyKey || undefined,
-        studySubjectLabel: studyLabel || undefined,
-        studyCategory: studyCat || undefined,
-        studySectionLabel: studySec || undefined,
-        studyDate: studyDate || undefined,
-        studyPreacherName: studyPreacher || undefined,
-        linkedStudyId: linkedStudyId || undefined,
-      });
-      if (currentComplete) {
-        setJustSaved(true);
-        window.setTimeout(() => setJustSaved(false), 2000);
-      } else {
-        setJustSaved(false);
-      }
+      await onSave(remaining);
+      setJustSaved(false);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Save failed';
+      const msg = err instanceof Error ? err.message : 'Delete failed';
       setSaveError(msg.replace('Firebase: ', ''));
     } finally {
       setSaving(false);
     }
   };
 
-  const clearStampIfIncomplete = async (next: {
-    v1?: string;
-    v2?: string;
-    v3?: string;
-    unity?: boolean;
-    studyKey?: string;
-    studyLabel?: string;
-    studyCat?: string;
-    studySec?: string;
-    studyDate?: string;
-    studyPreacher?: string;
-    linkedStudyId?: string;
-    subject?: string;
-  }) => {
+  const saveList = async (listToSave: VisitLogItem[], activeItemAfter?: VisitLogItem) => {
+    setSaveError(null);
+    const target = activeItemAfter || current;
+    const missing = getVisitMissingParts(target);
+    const cleared = !hasVisitItemAnyContent(target);
+    if (missing.length > 0 && !cleared) {
+      setSaveError(`Required to save: ${missing.join(' · ')}`);
+      return false;
+    }
+    setSaving(true);
+    try {
+      const stamped = listToSave.map((it) => {
+        if (it.id !== target.id) return it;
+        return {
+          ...it,
+          savedAt: missing.length === 0 ? Date.now() : 0,
+        };
+      });
+      await onSave(stamped);
+      if (missing.length === 0) {
+        setJustSaved(true);
+        window.setTimeout(() => setJustSaved(false), 2000);
+      } else {
+        setJustSaved(false);
+      }
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Save failed';
+      setSaveError(msg.replace('Firebase: ', ''));
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const clearStampIfIncomplete = async (nextList: VisitLogItem[], updatedItem: VisitLogItem) => {
     if (initSavedAt <= 0) return;
-    const nv1 = next.v1 ?? v1;
-    const nv2 = next.v2 ?? v2;
-    const nv3 = next.v3 ?? v3;
-    const nUnity = next.unity ?? unity;
-    const nKey = next.studyKey ?? studyKey;
-    const nLabel = next.studyLabel ?? studyLabel;
-    const nSub = next.subject ?? subject;
-    if (getMissingParts(nv1, nv2, nv3, nUnity, nKey, nLabel, nSub).length === 0) return;
+    if (getVisitMissingParts(updatedItem).length === 0) return;
     setJustSaved(false);
     try {
-      await onSave({
-        visitor1: nv1.trim(),
-        visitor2: nv2.trim(),
-        visitor3: nv3.trim(),
-        unityVisit: nUnity,
-        subject: nSub.trim(),
-        studySubjectKey: nKey || undefined,
-        studySubjectLabel: nLabel || undefined,
-        studyCategory: (next.studyCat ?? studyCat) || undefined,
-        studySectionLabel: (next.studySec ?? studySec) || undefined,
-        studyDate: (next.studyDate ?? studyDate) || undefined,
-        studyPreacherName: (next.studyPreacher ?? studyPreacher) || undefined,
-        linkedStudyId: (next.linkedStudyId ?? linkedStudyId) || undefined,
-      });
+      const cleared = nextList.map((it) =>
+        it.id === updatedItem.id ? { ...updatedItem, savedAt: 0 } : it
+      );
+      setItems(cleared);
+      await onSave(cleared);
     } catch {}
   };
 
@@ -802,6 +782,8 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         })
       : '';
 
+  const savedCount = persistedItems.filter((it) => (it.savedAt || 0) > 0).length;
+
   return (
     <div className={`rounded-xl bg-white border border-purple-100 p-2 space-y-1.5 ${locked ? 'opacity-65' : ''}`} title={locked ? lockReason : undefined}>
       {locked && (
@@ -809,6 +791,67 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           Locked{lockReason ? ` · ${lockReason}` : ''}
         </p>
       )}
+
+      {/* Multi-Visit Tabs (#1, #2, #3...) + Add Visit Button */}
+      <div className="flex items-center gap-1 flex-wrap pb-1 border-b border-purple-100">
+        {items.map((it, idx) => {
+          const active = idx === safeIdx;
+          const isSaved = (it.savedAt || 0) > 0 && getVisitMissingParts(it).length === 0;
+          return (
+            <button
+              key={it.id}
+              type="button"
+              onClick={() => {
+                setActiveIdx(idx);
+                setSaveError(null);
+                setJustSaved(false);
+              }}
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border transition-all inline-flex items-center gap-0.5 cursor-pointer ${
+                active
+                  ? 'bg-indigo-950 border-amber-400 text-amber-200 shadow-xs'
+                  : isSaved
+                  ? 'bg-emerald-50 border-emerald-400 text-emerald-800 hover:bg-emerald-100'
+                  : 'bg-purple-50 border-purple-200 text-slate-600 hover:border-amber-400'
+              }`}
+              title={`Visit #${idx + 1}${isSaved ? ' (Saved)' : ''}`}
+            >
+              <span>#{idx + 1}</span>
+              {isSaved && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+            </button>
+          );
+        })}
+
+        {!locked && (
+          <button
+            type="button"
+            onClick={handleAddVisit}
+            className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 hover:bg-emerald-100 border border-emerald-400 text-emerald-800 inline-flex items-center gap-0.5 cursor-pointer"
+            title="Add another visit in this same week"
+          >
+            <Plus className="w-2.5 h-2.5 stroke-[3]" />
+            Add
+          </button>
+        )}
+
+        <div className="ml-auto flex items-center gap-1">
+          {savedCount > 1 && (
+            <span className="text-[9px] font-extrabold text-violet-700 bg-violet-50 border border-violet-200 rounded px-1 py-0.2">
+              {savedCount}
+            </span>
+          )}
+          {!locked && (items.length > 1 || hasVisitItemAnyContent(current)) && (
+            <button
+              type="button"
+              onClick={() => void handleDeleteVisit(safeIdx)}
+              className="p-0.5 rounded text-rose-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+              title={`Delete Visit #${safeIdx + 1}`}
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Row 1: 3 Visitor Name boxes + Unity Visit Checkbox */}
       <div className="flex items-start gap-1.5">
         <div className="flex-1 space-y-1 min-w-0">
@@ -817,9 +860,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
             disabled={locked}
             onSelect={(m) => {
               const next = m ? m.name : '';
-              setV1(next);
+              const nextList = updateCurrent({ visitor1: next });
               setSaveError(null);
-              if (!next) void clearStampIfIncomplete({ v1: next });
+              if (!next) void clearStampIfIncomplete(nextList, nextList[safeIdx]);
             }}
             members={mainZionMembers}
             hierarchy={hierarchy}
@@ -831,9 +874,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
             disabled={locked}
             onSelect={(m) => {
               const next = m ? m.name : '';
-              setV2(next);
+              const nextList = updateCurrent({ visitor2: next });
               setSaveError(null);
-              if (!next) void clearStampIfIncomplete({ v2: next });
+              if (!next) void clearStampIfIncomplete(nextList, nextList[safeIdx]);
             }}
             members={mainZionMembers}
             hierarchy={hierarchy}
@@ -845,9 +888,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
             disabled={locked}
             onSelect={(m) => {
               const next = m ? m.name : '';
-              setV3(next);
+              const nextList = updateCurrent({ visitor3: next });
               setSaveError(null);
-              if (!next) void clearStampIfIncomplete({ v3: next });
+              if (!next) void clearStampIfIncomplete(nextList, nextList[safeIdx]);
             }}
             members={mainZionMembers}
             hierarchy={hierarchy}
@@ -863,9 +906,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           onClick={() => {
             if (locked) return;
             const next = !unity;
-            setUnity(next);
+            const nextList = updateCurrent({ unityVisit: next });
             setSaveError(null);
-            if (!next) void clearStampIfIncomplete({ unity: next });
+            if (!next) void clearStampIfIncomplete(nextList, nextList[safeIdx]);
           }}
           className={`flex flex-col items-center justify-center px-2 py-2 rounded-xl border-2 transition-all shrink-0 w-[62px] ${
             locked ? 'cursor-not-allowed' : 'cursor-pointer'
@@ -932,23 +975,17 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           <button
             type="button"
             onClick={() => {
-              setStudyKey('');
-              setStudyLabel('');
-              setStudyCat('');
-              setStudySec('');
-              setStudyDate('');
-              setStudyPreacher('');
-              setLinkedStudyId('');
-              setSaveError(null);
-              void clearStampIfIncomplete({
-                studyKey: '',
-                studyLabel: '',
-                studyCat: '',
-                studySec: '',
+              const nextList = updateCurrent({
+                studySubjectKey: '',
+                studySubjectLabel: '',
+                studyCategory: '',
+                studySectionLabel: '',
                 studyDate: '',
-                studyPreacher: '',
+                studyPreacherName: '',
                 linkedStudyId: '',
               });
+              setSaveError(null);
+              void clearStampIfIncomplete(nextList, nextList[safeIdx]);
             }}
             className="p-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 cursor-pointer shrink-0"
             title="Clear subject"
@@ -967,40 +1004,28 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           fullHierarchy={hierarchy}
           careUser={careUser}
           source="study"
-          subtitle={`${weekLabel} · Updates BOTH Input → Study & this Visit week`}
+          subtitle={`${weekLabel} · Visit #${safeIdx + 1} · Updates BOTH Input → Study & this Visit`}
           confirmLabel="Save Study & Link Visit"
           onSaved={async (newStudyId, saved) => {
-            const nextKey = saved?.subjectKey || studyKey;
-            const nextLabel = saved?.subjectLabel || studyLabel;
-            const nextCat = saved?.academy || studyCat;
-            const nextSec = saved?.sectionLabel || studySec;
-            const nextDate = saved?.date || studyDate;
-            const nextPreacher = saved?.preacherName || studyPreacher;
-            setStudyKey(nextKey);
-            setStudyLabel(nextLabel);
-            setStudyCat(nextCat);
-            setStudySec(nextSec);
-            setStudyDate(nextDate);
-            setStudyPreacher(nextPreacher);
-            setLinkedStudyId(newStudyId);
-            // Auto-save Visit week immediately so both Visit & Study stay 100% synced!
-            // saveVisitWeek only sets savedAt when Visitor/Unity + Subject + Notes are all filled.
-            await onSave({
-              visitor1: v1.trim(),
-              visitor2: v2.trim(),
-              visitor3: v3.trim(),
-              unityVisit: unity,
-              subject: subject.trim(),
-              studySubjectKey: nextKey || undefined,
-              studySubjectLabel: nextLabel || undefined,
-              studyCategory: nextCat || undefined,
-              studySectionLabel: nextSec || undefined,
-              studyDate: nextDate || undefined,
-              studyPreacherName: nextPreacher || undefined,
+            const patch: Partial<VisitLogItem> = {
+              studySubjectKey: saved?.subjectKey || studyKey,
+              studySubjectLabel: saved?.subjectLabel || studyLabel,
+              studyCategory: saved?.academy || studyCat,
+              studySectionLabel: saved?.sectionLabel || studySec,
+              studyDate: saved?.date || studyDate,
+              studyPreacherName: saved?.preacherName || studyPreacher,
               linkedStudyId: newStudyId,
-            });
+            };
+            const nextList = updateCurrent(patch);
+            const updated = nextList[safeIdx];
+            const complete = getVisitMissingParts(updated).length === 0;
+            const stamped = nextList.map((it) =>
+              it.id === updated.id ? { ...updated, savedAt: complete ? Date.now() : 0 } : it
+            );
+            setItems(stamped);
+            await onSave(stamped);
             setSaveError(null);
-            if (getMissingParts(v1, v2, v3, unity, nextKey, nextLabel, subject).length === 0) {
+            if (complete) {
               setJustSaved(true);
               window.setTimeout(() => setJustSaved(false), 2000);
             } else {
@@ -1044,7 +1069,7 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
               <div className="bg-gradient-to-r from-rose-950 via-purple-950 to-indigo-950 px-4 sm:px-6 py-3.5 border-b-2 border-amber-400 flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
                   <h3 style={{ color: '#FFFFFF' }} className="text-base sm:text-lg font-extrabold truncate">
-                    {memberName} — Visit Notes
+                    {memberName} — Visit #{safeIdx + 1} Notes
                   </h3>
                   <p className="text-[11px] font-bold text-amber-200">
                     {weekLabel} · {subjectDraft.trim() ? `${subjectDraft.trim().split(/\s+/).length} words · ${subjectDraft.length} chars` : 'Unlimited writing'}
@@ -1087,11 +1112,11 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        setSubject(subjectDraft);
+                        const nextList = updateCurrent({ subject: subjectDraft });
                         setSaveError(null);
                         setSubjectModalOpen(false);
                         if (!subjectDraft.trim()) {
-                          void clearStampIfIncomplete({ subject: subjectDraft });
+                          void clearStampIfIncomplete(nextList, nextList[safeIdx]);
                         }
                       }}
                       className="px-4 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 border border-purple-300 text-violet-900 text-xs font-extrabold cursor-pointer"
@@ -1102,62 +1127,20 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                       type="button"
                       disabled={saving}
                       onClick={async () => {
-                        setSubject(subjectDraft);
-                        const missing = getMissingParts(
-                          v1,
-                          v2,
-                          v3,
-                          unity,
-                          studyKey,
-                          studyLabel,
-                          subjectDraft
-                        );
-                        const cleared =
-                          !v1.trim() &&
-                          !v2.trim() &&
-                          !v3.trim() &&
-                          !unity &&
-                          !studyKey.trim() &&
-                          !studyLabel.trim() &&
-                          !subjectDraft.trim();
+                        const nextList = updateCurrent({ subject: subjectDraft });
+                        const updated = nextList[safeIdx];
+                        const missing = getVisitMissingParts(updated);
+                        const cleared = !hasVisitItemAnyContent(updated);
                         if (missing.length > 0 && !cleared) {
                           if (!subjectDraft.trim() && initSavedAt > 0) {
-                            await clearStampIfIncomplete({ subject: subjectDraft });
+                            await clearStampIfIncomplete(nextList, updated);
                           }
                           setSaveError(`Required to save: ${missing.join(' · ')}`);
                           setSubjectModalOpen(false);
                           return;
                         }
-                        setSaving(true);
-                        setSaveError(null);
-                        try {
-                          await onSave({
-                            visitor1: v1.trim(),
-                            visitor2: v2.trim(),
-                            visitor3: v3.trim(),
-                            unityVisit: unity,
-                            subject: subjectDraft.trim(),
-                            studySubjectKey: studyKey || undefined,
-                            studySubjectLabel: studyLabel || undefined,
-                            studyCategory: studyCat || undefined,
-                            studySectionLabel: studySec || undefined,
-                            studyDate: studyDate || undefined,
-                            studyPreacherName: studyPreacher || undefined,
-                            linkedStudyId: linkedStudyId || undefined,
-                          });
-                          if (missing.length === 0) {
-                            setJustSaved(true);
-                            window.setTimeout(() => setJustSaved(false), 2000);
-                          } else {
-                            setJustSaved(false);
-                          }
-                          setSubjectModalOpen(false);
-                        } catch (err: unknown) {
-                          const msg = err instanceof Error ? err.message : 'Save failed';
-                          setSaveError(msg.replace('Firebase: ', ''));
-                        } finally {
-                          setSaving(false);
-                        }
+                        const ok = await saveList(nextList, updated);
+                        if (ok) setSubjectModalOpen(false);
                       }}
                       className="care-btn-primary px-5 py-2 rounded-xl text-xs font-extrabold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
@@ -1172,11 +1155,11 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           document.body
         )}
 
-      {/* Row 3: Save Button */}
+      {/* Row 4: Save Button */}
       <button
         type="button"
         disabled={saving || locked}
-        onClick={handleSave}
+        onClick={() => void saveList(items, current)}
         className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all disabled:opacity-50 ${
           locked ? 'cursor-not-allowed' : 'cursor-pointer'
         } ${
@@ -1195,7 +1178,7 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           </>
         ) : (
           <>
-            <Save className="w-3 h-3" /> {saving ? 'Saving...' : 'Save'}
+            <Save className="w-3 h-3" /> {saving ? 'Saving...' : `Save${items.length > 1 ? ` #${safeIdx + 1}` : ''}`}
           </>
         )}
       </button>
@@ -1209,7 +1192,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         </p>
       )}
       {!saveError && savedLabel && (
-        <p className="text-[10px] font-bold text-emerald-700 text-center">✓ Saved · {savedLabel}</p>
+        <p className="text-[10px] font-bold text-emerald-700 text-center">
+          ✓ Saved #{safeIdx + 1} · {savedLabel}
+        </p>
       )}
     </div>
   );

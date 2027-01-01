@@ -207,6 +207,23 @@ export interface PreachingDayEntry {
   E?: PreachingCellValue;
 }
 
+export interface VisitLogItem {
+  id: string;
+  visitor1: string;
+  visitor2: string;
+  visitor3: string;
+  unityVisit: boolean;
+  subject: string; // Free-text visit notes
+  studySubjectKey?: string;
+  studySubjectLabel?: string;
+  studyCategory?: string;
+  studySectionLabel?: string;
+  studyDate?: string;
+  studyPreacherName?: string;
+  linkedStudyId?: string;
+  savedAt?: number;
+}
+
 export interface VisitWeekEntry {
   visitor1: string;
   visitor2: string;
@@ -221,6 +238,8 @@ export interface VisitWeekEntry {
   studyPreacherName?: string;
   linkedStudyId?: string;
   savedAt?: number;
+  /** Multiple visits recorded in the same week (Visit #1, #2, #3, ...) */
+  entries?: VisitLogItem[];
 }
 
 export interface MemberMonthRecord {

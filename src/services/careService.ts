@@ -20,9 +20,11 @@ import type {
   LeaderAssignment,
   Member,
   MemberPhoto,
+  VisitLogItem,
   VisitWeekEntry,
 } from '../types/care';
 import { emitHierarchyRefresh } from '../utils/fastCache';
+import { buildVisitWeekEntry } from '../utils/visits';
 
 const lastActiveTouchByUid = new Map<string, number>();
 
@@ -710,32 +712,16 @@ export async function togglePreachingSlot(
   touchLastActive(actor.uid);
 }
 
-export async function saveVisitWeek(
+export async function saveVisitWeekItems(
   monthKey: string,
   member: Member,
   weekKey: string,
-  entry: VisitWeekEntry,
+  items: VisitLogItem[],
   actor: CareUser
 ): Promise<void> {
   const recId = `${monthKey}_${member.id}`;
   const recRef = doc(db, 'records', recId);
-  const v1 = String(entry.visitor1 || '').trim();
-  const v2 = String(entry.visitor2 || '').trim();
-  const v3 = String(entry.visitor3 || '').trim();
-  const unity = Boolean(entry.unityVisit);
-  const notes = String(entry.subject || '').trim();
-  const sKey = String(entry.studySubjectKey || '').trim().slice(0, 64);
-  const sLabel = String(entry.studySubjectLabel || '').trim().slice(0, 240);
-  const sCat = String(entry.studyCategory || '').trim().slice(0, 64);
-  const sSec = String(entry.studySectionLabel || '').trim().slice(0, 120);
-  const sDate = String(entry.studyDate || '').trim().slice(0, 10);
-  const sPreacher = String(entry.studyPreacherName || '').trim().slice(0, 120);
-  const sStudyId = String(entry.linkedStudyId || '').trim().slice(0, 128);
-
-  const isComplete =
-    (Boolean(v1 || v2 || v3 || unity)) &&
-    Boolean(sKey || sLabel) &&
-    Boolean(notes);
+  const weekPayload = buildVisitWeekEntry(items);
 
   await setDoc(
     recRef,
@@ -749,24 +735,7 @@ export async function saveVisitWeek(
       groupId: member.groupId,
       unitId: member.unitId,
       visits: {
-        [weekKey]: {
-          visitor1: v1,
-          visitor2: v2,
-          visitor3: v3,
-          unityVisit: unity,
-          subject: notes,
-          // Always write explicit strings so Firestore merge:true actually clears removed fields
-          studySubjectKey: sKey,
-          studySubjectLabel: sLabel,
-          studyCategory: sCat,
-          studySectionLabel: sSec,
-          studyDate: sDate,
-          studyPreacherName: sPreacher,
-          linkedStudyId: sStudyId,
-          // Only stamp savedAt when ALL required Visit fields are complete!
-          // Removing any required field automatically clears the stamp (0).
-          savedAt: isComplete ? Date.now() : 0,
-        },
+        [weekKey]: weekPayload,
       },
       updatedAt: Date.now(),
       updatedBy: actor.uid,
@@ -775,6 +744,19 @@ export async function saveVisitWeek(
     { merge: true }
   );
   touchLastActive(actor.uid);
+}
+
+export async function saveVisitWeek(
+  monthKey: string,
+  member: Member,
+  weekKey: string,
+  entry: VisitWeekEntry,
+  actor: CareUser
+): Promise<void> {
+  const items: VisitLogItem[] = Array.isArray(entry.entries)
+    ? entry.entries
+    : [{ id: 'legacy_0', ...entry }];
+  await saveVisitWeekItems(monthKey, member, weekKey, items, actor);
 }
 
 export async function saveAcademySlot(

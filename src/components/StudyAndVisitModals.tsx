@@ -7,14 +7,19 @@ import type {
   MemberMonthRecord,
   TargetPeriod,
   TargetTaskItem,
-  VisitWeekEntry,
+  VisitLogItem,
 } from '../types/care';
 import {
   createCustomStudySubject,
   createStudyCategory,
   createStudyEntry,
-  saveVisitWeek,
+  saveVisitWeekItems,
 } from '../services/careService';
+import {
+  createEmptyVisitItem,
+  getVisitMissingParts,
+  getVisitWeekItems,
+} from '../utils/visits';
 import {
   formatIsoDate,
   getDaysInMonth,
@@ -684,52 +689,80 @@ export const TargetVisitModal: React.FC<{
   const weeks = getMonthWeeks(monthKey);
   const initialWeek = resolveWeekKeyForDate(monthKey, taskDate, fallbackWeekKey);
   const [weekKey, setWeekKey] = useState(initialWeek);
-  const existing = existingRecord?.visits?.[weekKey];
-  const [visitor1, setVisitor1] = useState(existing?.visitor1 || '');
-  const [visitor2, setVisitor2] = useState(existing?.visitor2 || '');
-  const [visitor3, setVisitor3] = useState(existing?.visitor3 || '');
-  const [unityVisit, setUnityVisit] = useState(Boolean(existing?.unityVisit));
-  const [subject, setSubject] = useState(existing?.subject || '');
-  const [studyKey, setStudyKey] = useState(existing?.studySubjectKey || '');
-  const [studyLabel, setStudyLabel] = useState(existing?.studySubjectLabel || '');
-  const [studyCat, setStudyCat] = useState(existing?.studyCategory || '');
-  const [studySec, setStudySec] = useState(existing?.studySectionLabel || '');
-  const [studyDate, setStudyDate] = useState(existing?.studyDate || taskDate || '');
-  const [studyPreacher, setStudyPreacher] = useState(existing?.studyPreacherName || '');
-  const [linkedStudyId, setLinkedStudyId] = useState(existing?.linkedStudyId || '');
+  const existingItems = useMemo(
+    () => getVisitWeekItems(existingRecord?.visits?.[weekKey]),
+    [existingRecord, weekKey]
+  );
+  // Default to adding a NEW visit when the week already has visits so we never overwrite earlier visits!
+  const [editingId, setEditingId] = useState<string>('__new__');
+  const [draftId, setDraftId] = useState<string>(() => createEmptyVisitItem().id);
+  const [visitor1, setVisitor1] = useState('');
+  const [visitor2, setVisitor2] = useState('');
+  const [visitor3, setVisitor3] = useState('');
+  const [unityVisit, setUnityVisit] = useState(false);
+  const [subject, setSubject] = useState('');
+  const [studyKey, setStudyKey] = useState('');
+  const [studyLabel, setStudyLabel] = useState('');
+  const [studyCat, setStudyCat] = useState('');
+  const [studySec, setStudySec] = useState('');
+  const [studyDate, setStudyDate] = useState(taskDate || '');
+  const [studyPreacher, setStudyPreacher] = useState('');
+  const [linkedStudyId, setLinkedStudyId] = useState('');
   const [studyModalOpen, setStudyModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
 
-  const missing: string[] = [];
-  if (!visitor1.trim() && !visitor2.trim() && !visitor3.trim() && !unityVisit) {
-    missing.push('1 Visitor or Unity Visit');
-  }
-  if (!studyKey.trim() && !studyLabel.trim()) {
-    missing.push('Subject');
-  }
-  if (!subject.trim()) {
-    missing.push('Notes');
-  }
+  const missing = getVisitMissingParts({
+    visitor1,
+    visitor2,
+    visitor3,
+    unityVisit,
+    studySubjectKey: studyKey,
+    studySubjectLabel: studyLabel,
+    subject,
+  });
+
+  const loadItemIntoForm = (it: VisitLogItem | null) => {
+    if (!it) {
+      setEditingId('__new__');
+      setDraftId(createEmptyVisitItem().id);
+      setVisitor1('');
+      setVisitor2('');
+      setVisitor3('');
+      setUnityVisit(false);
+      setSubject('');
+      setStudyKey('');
+      setStudyLabel('');
+      setStudyCat('');
+      setStudySec('');
+      setStudyDate(taskDate || '');
+      setStudyPreacher('');
+      setLinkedStudyId('');
+      setError(null);
+      return;
+    }
+    setEditingId(it.id);
+    setDraftId(it.id);
+    setVisitor1(it.visitor1 || '');
+    setVisitor2(it.visitor2 || '');
+    setVisitor3(it.visitor3 || '');
+    setUnityVisit(Boolean(it.unityVisit));
+    setSubject(it.subject || '');
+    setStudyKey(it.studySubjectKey || '');
+    setStudyLabel(it.studySubjectLabel || '');
+    setStudyCat(it.studyCategory || '');
+    setStudySec(it.studySectionLabel || '');
+    setStudyDate(it.studyDate || taskDate || '');
+    setStudyPreacher(it.studyPreacherName || '');
+    setLinkedStudyId(it.linkedStudyId || '');
+    setError(null);
+  };
 
   const switchWeek = (nextWk: string) => {
     setWeekKey(nextWk);
-    const e = existingRecord?.visits?.[nextWk];
-    setVisitor1(e?.visitor1 || '');
-    setVisitor2(e?.visitor2 || '');
-    setVisitor3(e?.visitor3 || '');
-    setUnityVisit(Boolean(e?.unityVisit));
-    setSubject(e?.subject || '');
-    setStudyKey(e?.studySubjectKey || '');
-    setStudyLabel(e?.studySubjectLabel || '');
-    setStudyCat(e?.studyCategory || '');
-    setStudySec(e?.studySectionLabel || '');
-    setStudyDate(e?.studyDate || taskDate || '');
-    setStudyPreacher(e?.studyPreacherName || '');
-    setLinkedStudyId(e?.linkedStudyId || '');
-    setError(null);
+    loadItemIntoForm(null);
   };
 
   const handleSave = async () => {
@@ -740,21 +773,27 @@ export const TargetVisitModal: React.FC<{
     }
     setSaving(true);
     try {
-      const entry: VisitWeekEntry = {
+      const nextItem: VisitLogItem = {
+        id: editingId === '__new__' ? draftId : editingId,
         visitor1: visitor1.trim(),
         visitor2: visitor2.trim(),
         visitor3: visitor3.trim(),
         unityVisit,
         subject: subject.trim(),
-        studySubjectKey: studyKey || undefined,
-        studySubjectLabel: studyLabel || undefined,
-        studyCategory: studyCat || undefined,
-        studySectionLabel: studySec || undefined,
-        studyDate: studyDate || undefined,
-        studyPreacherName: studyPreacher || undefined,
-        linkedStudyId: linkedStudyId || undefined,
+        studySubjectKey: studyKey || '',
+        studySubjectLabel: studyLabel || '',
+        studyCategory: studyCat || '',
+        studySectionLabel: studySec || '',
+        studyDate: studyDate || '',
+        studyPreacherName: studyPreacher || '',
+        linkedStudyId: linkedStudyId || '',
+        savedAt: Date.now(),
       };
-      await saveVisitWeek(monthKey, member, weekKey, entry, careUser);
+      const nextList =
+        editingId === '__new__'
+          ? [...existingItems, nextItem]
+          : existingItems.map((it) => (it.id === editingId ? nextItem : it));
+      await saveVisitWeekItems(monthKey, member, weekKey, nextList, careUser);
       await onSaved(weekKey);
       onClose();
     } catch (err) {
@@ -817,6 +856,38 @@ export const TargetVisitModal: React.FC<{
                 </button>
               ))}
             </div>
+            {existingItems.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1 pt-1">
+                <span className="text-[10px] font-extrabold text-indigo-800 mr-1">
+                  This week ({existingItems.length}):
+                </span>
+                {existingItems.map((it, idx) => (
+                  <button
+                    key={it.id}
+                    type="button"
+                    onClick={() => loadItemIntoForm(it)}
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold cursor-pointer ${
+                      editingId === it.id
+                        ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                        : 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                    }`}
+                  >
+                    #{idx + 1} {(it.savedAt || 0) > 0 ? '✓' : ''}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => loadItemIntoForm(null)}
+                  className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold cursor-pointer inline-flex items-center gap-0.5 ${
+                    editingId === '__new__'
+                      ? 'bg-emerald-600 border-emerald-800 text-white'
+                      : 'bg-white border-emerald-400 text-emerald-800'
+                  }`}
+                >
+                  <Plus className="w-2.5 h-2.5" /> New Visit #{existingItems.length + 1}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

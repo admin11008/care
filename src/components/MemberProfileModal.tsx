@@ -18,6 +18,7 @@ import {
 import { computeMemberStats, formatMonthTitle, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getAttendanceCodeMeta } from '../utils/attendanceCodes';
 import { getPreachingCodeMeta } from '../utils/preachingCodes';
+import { getVisitWeekItems } from '../utils/visits';
 import { MemberAvatar } from './MemberAvatar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import {
@@ -413,9 +414,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 <tbody className="divide-y divide-purple-100">
                   {weeks.map((w) => {
                     const tithePaid = Boolean(rec?.tithe?.[w.weekKey]);
-                    const visit = rec?.visits?.[w.weekKey];
-                    const visitors = [visit?.visitor1, visit?.visitor2, visit?.visitor3]
-                      .filter((x): x is string => Boolean(x && x.trim()));
+                    const visitItems = getVisitWeekItems(rec?.visits?.[w.weekKey]);
                     const slots: { label: string; date: string | null; key: 'T' | 'S1' | 'S2' | 'S3'; shortDate: string }[] = [
                       { label: 'T', date: w.tuesdayDate, key: 'T', shortDate: w.tuesdayDisplay },
                       { label: 'S1', date: w.saturdayDate, key: 'S1', shortDate: w.saturdayDisplay },
@@ -472,26 +471,50 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                           </span>
                         </td>
                         <td className="px-3 py-2.5">
-                          {visitors.length > 0 || visit?.unityVisit || visit?.subject ? (
-                            <div className="space-y-0.5">
-                              <div className="flex flex-wrap gap-1">
-                                {visitors.map((v, idx) => (
-                                  <span
-                                    key={idx}
-                                    className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-300 text-rose-800 text-[10px] font-extrabold"
+                          {visitItems.length > 0 ? (
+                            <div className="space-y-1.5">
+                              {visitItems.map((visit, vIdx) => {
+                                const visitors = [visit.visitor1, visit.visitor2, visit.visitor3]
+                                  .filter((x): x is string => Boolean(x && x.trim()));
+                                return (
+                                  <div
+                                    key={visit.id || vIdx}
+                                    className={`space-y-0.5 ${
+                                      vIdx > 0 ? 'pt-1.5 border-t border-purple-100' : ''
+                                    }`}
                                   >
-                                    {v}
-                                  </span>
-                                ))}
-                                {visit?.unityVisit && (
-                                  <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-400 text-violet-800 text-[10px] font-extrabold">
-                                    Unity
-                                  </span>
-                                )}
-                              </div>
-                              {visit?.subject && (
-                                <p className="text-[10px] font-bold text-slate-600">{visit.subject}</p>
-                              )}
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      {visitItems.length > 1 && (
+                                        <span className="px-1 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[9px] font-black">
+                                          #{vIdx + 1}
+                                        </span>
+                                      )}
+                                      {visitors.map((v, idx) => (
+                                        <span
+                                          key={idx}
+                                          className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-300 text-rose-800 text-[10px] font-extrabold"
+                                        >
+                                          {v}
+                                        </span>
+                                      ))}
+                                      {visit.unityVisit && (
+                                        <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-400 text-violet-800 text-[10px] font-extrabold">
+                                          Unity
+                                        </span>
+                                      )}
+                                    </div>
+                                    {visit.studySubjectLabel && (
+                                      <p className="text-[10px] font-extrabold text-indigo-800">
+                                        {visit.studySectionLabel ? `[${visit.studySectionLabel}] ` : ''}
+                                        {visit.studySubjectLabel}
+                                      </p>
+                                    )}
+                                    {visit.subject && (
+                                      <p className="text-[10px] font-bold text-slate-600">{visit.subject}</p>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                           ) : (
                             <span className="text-slate-400 font-bold">—</span>

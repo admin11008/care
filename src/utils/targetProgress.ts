@@ -12,6 +12,7 @@ import {
   type WeekSchedule,
 } from './calendar';
 import { isPreachingPresent } from './preachingCodes';
+import { getVisitWeekCounts } from './visits';
 
 export interface TargetPeriodSpec {
   period?: TargetPeriod;
@@ -170,16 +171,7 @@ export function computeCategoryTargetProgress(
     } else if (category === 'tithe') {
       achieved = record?.tithe?.[wk.weekKey] ? 1 : 0;
     } else if (category === 'visit') {
-      const v = record?.visits?.[wk.weekKey];
-      achieved =
-        v &&
-        (v.visitor1?.trim() ||
-          v.visitor2?.trim() ||
-          v.visitor3?.trim() ||
-          v.subject?.trim() ||
-          v.unityVisit)
-          ? 1
-          : 0;
+      achieved = getVisitWeekCounts(record?.visits?.[wk.weekKey]).total;
     } else if (category === 'preaching') {
       const days = getWeekDayNumbers(wk, maxDay);
       achieved = days.reduce((sum, d) => {
@@ -211,16 +203,7 @@ export function computeCategoryTargetProgress(
     } else if (category === 'visit') {
       achieved = weeks.reduce((sum, wk) => {
         if (!weekOverlapsRange(wk, monthKey, maxDay, start, end)) return sum;
-        const v = record?.visits?.[wk.weekKey];
-        const hasVisit = Boolean(
-          v &&
-            (v.visitor1?.trim() ||
-              v.visitor2?.trim() ||
-              v.visitor3?.trim() ||
-              v.subject?.trim() ||
-              v.unityVisit)
-        );
-        return sum + (hasVisit ? 1 : 0);
+        return sum + getVisitWeekCounts(record?.visits?.[wk.weekKey]).total;
       }, 0);
     } else if (category === 'preaching') {
       let count = 0;

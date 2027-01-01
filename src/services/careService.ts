@@ -889,7 +889,14 @@ export async function deleteRecommendation(recId: string): Promise<void> {
 export async function saveAttendanceTarget(
   monthKey: string,
   member: Member,
-  patch: { note: string; goalWorship?: number | null },
+  patch: {
+    note: string;
+    goalWorship?: number | null;
+    period?: import('../types/care').TargetPeriod;
+    weekKey?: string;
+    startDate?: string;
+    endDate?: string;
+  },
   actor: CareUser,
   isNew: boolean
 ): Promise<void> {
@@ -915,6 +922,10 @@ export async function saveAttendanceTarget(
   } else if (patch.goalWorship === null) {
     payload.goalWorship = deleteField();
   }
+  if (patch.period) payload.period = patch.period;
+  if (patch.weekKey !== undefined) payload.weekKey = patch.weekKey.slice(0, 10);
+  if (patch.startDate !== undefined) payload.startDate = patch.startDate.slice(0, 10);
+  if (patch.endDate !== undefined) payload.endDate = patch.endDate.slice(0, 10);
   if (isNew) {
     payload.createdAt = now;
     payload.createdBy = actor.uid;
@@ -931,7 +942,13 @@ export async function batchAddAttendanceTargets(
   note: string,
   goalWorship: number | undefined,
   actor: CareUser,
-  existingIds: Set<string>
+  existingIds: Set<string>,
+  periodSpec?: {
+    period?: import('../types/care').TargetPeriod;
+    weekKey?: string;
+    startDate?: string;
+    endDate?: string;
+  }
 ): Promise<void> {
   if (members.length === 0) return;
   const now = Date.now();
@@ -957,6 +974,10 @@ export async function batchAddAttendanceTargets(
       updatedByName: resolveActorName(actor),
     };
     if (validGoal !== undefined) data.goalWorship = validGoal;
+    if (periodSpec?.period) data.period = periodSpec.period;
+    if (periodSpec?.weekKey !== undefined) data.weekKey = periodSpec.weekKey.slice(0, 10);
+    if (periodSpec?.startDate !== undefined) data.startDate = periodSpec.startDate.slice(0, 10);
+    if (periodSpec?.endDate !== undefined) data.endDate = periodSpec.endDate.slice(0, 10);
     if (!isExisting) {
       data.createdAt = now;
       data.createdBy = actor.uid;
@@ -990,7 +1011,14 @@ export async function saveCategoryTarget(
   category: import('../types/care').CategoryTargetKey,
   monthKey: string,
   member: Member,
-  patch: { note: string; goalValue?: number | null },
+  patch: {
+    note: string;
+    goalValue?: number | null;
+    period?: import('../types/care').TargetPeriod;
+    weekKey?: string;
+    startDate?: string;
+    endDate?: string;
+  },
   actor: CareUser,
   isNew: boolean
 ): Promise<void> {
@@ -1017,6 +1045,10 @@ export async function saveCategoryTarget(
   } else if (patch.goalValue === null) {
     payload.goalValue = deleteField();
   }
+  if (patch.period) payload.period = patch.period;
+  if (patch.weekKey !== undefined) payload.weekKey = patch.weekKey.slice(0, 10);
+  if (patch.startDate !== undefined) payload.startDate = patch.startDate.slice(0, 10);
+  if (patch.endDate !== undefined) payload.endDate = patch.endDate.slice(0, 10);
   if (isNew) {
     payload.createdAt = now;
     payload.createdBy = actor.uid;
@@ -1034,7 +1066,13 @@ export async function batchAddCategoryTargets(
   note: string,
   goalValue: number | undefined,
   actor: CareUser,
-  existingIds: Set<string>
+  existingIds: Set<string>,
+  periodSpec?: {
+    period?: import('../types/care').TargetPeriod;
+    weekKey?: string;
+    startDate?: string;
+    endDate?: string;
+  }
 ): Promise<void> {
   if (members.length === 0) return;
   const now = Date.now();
@@ -1061,6 +1099,10 @@ export async function batchAddCategoryTargets(
       updatedByName: resolveActorName(actor),
     };
     if (validGoal !== undefined) data.goalValue = validGoal;
+    if (periodSpec?.period) data.period = periodSpec.period;
+    if (periodSpec?.weekKey !== undefined) data.weekKey = periodSpec.weekKey.slice(0, 10);
+    if (periodSpec?.startDate !== undefined) data.startDate = periodSpec.startDate.slice(0, 10);
+    if (periodSpec?.endDate !== undefined) data.endDate = periodSpec.endDate.slice(0, 10);
     if (!isExisting) {
       data.createdAt = now;
       data.createdBy = actor.uid;

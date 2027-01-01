@@ -304,6 +304,8 @@ export interface PositionRecommendation {
   updatedAt?: number;
 }
 
+export type TargetPeriod = 'monthly' | 'weekly' | 'selected_days';
+
 export type AttendanceSubView = 'input' | 'focus' | 'target';
 
 export type AttendanceFocusBucket = '1w' | '2w' | '3w' | '4w';
@@ -318,6 +320,10 @@ export interface AttendanceTargetEntry {
   groupId: string;
   unitId: string;
   goalWorship?: number; // 1..4 optional target goal
+  period?: TargetPeriod; // defaults to 'monthly'
+  weekKey?: string; // e.g. 'W1'..'W5' when period === 'weekly'
+  startDate?: string; // YYYY-MM-DD when period === 'selected_days'
+  endDate?: string; // YYYY-MM-DD when period === 'selected_days'
   note: string; // Leader note (0..1000 chars)
   createdAt?: number;
   createdBy?: string;
@@ -353,6 +359,10 @@ export interface CategoryTargetEntry {
   groupId: string;
   unitId: string;
   goalValue?: number; // 1..100 (weeks, days, or %)
+  period?: TargetPeriod; // defaults to 'monthly'
+  weekKey?: string; // e.g. 'W1'..'W5' when period === 'weekly'
+  startDate?: string; // YYYY-MM-DD when period === 'selected_days'
+  endDate?: string; // YYYY-MM-DD when period === 'selected_days'
   note: string; // Leader note (0..1000 chars)
   createdAt?: number;
   createdBy?: string;

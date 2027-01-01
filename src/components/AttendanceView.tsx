@@ -587,6 +587,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope, requested
         <AttendanceTargetPanel
           monthKey={monthKey}
           rows={rows}
+          recordsByMember={recordsByMember}
           fullHierarchy={fullHierarchy}
           careUser={careUser}
           targetsByMember={targetsByMember}

@@ -6,12 +6,20 @@ import type {
   CareUser,
   HierarchyState,
   Member,
+  MemberMonthRecord,
+  TargetPeriod,
 } from '../types/care';
 import {
   batchAddAttendanceTargets,
   removeAttendanceTarget,
   saveAttendanceTarget,
 } from '../services/careService';
+import { computeAttendanceTargetProgress } from '../utils/targetProgress';
+import {
+  TargetPeriodSelector,
+  TargetProgressBar,
+  TargetSummaryBar,
+} from './TargetPeriodControls';
 import { formatMonthTitle } from '../utils/calendar';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { stripPrefixNum } from '../utils/ordering';
@@ -498,6 +506,7 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
 interface AttendanceTargetPanelProps {
   monthKey: string;
   rows: AttendanceRowLite[];
+  recordsByMember: Record<string, MemberMonthRecord>;
   fullHierarchy: HierarchyState;
   careUser: CareUser | null;
   targetsByMember: Record<string, AttendanceTargetEntry>;
@@ -506,6 +515,7 @@ interface AttendanceTargetPanelProps {
 export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   monthKey,
   rows,
+  recordsByMember,
   fullHierarchy,
   careUser,
   targetsByMember,
@@ -513,6 +523,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   const [search, setSearch] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteFilter, setNoteFilter] = useState<'all' | 'has_note' | 'no_note'>('all');
+  const [periodFilter, setPeriodFilter] = useState<'all' | TargetPeriod>('all');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -523,6 +534,10 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   const [pickerWorshipFilter, setPickerWorshipFilter] = useState<'all' | '0w' | '1w' | '2w' | '3w' | '4w'>('all');
   const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set());
   const [pickerGoal, setPickerGoal] = useState<number>(4);
+  const [pickerPeriod, setPickerPeriod] = useState<TargetPeriod>('monthly');
+  const [pickerWeekKey, setPickerWeekKey] = useState<string>('W1');
+  const [pickerStartDate, setPickerStartDate] = useState<string>(`${monthKey}-01`);
+  const [pickerEndDate, setPickerEndDate] = useState<string>(`${monthKey}-01`);
   const [pickerNote, setPickerNote] = useState('');
   const [pickerSaving, setPickerSaving] = useState(false);
 
@@ -532,11 +547,48 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
     return map;
   }, [rows]);
 
-  const targetRows = useMemo(() => {
-    let list = rows
+  const allTargetEntries = useMemo(() => {
+    return rows
       .filter((r) => Boolean(targetsByMember[r.member.id]))
-      .map((r) => ({ row: r, target: targetsByMember[r.member.id] }));
+      .map((r) => {
+        const target = targetsByMember[r.member.id];
+        const goal = target.goalWorship || 4;
+        const progress = computeAttendanceTargetProgress(
+          recordsByMember[r.member.id],
+          monthKey,
+          r.stats.attendanceTotal,
+          goal,
+          target
+        );
+        return { row: r, target, progress };
+      });
+  }, [rows, targetsByMember, recordsByMember, monthKey]);
 
+  const periodCounts = useMemo(() => {
+    const c = { monthly: 0, weekly: 0, selected_days: 0 };
+    allTargetEntries.forEach(({ progress }) => {
+      c[progress.periodType] += 1;
+    });
+    return c;
+  }, [allTargetEntries]);
+
+  const summaryProgress = useMemo(() => {
+    const total = allTargetEntries.length;
+    if (total === 0) return { total: 0, reached: 0, avgPct: 0 };
+    let reached = 0;
+    let sumPct = 0;
+    allTargetEntries.forEach(({ progress }) => {
+      if (progress.reached) reached += 1;
+      sumPct += progress.pct;
+    });
+    return { total, reached, avgPct: Math.round(sumPct / total) };
+  }, [allTargetEntries]);
+
+  const targetRows = useMemo(() => {
+    let list = allTargetEntries;
+    if (periodFilter !== 'all') {
+      list = list.filter(({ progress }) => progress.periodType === periodFilter);
+    }
     if (search.trim()) {
       list = list.filter(
         ({ row, target }) =>
@@ -548,14 +600,9 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
     if (noteFilter === 'no_note') list = list.filter(({ target }) => !target.note?.trim());
 
     return list;
-  }, [rows, targetsByMember, search, noteFilter, fullHierarchy]);
+  }, [allTargetEntries, periodFilter, search, noteFilter, fullHierarchy]);
 
-  const goalAchievedCount = useMemo(() => {
-    return targetRows.filter(({ row, target }) => {
-      const g = target.goalWorship || 0;
-      return g > 0 && row.stats.attendanceTotal >= g;
-    }).length;
-  }, [targetRows]);
+  const goalAchievedCount = summaryProgress.reached;
 
   const handleSaveNote = async (row: AttendanceRowLite, target: AttendanceTargetEntry) => {
     if (!careUser) return;
@@ -605,6 +652,36 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to update goal.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handlePeriodChange = async (
+    row: AttendanceRowLite,
+    target: AttendanceTargetEntry,
+    next: { period: TargetPeriod; weekKey?: string; startDate?: string; endDate?: string }
+  ) => {
+    if (!careUser) return;
+    setErrorMsg(null);
+    setBusyId(row.member.id);
+    try {
+      await saveAttendanceTarget(
+        monthKey,
+        row.member,
+        {
+          note: draftNotes[row.member.id] ?? target.note ?? '',
+          goalWorship: target.goalWorship,
+          period: next.period,
+          weekKey: next.weekKey ?? target.weekKey ?? '',
+          startDate: next.startDate ?? target.startDate ?? '',
+          endDate: next.endDate ?? target.endDate ?? '',
+        },
+        careUser,
+        false
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update target period.');
     } finally {
       setBusyId(null);
     }
@@ -661,7 +738,13 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
         pickerNote,
         pickerGoal,
         careUser,
-        existingIds
+        existingIds,
+        {
+          period: pickerPeriod,
+          weekKey: pickerPeriod === 'weekly' ? pickerWeekKey : '',
+          startDate: pickerPeriod === 'selected_days' ? pickerStartDate : '',
+          endDate: pickerPeriod === 'selected_days' ? pickerEndDate : '',
+        }
       );
       setPickerSelected(new Set());
       setPickerNote('');
@@ -704,6 +787,9 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
             onClick={() => {
               setPickerSelected(new Set());
               setPickerNote('');
+              setPickerPeriod('monthly');
+              setPickerStartDate(`${monthKey}-01`);
+              setPickerEndDate(`${monthKey}-01`);
               setPickerOpen(true);
             }}
             className="care-btn-primary px-4 py-2 rounded-xl text-xs font-extrabold text-white inline-flex items-center gap-1.5 cursor-pointer"
@@ -747,6 +833,14 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
             ))}
           </div>
         </div>
+        <TargetSummaryBar
+          total={summaryProgress.total}
+          reached={summaryProgress.reached}
+          avgPct={summaryProgress.avgPct}
+          counts={periodCounts}
+          periodFilter={periodFilter}
+          onPeriodFilterChange={setPeriodFilter}
+        />
       </div>
 
       {errorMsg && (
@@ -783,14 +877,14 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-          {targetRows.map(({ row, target }, idx) => {
+          {targetRows.map(({ row, target, progress }, idx) => {
             const { member, stats } = row;
             const f = getMemberHierarchyFields(member, fullHierarchy);
             const noteVal = draftNotes[member.id] ?? target.note ?? '';
             const isDirty = noteVal.trim() !== (target.note || '').trim();
             const isBusy = busyId === member.id;
             const goal = target.goalWorship || 4;
-            const reached = stats.attendanceTotal >= goal;
+            const reached = progress.reached;
 
             return (
               <div
@@ -841,41 +935,54 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
                   </div>
                 </div>
 
-                {/* Live 4-Month Attendance vs Goal */}
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-purple-50/60 border border-purple-100 rounded-xl px-2.5 py-1.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                {/* Target Period Selector (Monthly / Weekly / Selected Days) & Progress Bar */}
+                <div className="bg-purple-50/60 border border-purple-100 rounded-xl px-2.5 py-2 space-y-2">
+                  <TargetProgressBar
+                    achieved={progress.achieved}
+                    goal={progress.goal}
+                    pct={progress.pct}
+                    reached={progress.reached}
+                    unitLabel="W"
+                    periodLabel={progress.periodLabel}
+                  />
+
+                  <TargetPeriodSelector
+                    monthKey={monthKey}
+                    period={target.period || 'monthly'}
+                    weekKey={target.weekKey || 'W1'}
+                    startDate={target.startDate || ''}
+                    endDate={target.endDate || ''}
+                    disabled={isBusy}
+                    onChange={(next) => handlePeriodChange(row, target, next)}
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-purple-100">
                     <MonthTrendPills
                       thisVal={stats.attendanceTotal}
                       lastVal={row.lastTotal}
                       twoVal={row.twoTotal}
                       threeVal={row.threeTotal}
                     />
-                    {reached && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 border border-emerald-500 text-emerald-900 text-[10px] font-black">
-                        Goal ✓
+                    <div className="flex items-center gap-1">
+                      <span className="text-[10px] font-extrabold uppercase text-slate-500">
+                        Goal:
                       </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <span className="text-[10px] font-extrabold uppercase text-slate-500">
-                      Goal:
-                    </span>
-                    {[1, 2, 3, 4].map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleGoalChange(row, target, g)}
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-black border cursor-pointer ${
-                          goal === g
-                            ? 'bg-indigo-950 border-amber-400 text-amber-200'
-                            : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
-                        }`}
-                      >
-                        {g}W
-                      </button>
-                    ))}
+                      {[1, 2, 3, 4].map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleGoalChange(row, target, g)}
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-black border cursor-pointer ${
+                            goal === g
+                              ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                              : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
+                          }`}
+                        >
+                          {g}W
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -990,6 +1097,26 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="bg-white/80 border border-purple-200 rounded-xl p-2 space-y-1">
+                  <label className="text-[10px] font-extrabold uppercase text-indigo-900 block">
+                    Target Period (Monthly / Weekly / Selected Days)
+                  </label>
+                  <TargetPeriodSelector
+                    monthKey={monthKey}
+                    period={pickerPeriod}
+                    weekKey={pickerWeekKey}
+                    startDate={pickerStartDate}
+                    endDate={pickerEndDate}
+                    compact={false}
+                    onChange={(next) => {
+                      setPickerPeriod(next.period);
+                      if (next.weekKey) setPickerWeekKey(next.weekKey);
+                      if (next.startDate !== undefined) setPickerStartDate(next.startDate);
+                      if (next.endDate !== undefined) setPickerEndDate(next.endDate);
+                    }}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">

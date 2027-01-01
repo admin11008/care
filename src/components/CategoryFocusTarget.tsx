@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useCare } from '../context/CareContext';
 import type {
   CareUser,
   CategorySubView,
@@ -9,12 +10,19 @@ import type {
   CategoryTargetKey,
   HierarchyState,
   Member,
+  TargetPeriod,
 } from '../types/care';
 import {
   batchAddCategoryTargets,
   removeCategoryTarget,
   saveCategoryTarget,
 } from '../services/careService';
+import { computeCategoryTargetProgress } from '../utils/targetProgress';
+import {
+  TargetPeriodSelector,
+  TargetProgressBar,
+  TargetSummaryBar,
+} from './TargetPeriodControls';
 import { formatMonthTitle } from '../utils/calendar';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { stripPrefixNum } from '../utils/ordering';
@@ -950,10 +958,13 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
   careUser,
   targetsByMember,
 }) => {
+  const { recordsByMember } = useCare();
   const cfg = CATEGORY_FOCUS_CONFIGS[category];
+  const isAcademy = category === 'elohim' || category === 'preaching_academy';
   const [search, setSearch] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteFilter, setNoteFilter] = useState<'all' | 'has_note' | 'no_note'>('all');
+  const [periodFilter, setPeriodFilter] = useState<'all' | TargetPeriod>('all');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -963,6 +974,10 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
   const [pickerBucketFilter, setPickerBucketFilter] = useState<string>('all');
   const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set());
   const [pickerGoal, setPickerGoal] = useState<number>(cfg.defaultGoal);
+  const [pickerPeriod, setPickerPeriod] = useState<TargetPeriod>('monthly');
+  const [pickerWeekKey, setPickerWeekKey] = useState<string>('W1');
+  const [pickerStartDate, setPickerStartDate] = useState<string>(`${monthKey}-01`);
+  const [pickerEndDate, setPickerEndDate] = useState<string>(`${monthKey}-01`);
   const [pickerNote, setPickerNote] = useState('');
   const [pickerSaving, setPickerSaving] = useState(false);
 
@@ -972,11 +987,49 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
     return map;
   }, [rows]);
 
-  const targetRows = useMemo(() => {
-    let list = rows
+  const allTargetEntries = useMemo(() => {
+    return rows
       .filter((r) => Boolean(targetsByMember[r.member.id]))
-      .map((r) => ({ row: r, target: targetsByMember[r.member.id] }));
+      .map((r) => {
+        const target = targetsByMember[r.member.id];
+        const goal = target.goalValue || cfg.defaultGoal;
+        const progress = computeCategoryTargetProgress(
+          category,
+          recordsByMember[r.member.id],
+          monthKey,
+          r.value,
+          goal,
+          target
+        );
+        return { row: r, target, progress };
+      });
+  }, [rows, targetsByMember, category, recordsByMember, monthKey, cfg.defaultGoal]);
 
+  const periodCounts = useMemo(() => {
+    const c = { monthly: 0, weekly: 0, selected_days: 0 };
+    allTargetEntries.forEach(({ progress }) => {
+      c[progress.periodType] += 1;
+    });
+    return c;
+  }, [allTargetEntries]);
+
+  const summaryProgress = useMemo(() => {
+    const total = allTargetEntries.length;
+    if (total === 0) return { total: 0, reached: 0, avgPct: 0 };
+    let reached = 0;
+    let sumPct = 0;
+    allTargetEntries.forEach(({ progress }) => {
+      if (progress.reached) reached += 1;
+      sumPct += progress.pct;
+    });
+    return { total, reached, avgPct: Math.round(sumPct / total) };
+  }, [allTargetEntries]);
+
+  const targetRows = useMemo(() => {
+    let list = allTargetEntries;
+    if (periodFilter !== 'all') {
+      list = list.filter(({ progress }) => progress.periodType === periodFilter);
+    }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(
@@ -989,14 +1042,9 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
     if (noteFilter === 'no_note') list = list.filter(({ target }) => !target.note?.trim());
 
     return list;
-  }, [rows, targetsByMember, search, noteFilter, fullHierarchy]);
+  }, [allTargetEntries, periodFilter, search, noteFilter, fullHierarchy]);
 
-  const goalAchievedCount = useMemo(() => {
-    return targetRows.filter(({ row, target }) => {
-      const g = target.goalValue || cfg.defaultGoal;
-      return row.value >= g;
-    }).length;
-  }, [targetRows, cfg.defaultGoal]);
+  const goalAchievedCount = summaryProgress.reached;
 
   const handleSaveNote = async (row: CategoryFocusMemberRow, target: CategoryTargetEntry) => {
     if (!careUser) return;
@@ -1053,6 +1101,37 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
     }
   };
 
+  const handlePeriodChange = async (
+    row: CategoryFocusMemberRow,
+    target: CategoryTargetEntry,
+    next: { period: TargetPeriod; weekKey?: string; startDate?: string; endDate?: string }
+  ) => {
+    if (!careUser) return;
+    setErrorMsg(null);
+    setBusyId(row.member.id);
+    try {
+      await saveCategoryTarget(
+        category,
+        monthKey,
+        row.member,
+        {
+          note: draftNotes[row.member.id] ?? target.note ?? '',
+          goalValue: target.goalValue,
+          period: next.period,
+          weekKey: next.weekKey ?? target.weekKey ?? '',
+          startDate: next.startDate ?? target.startDate ?? '',
+          endDate: next.endDate ?? target.endDate ?? '',
+        },
+        careUser,
+        false
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update target period.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleRemove = async (member: Member) => {
     setErrorMsg(null);
     setBusyId(member.id);
@@ -1104,7 +1183,13 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
         pickerNote,
         pickerGoal,
         careUser,
-        existingIds
+        existingIds,
+        {
+          period: pickerPeriod,
+          weekKey: pickerPeriod === 'weekly' ? pickerWeekKey : '',
+          startDate: pickerPeriod === 'selected_days' ? pickerStartDate : '',
+          endDate: pickerPeriod === 'selected_days' ? pickerEndDate : '',
+        }
       );
       setPickerSelected(new Set());
       setPickerNote('');
@@ -1148,6 +1233,9 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
               setPickerNote('');
               setPickerGoal(cfg.defaultGoal);
               setPickerBucketFilter('all');
+              setPickerPeriod('monthly');
+              setPickerStartDate(`${monthKey}-01`);
+              setPickerEndDate(`${monthKey}-01`);
               setPickerOpen(true);
             }}
             className="care-btn-primary px-4 py-2 rounded-xl text-xs font-extrabold text-white inline-flex items-center gap-1.5 cursor-pointer"
@@ -1191,6 +1279,14 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
             ))}
           </div>
         </div>
+        <TargetSummaryBar
+          total={summaryProgress.total}
+          reached={summaryProgress.reached}
+          avgPct={summaryProgress.avgPct}
+          counts={periodCounts}
+          periodFilter={periodFilter}
+          onPeriodFilterChange={setPeriodFilter}
+        />
       </div>
 
       {errorMsg && (
@@ -1228,14 +1324,14 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-          {targetRows.map(({ row, target }, idx) => {
+          {targetRows.map(({ row, target, progress }, idx) => {
             const { member } = row;
             const f = getMemberHierarchyFields(member, fullHierarchy);
             const noteVal = draftNotes[member.id] ?? target.note ?? '';
             const isDirty = noteVal.trim() !== (target.note || '').trim();
             const isBusy = busyId === member.id;
             const goal = target.goalValue || cfg.defaultGoal;
-            const reached = row.value >= goal;
+            const reached = progress.reached;
 
             return (
               <div
@@ -1286,41 +1382,57 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-purple-50/60 border border-purple-100 rounded-xl px-2.5 py-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-extrabold uppercase text-slate-500">
-                      Current:
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-black tabular-nums border ${
-                        reached
-                          ? 'bg-emerald-100 border-emerald-500 text-emerald-900'
-                          : 'bg-white border-purple-300 text-indigo-950'
-                      }`}
-                    >
-                      {row.displayBadge} {reached ? '✓' : ''}
-                    </span>
-                  </div>
+                <div className="bg-purple-50/60 border border-purple-100 rounded-xl px-2.5 py-2 space-y-2">
+                  <TargetProgressBar
+                    achieved={progress.achieved}
+                    goal={progress.goal}
+                    pct={progress.pct}
+                    reached={progress.reached}
+                    unitLabel={cfg.unitSuffix}
+                    periodLabel={progress.periodLabel}
+                  />
 
-                  <div className="flex items-center gap-1">
-                    <span className="text-[10px] font-extrabold uppercase text-slate-500">
-                      Goal:
+                  <TargetPeriodSelector
+                    monthKey={monthKey}
+                    period={target.period || 'monthly'}
+                    weekKey={target.weekKey || 'W1'}
+                    startDate={target.startDate || ''}
+                    endDate={target.endDate || ''}
+                    disabled={isBusy}
+                    onChange={(next) => handlePeriodChange(row, target, next)}
+                  />
+
+                  {isAcademy && (target.period === 'weekly' || target.period === 'selected_days') && (
+                    <p className="text-[9px] font-bold text-slate-500">
+                      Academy progress tracks overall completion % for this target period.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-purple-100">
+                    <span className="text-[10px] font-extrabold text-slate-600">
+                      Overall: <strong className="text-indigo-950">{row.displayBadge}</strong>
                     </span>
-                    {cfg.goalOptions.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleGoalChange(row, target, opt.value)}
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-black border cursor-pointer ${
-                          goal === opt.value
-                            ? 'bg-indigo-950 border-amber-400 text-amber-200'
-                            : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+
+                    <div className="flex items-center gap-1">
+                      <span className="text-[10px] font-extrabold uppercase text-slate-500">
+                        Goal:
+                      </span>
+                      {cfg.goalOptions.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleGoalChange(row, target, opt.value)}
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-black border cursor-pointer ${
+                            goal === opt.value
+                              ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                              : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -1442,6 +1554,26 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="bg-white/80 border border-purple-200 rounded-xl p-2 space-y-1">
+                  <label className="text-[10px] font-extrabold uppercase text-indigo-900 block">
+                    Target Period (Monthly / Weekly / Selected Days)
+                  </label>
+                  <TargetPeriodSelector
+                    monthKey={monthKey}
+                    period={pickerPeriod}
+                    weekKey={pickerWeekKey}
+                    startDate={pickerStartDate}
+                    endDate={pickerEndDate}
+                    compact={false}
+                    onChange={(next) => {
+                      setPickerPeriod(next.period);
+                      if (next.weekKey) setPickerWeekKey(next.weekKey);
+                      if (next.startDate !== undefined) setPickerStartDate(next.startDate);
+                      if (next.endDate !== undefined) setPickerEndDate(next.endDate);
+                    }}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">

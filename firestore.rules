@@ -225,6 +225,10 @@ rules_version = '2';
 //   - groupId: string (required, 1..128)
 //   - unitId: string (required, 1..128)
 //   - goalWorship: int (optional, 1..4 inclusive)
+//   - period: string (optional, enum: 'monthly' | 'weekly' | 'selected_days')
+//   - weekKey: string (optional, 0..10)
+//   - startDate: string (optional, 0..10, empty string or YYYY-MM-DD)
+//   - endDate: string (optional, 0..10, empty string or YYYY-MM-DD)
 //   - note: string (optional, 0..1000)
 //   - createdAt: int (optional, >= 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
@@ -245,6 +249,10 @@ rules_version = '2';
 //   - groupId: string (required, 1..128)
 //   - unitId: string (required, 1..128)
 //   - goalValue: int (optional, 1..100 inclusive)
+//   - period: string (optional, enum: 'monthly' | 'weekly' | 'selected_days')
+//   - weekKey: string (optional, 0..10)
+//   - startDate: string (optional, 0..10, empty string or YYYY-MM-DD)
+//   - endDate: string (optional, 0..10, empty string or YYYY-MM-DD)
 //   - note: string (optional, 0..1000)
 //   - createdAt: int (optional, >= 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
@@ -948,6 +956,10 @@ service cloud.firestore {
                'groupId',
                'unitId',
                'goalWorship',
+               'period',
+               'weekKey',
+               'startDate',
+               'endDate',
                'note',
                'createdAt',
                'createdBy',
@@ -978,6 +990,18 @@ service cloud.firestore {
              isNonEmptyString(data.unitId, 128) &&
              (!('goalWorship' in data) ||
                (data.goalWorship is int && data.goalWorship >= 1 && data.goalWorship <= 4)) &&
+             (!('period' in data) ||
+               (data.period is string &&
+                data.period in ['monthly', 'weekly', 'selected_days'])) &&
+             isValidOptionalString(data, 'weekKey', 0, 10) &&
+             (!('startDate' in data) ||
+               (data.startDate is string &&
+                data.startDate.size() <= 10 &&
+                (data.startDate == '' || data.startDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
+             (!('endDate' in data) ||
+               (data.endDate is string &&
+                data.endDate.size() <= 10 &&
+                (data.endDate == '' || data.endDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
              isValidOptionalString(data, 'note', 0, 1000) &&
              isValidOptionalInt(data, 'createdAt', 0) &&
              isValidOptionalString(data, 'createdBy', 1, 128) &&
@@ -999,6 +1023,10 @@ service cloud.firestore {
                'groupId',
                'unitId',
                'goalValue',
+               'period',
+               'weekKey',
+               'startDate',
+               'endDate',
                'note',
                'createdAt',
                'createdBy',
@@ -1038,6 +1066,18 @@ service cloud.firestore {
              isNonEmptyString(data.unitId, 128) &&
              (!('goalValue' in data) ||
                (data.goalValue is int && data.goalValue >= 1 && data.goalValue <= 100)) &&
+             (!('period' in data) ||
+               (data.period is string &&
+                data.period in ['monthly', 'weekly', 'selected_days'])) &&
+             isValidOptionalString(data, 'weekKey', 0, 10) &&
+             (!('startDate' in data) ||
+               (data.startDate is string &&
+                data.startDate.size() <= 10 &&
+                (data.startDate == '' || data.startDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
+             (!('endDate' in data) ||
+               (data.endDate is string &&
+                data.endDate.size() <= 10 &&
+                (data.endDate == '' || data.endDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
              isValidOptionalString(data, 'note', 0, 1000) &&
              isValidOptionalInt(data, 'createdAt', 0) &&
              isValidOptionalString(data, 'createdBy', 1, 128) &&

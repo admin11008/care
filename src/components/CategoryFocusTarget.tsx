@@ -1022,6 +1022,7 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteFilter, setNoteFilter] = useState<'all' | 'has_note' | 'no_note'>('all');
   const [periodFilter, setPeriodFilter] = useState<TargetFilterValue>('all');
+  const [goalFilter, setGoalFilter] = useState<number | 'all'>('all');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -1076,6 +1077,15 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
     return { weekCounts, selectedDays };
   }, [allTargetEntries]);
 
+  const goalCounts = useMemo(() => {
+    const c: Record<number, number> = {};
+    allTargetEntries.forEach(({ target }) => {
+      const g = target.goalValue || cfg.defaultGoal;
+      c[g] = (c[g] || 0) + 1;
+    });
+    return c;
+  }, [allTargetEntries, cfg.defaultGoal]);
+
   const summaryProgress = useMemo(() => {
     const total = allTargetEntries.length;
     if (total === 0) return { total: 0, reached: 0, avgPct: 0 };
@@ -1098,6 +1108,9 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
           progress.periodType === 'weekly' && (target.weekKey || 'W1') === periodFilter
       );
     }
+    if (goalFilter !== 'all') {
+      list = list.filter(({ target }) => (target.goalValue || cfg.defaultGoal) === goalFilter);
+    }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(
@@ -1110,7 +1123,7 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
     if (noteFilter === 'no_note') list = list.filter(({ target }) => !target.note?.trim());
 
     return list;
-  }, [allTargetEntries, periodFilter, search, noteFilter, fullHierarchy]);
+  }, [allTargetEntries, periodFilter, goalFilter, cfg.defaultGoal, search, noteFilter, fullHierarchy]);
 
   const goalAchievedCount = summaryProgress.reached;
 
@@ -1385,6 +1398,10 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
           selectedDaysCount={periodCounts.selectedDays}
           periodFilter={periodFilter}
           onPeriodFilterChange={setPeriodFilter}
+          goalOptions={cfg.goalOptions}
+          goalCounts={goalCounts}
+          goalFilter={goalFilter}
+          onGoalFilterChange={setGoalFilter}
         />
       </div>
 

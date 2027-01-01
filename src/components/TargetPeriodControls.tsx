@@ -173,6 +173,10 @@ interface TargetSummaryBarProps {
   selectedDaysCount: number;
   periodFilter: TargetFilterValue;
   onPeriodFilterChange: (next: TargetFilterValue) => void;
+  goalOptions?: { value: number; label: string }[];
+  goalCounts?: Record<number, number>;
+  goalFilter?: number | 'all';
+  onGoalFilterChange?: (next: number | 'all') => void;
 }
 
 export const TargetSummaryBar: React.FC<TargetSummaryBarProps> = ({
@@ -184,6 +188,10 @@ export const TargetSummaryBar: React.FC<TargetSummaryBarProps> = ({
   selectedDaysCount,
   periodFilter,
   onPeriodFilterChange,
+  goalOptions,
+  goalCounts,
+  goalFilter = 'all',
+  onGoalFilterChange,
 }) => {
   const weeks = getMonthWeeks(monthKey);
   const filters: { id: TargetFilterValue; label: string; count: number; title?: string }[] = [
@@ -241,6 +249,57 @@ export const TargetSummaryBar: React.FC<TargetSummaryBarProps> = ({
           </button>
         ))}
       </div>
+
+      {goalOptions && goalCounts && onGoalFilterChange && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-black uppercase text-amber-800 mr-0.5">
+            Goal:
+          </span>
+          <button
+            type="button"
+            onClick={() => onGoalFilterChange('all')}
+            className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all ${
+              goalFilter === 'all'
+                ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                : 'bg-white border-amber-200 text-slate-700 hover:border-amber-400'
+            }`}
+          >
+            <span>All</span>
+            <span
+              className={`px-1 py-0.5 rounded-full text-[9px] font-black leading-none tabular-nums ${
+                goalFilter === 'all' ? 'bg-indigo-950 text-amber-200' : 'bg-amber-100 text-amber-900'
+              }`}
+            >
+              {total}
+            </span>
+          </button>
+          {goalOptions.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() =>
+                onGoalFilterChange(goalFilter === opt.value ? 'all' : opt.value)
+              }
+              className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all ${
+                goalFilter === opt.value
+                  ? 'bg-indigo-950 border-amber-400 text-amber-200 shadow-xs'
+                  : 'bg-white border-amber-200 text-slate-700 hover:border-amber-400'
+              }`}
+            >
+              <span>{opt.label}</span>
+              <span
+                className={`px-1 py-0.5 rounded-full text-[9px] font-black leading-none tabular-nums ${
+                  goalFilter === opt.value
+                    ? 'bg-amber-400 text-indigo-950'
+                    : 'bg-amber-100 text-amber-900'
+                }`}
+              >
+                {goalCounts[opt.value] || 0}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

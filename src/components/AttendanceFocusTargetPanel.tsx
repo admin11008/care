@@ -592,6 +592,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteFilter, setNoteFilter] = useState<'all' | 'has_note' | 'no_note'>('all');
   const [periodFilter, setPeriodFilter] = useState<TargetFilterValue>('all');
+  const [goalFilter, setGoalFilter] = useState<number | 'all'>('all');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -655,6 +656,15 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
     return { weekCounts, selectedDays };
   }, [allTargetEntries]);
 
+  const goalCounts = useMemo(() => {
+    const c: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    allTargetEntries.forEach(({ target }) => {
+      const g = target.goalWorship || 4;
+      c[g] = (c[g] || 0) + 1;
+    });
+    return c;
+  }, [allTargetEntries]);
+
   const summaryProgress = useMemo(() => {
     const total = allTargetEntries.length;
     if (total === 0) return { total: 0, reached: 0, avgPct: 0 };
@@ -677,6 +687,9 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
           progress.periodType === 'weekly' && (target.weekKey || 'W1') === periodFilter
       );
     }
+    if (goalFilter !== 'all') {
+      list = list.filter(({ target }) => (target.goalWorship || 4) === goalFilter);
+    }
     if (search.trim()) {
       list = list.filter(
         ({ row, target }) =>
@@ -688,7 +701,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
     if (noteFilter === 'no_note') list = list.filter(({ target }) => !target.note?.trim());
 
     return list;
-  }, [allTargetEntries, periodFilter, search, noteFilter, fullHierarchy]);
+  }, [allTargetEntries, periodFilter, goalFilter, search, noteFilter, fullHierarchy]);
 
   const goalAchievedCount = summaryProgress.reached;
 
@@ -1240,6 +1253,15 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
           selectedDaysCount={periodCounts.selectedDays}
           periodFilter={periodFilter}
           onPeriodFilterChange={setPeriodFilter}
+          goalOptions={[
+            { value: 1, label: '1W' },
+            { value: 2, label: '2W' },
+            { value: 3, label: '3W' },
+            { value: 4, label: '4W' },
+          ]}
+          goalCounts={goalCounts}
+          goalFilter={goalFilter}
+          onGoalFilterChange={setGoalFilter}
         />
       </div>
 

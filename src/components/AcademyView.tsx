@@ -2282,20 +2282,7 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
       ? 'violet'
       : 'sky';
 
-  const shortLabel =
-    slotKey === 'm1'
-      ? 'M1'
-      : slotKey === 'm2'
-      ? 'M2'
-      : slotKey === 'm3'
-      ? 'M3'
-      : slotKey === 'teacher'
-      ? 'Teacher'
-      : slotKey === 'leader'
-      ? 'Leader'
-      : slotKey === 'sj'
-      ? 'S/J'
-      : 'OV';
+  const fullLabel = label;
 
   return (
     <div
@@ -2304,11 +2291,8 @@ const AcademySlotBox: React.FC<AcademySlotBoxProps> = ({
       }`}
     >
       <div className="flex items-center justify-between gap-1">
-        <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-700 truncate" title={label}>
-          {shortLabel}
-          {label !== shortLabel && (
-            <span className="hidden 2xl:inline normal-case tracking-normal font-bold text-slate-500"> · {label}</span>
-          )}
+        <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-700 truncate" title={fullLabel}>
+          {fullLabel}
         </span>
         {isLocked ? (
           <span

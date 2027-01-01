@@ -213,6 +213,25 @@ rules_version = '2';
 //   - createdAt: int (optional, > 0, immutable)
 //   - updatedAt: int (optional, >= 0)
 //
+// Collection: attendanceTargets
+// Document ID: {targetId} (format: `${monthKey}_${memberId}`)
+// Fields:
+//   - id: string (required, == {targetId}, 1..150, immutable)
+//   - monthKey: string (required, YYYY-MM, immutable)
+//   - memberId: string (required, 1..128, immutable)
+//   - projectId: string (required, 1..128)
+//   - areaId: string (required, 1..128)
+//   - ageId: string (required, 1..128)
+//   - groupId: string (required, 1..128)
+//   - unitId: string (required, 1..128)
+//   - goalWorship: int (optional, 1..4 inclusive)
+//   - note: string (optional, 0..1000)
+//   - createdAt: int (optional, >= 0, immutable)
+//   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
+//   - updatedAt: int (optional, >= 0)
+//   - updatedBy: string (required, 1..128, == auth.uid)
+//   - updatedByName: string (optional, 0..120)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -898,6 +917,56 @@ service cloud.firestore {
              isValidOptionalInt(data, 'updatedAt', 0);
     }
 
+    function isValidAttendanceTarget(data, targetId) {
+      return hasOnlyAllowedFields(data, [
+               'id',
+               'monthKey',
+               'memberId',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'goalWorship',
+               'note',
+               'createdAt',
+               'createdBy',
+               'updatedAt',
+               'updatedBy',
+               'updatedByName'
+             ]) &&
+             hasRequiredFields(data, [
+               'id',
+               'monthKey',
+               'memberId',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'updatedBy'
+             ]) &&
+             isNonEmptyString(data.id, 150) &&
+             data.id == targetId &&
+             isValidMonthKey(data.monthKey) &&
+             isNonEmptyString(data.memberId, 128) &&
+             targetId == data.monthKey + '_' + data.memberId &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.groupId, 128) &&
+             isNonEmptyString(data.unitId, 128) &&
+             (!('goalWorship' in data) ||
+               (data.goalWorship is int && data.goalWorship >= 1 && data.goalWorship <= 4)) &&
+             isValidOptionalString(data, 'note', 0, 1000) &&
+             isValidOptionalInt(data, 'createdAt', 0) &&
+             isValidOptionalString(data, 'createdBy', 1, 128) &&
+             isValidOptionalInt(data, 'updatedAt', 0) &&
+             isNonEmptyString(data.updatedBy, 128) &&
+             data.updatedBy == request.auth.uid &&
+             isValidOptionalString(data, 'updatedByName', 0, 120);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -1153,7 +1222,19 @@ service cloud.firestore {
          resource.data.status == 'pending');
     }
 
-    // 8. Default Deny for All Other Paths
+    // 8. Monthly Attendance Targets Collection (Shared Target Member List)
+    match /attendanceTargets/{targetId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff() &&
+        isValidAttendanceTarget(request.resource.data, targetId) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveStaff() &&
+        isValidAttendanceTarget(request.resource.data, targetId) &&
+        areImmutableFieldsUnchanged(['id', 'monthKey', 'memberId', 'createdAt', 'createdBy']);
+      allow delete: if isActiveStaff();
+    }
+
+    // 9. Default Deny for All Other Paths
     match /{document=**} {
       allow read, write: if false;
     }

@@ -885,3 +885,103 @@ export async function reviewRecommendation(
 export async function deleteRecommendation(recId: string): Promise<void> {
   await deleteDoc(doc(db, 'recommendations', recId));
 }
+
+export async function saveAttendanceTarget(
+  monthKey: string,
+  member: Member,
+  patch: { note: string; goalWorship?: number | null },
+  actor: CareUser,
+  isNew: boolean
+): Promise<void> {
+  const id = `${monthKey}_${member.id}`;
+  const ref = doc(db, 'attendanceTargets', id);
+  const now = Date.now();
+  const payload: Record<string, unknown> = {
+    id,
+    monthKey,
+    memberId: member.id,
+    projectId: member.projectId,
+    areaId: member.areaId,
+    ageId: member.ageId,
+    groupId: member.groupId,
+    unitId: member.unitId,
+    note: patch.note.trim().slice(0, 1000),
+    updatedAt: now,
+    updatedBy: actor.uid,
+    updatedByName: resolveActorName(actor),
+  };
+  if (patch.goalWorship && patch.goalWorship >= 1 && patch.goalWorship <= 4) {
+    payload.goalWorship = Math.round(patch.goalWorship);
+  } else if (patch.goalWorship === null) {
+    payload.goalWorship = deleteField();
+  }
+  if (isNew) {
+    payload.createdAt = now;
+    payload.createdBy = actor.uid;
+    await setDoc(ref, payload);
+  } else {
+    await updateDoc(ref, payload);
+  }
+  touchLastActive(actor.uid);
+}
+
+export async function batchAddAttendanceTargets(
+  monthKey: string,
+  members: Member[],
+  note: string,
+  goalWorship: number | undefined,
+  actor: CareUser,
+  existingIds: Set<string>
+): Promise<void> {
+  if (members.length === 0) return;
+  const now = Date.now();
+  const cleanNote = note.trim().slice(0, 1000);
+  const validGoal =
+    goalWorship && goalWorship >= 1 && goalWorship <= 4 ? Math.round(goalWorship) : undefined;
+  const ops = members.map((member) => {
+    const id = `${monthKey}_${member.id}`;
+    const ref = doc(db, 'attendanceTargets', id);
+    const isExisting = existingIds.has(id);
+    const data: Record<string, unknown> = {
+      id,
+      monthKey,
+      memberId: member.id,
+      projectId: member.projectId,
+      areaId: member.areaId,
+      ageId: member.ageId,
+      groupId: member.groupId,
+      unitId: member.unitId,
+      note: cleanNote,
+      updatedAt: now,
+      updatedBy: actor.uid,
+      updatedByName: resolveActorName(actor),
+    };
+    if (validGoal !== undefined) data.goalWorship = validGoal;
+    if (!isExisting) {
+      data.createdAt = now;
+      data.createdBy = actor.uid;
+    }
+    return { ref, data, isExisting };
+  });
+
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 400).forEach((op) => {
+      if (op.isExisting) {
+        // Avoid overwriting existing notes when re-adding silently unless user typed a note
+        const updateData = { ...op.data };
+        if (!cleanNote) delete updateData.note;
+        batch.update(op.ref, updateData);
+      } else {
+        batch.set(op.ref, op.data);
+      }
+    });
+    await batch.commit();
+  }
+  touchLastActive(actor.uid);
+}
+
+export async function removeAttendanceTarget(monthKey: string, memberId: string): Promise<void> {
+  const id = `${monthKey}_${memberId}`;
+  await deleteDoc(doc(db, 'attendanceTargets', id));
+}

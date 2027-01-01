@@ -304,6 +304,28 @@ export interface PositionRecommendation {
   updatedAt?: number;
 }
 
+export type AttendanceSubView = 'input' | 'focus' | 'target';
+
+export type AttendanceFocusBucket = '1w' | '2w' | '3w' | '4w';
+
+export interface AttendanceTargetEntry {
+  id: string; // `${monthKey}_${memberId}`
+  monthKey: string; // YYYY-MM
+  memberId: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  groupId: string;
+  unitId: string;
+  goalWorship?: number; // 1..4 optional target goal
+  note: string; // Leader note (0..1000 chars)
+  createdAt?: number;
+  createdBy?: string;
+  updatedAt?: number;
+  updatedBy?: string;
+  updatedByName?: string;
+}
+
 export type InputSubTab =
   | 'attendance'
   | 'sabbath_school'

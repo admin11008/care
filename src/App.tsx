@@ -63,7 +63,13 @@ const TabFallback = () => (
     Loading...
   </div>
 );
-import type { InputSubTab, MainTab, Member } from './types/care';
+import type {
+  AttendanceFocusBucket,
+  AttendanceSubView,
+  InputSubTab,
+  MainTab,
+  Member,
+} from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
   BarChart3,
@@ -74,9 +80,10 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
-  Clock,
   Coins,
   Compass,
+  Clock,
+  Crosshair,
   Crown,
   Download,
   FolderTree,
@@ -92,6 +99,7 @@ import {
   Sprout,
   Sun,
   Table2,
+  Target,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -151,6 +159,11 @@ export function App() {
   const [requestedMissionBucket, setRequestedMissionBucket] = useState<{ id: string; ts: number } | null>(null);
   const [requestedMembersView, setRequestedMembersView] = useState<{ mode: ViewMode; ts: number } | null>(null);
   const [requestedAdminSubTab, setRequestedAdminSubTab] = useState<{ tab: AdminSubTab; ts: number } | null>(null);
+  const [requestedAttView, setRequestedAttView] = useState<{
+    view: AttendanceSubView;
+    focusBucket?: AttendanceFocusBucket;
+    ts: number;
+  } | null>(null);
   const [globalProfileMember, setGlobalProfileMember] = useState<Member | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
 
@@ -457,17 +470,91 @@ export function App() {
       ];
     }
     if (tab === 'input') {
-      return inputSectionMeta.map((s) => ({
-        id: s.id,
-        label: s.label,
-        sublabel: s.sublabel,
-        icon: s.icon,
-        active: activeTab === 'input' && inputSubTab === s.id,
-        onSelect: () => {
-          setInputSubTab(s.id);
-          setActiveTab('input');
-        },
-      }));
+      const jumpToAttendance = (view: AttendanceSubView, focusBucket?: AttendanceFocusBucket) => {
+        setInputSubTab('attendance');
+        setActiveTab('input');
+        setRequestedAttView({ view, focusBucket, ts: Date.now() });
+      };
+      const curAttView: AttendanceSubView = requestedAttView?.view || 'input';
+      const curFocusBucket: AttendanceFocusBucket = requestedAttView?.focusBucket || '1w';
+      return inputSectionMeta.map((s) => {
+        if (s.id === 'attendance') {
+          return {
+            id: s.id,
+            label: s.label,
+            sublabel: s.sublabel,
+            icon: s.icon,
+            active: activeTab === 'input' && inputSubTab === 'attendance',
+            defaultExpanded: activeTab === 'input' && inputSubTab === 'attendance',
+            onSelect: () => jumpToAttendance('input'),
+            children: [
+              {
+                id: 'att_input',
+                label: 'Input Table',
+                sublabel: 'Tuesday & Saturday grid',
+                icon: <Table2 className="w-3.5 h-3.5" />,
+                active:
+                  activeTab === 'input' &&
+                  inputSubTab === 'attendance' &&
+                  curAttView === 'input',
+                onSelect: () => jumpToAttendance('input'),
+              },
+              {
+                id: 'att_focus',
+                label: 'Focus',
+                sublabel: 'Auto from this month Total',
+                icon: <Crosshair className="w-3.5 h-3.5" />,
+                active:
+                  activeTab === 'input' &&
+                  inputSubTab === 'attendance' &&
+                  curAttView === 'focus',
+                defaultExpanded: true,
+                onSelect: () => jumpToAttendance('focus', curFocusBucket),
+                children: (
+                  [
+                    ['1w', '1 Worship', 'Total = 1'],
+                    ['2w', '2 Worship', 'Total = 2'],
+                    ['3w', '3 Worship', 'Total = 3'],
+                    ['4w', '4 Worship', 'Total 4+'],
+                  ] as [AttendanceFocusBucket, string, string][]
+                ).map(([fb, lbl, sub]) => ({
+                  id: `att_focus_${fb}`,
+                  label: lbl,
+                  sublabel: sub,
+                  active:
+                    activeTab === 'input' &&
+                    inputSubTab === 'attendance' &&
+                    curAttView === 'focus' &&
+                    curFocusBucket === fb,
+                  onSelect: () => jumpToAttendance('focus', fb),
+                })),
+              },
+              {
+                id: 'att_target',
+                label: 'Target',
+                sublabel: 'Select Members & Note',
+                icon: <Target className="w-3.5 h-3.5" />,
+                active:
+                  activeTab === 'input' &&
+                  inputSubTab === 'attendance' &&
+                  curAttView === 'target',
+                onSelect: () => jumpToAttendance('target'),
+              },
+            ],
+          };
+        }
+        return {
+          id: s.id,
+          label: s.label,
+          sublabel: s.sublabel,
+          icon: s.icon,
+          active: activeTab === 'input' && inputSubTab === s.id,
+          onSelect: () => {
+            setInputSubTab(s.id);
+            setActiveTab('input');
+          },
+        };
+      });
     }
     if (tab === 'mission') {
       const buckets = [
@@ -741,7 +828,9 @@ export function App() {
 
           {activeTab === 'input' && (
             <div className="space-y-2">
-              {inputSubTab === 'attendance' && <AttendanceView scope={scope} />}
+              {inputSubTab === 'attendance' && (
+                <AttendanceView scope={scope} requestedSubView={requestedAttView} />
+              )}
               {inputSubTab === 'sabbath_school' && <SabbathSchoolView scope={scope} />}
               {inputSubTab === 'tithe' && <TitheView scope={scope} />}
               {inputSubTab === 'preaching' && <PreachingView scope={scope} />}

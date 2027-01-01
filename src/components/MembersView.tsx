@@ -60,6 +60,7 @@ import {
   ArrowUpDown,
   Camera,
   Check,
+  Copy,
   Edit3,
   FileText,
   Hash,
@@ -197,6 +198,7 @@ interface MembersViewProps {
 }
 
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const normalizeMemberName = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMode }) => {
   const { careUser, scopedHierarchy, fullHierarchy, pendingRecByMember, refreshHierarchy } = useCare();
@@ -207,6 +209,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
   const [sortOrder, setSortOrder] = useState<'format' | 'asc' | 'desc'>('format');
   const [colSort, setColSort] = useState<{ key: SortableColKey; dir: SortDir } | null>(null);
   const [colFilters, setColFilters] = useState<ColumnFilters>(EMPTY_COL_FILTERS);
+  const [showDuplicatesOnly, setShowDuplicatesOnly] = useState(false);
   const [autoNumbering, setAutoNumbering] = useState(false);
   const [undoStack, setUndoStack] = useState<MemberHistoryEntry[]>([]);
   const [redoStack, setRedoStack] = useState<MemberHistoryEntry[]>([]);
@@ -442,6 +445,34 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
     [scopedHierarchy.members, scope]
   );
 
+  // Detect duplicate member names (case/space-insensitive) inside the active scope
+  const dupInfo = useMemo(() => {
+    const countByName = new Map<string, number>();
+    for (const m of baseScopedMembers) {
+      const key = normalizeMemberName(m.name);
+      if (!key) continue;
+      countByName.set(key, (countByName.get(key) || 0) + 1);
+    }
+    const duplicateNamesSet = new Set<string>();
+    const groupIdxByName = new Map<string, number>();
+    let groupIdx = 0;
+    let duplicateMemberCount = 0;
+    countByName.forEach((cnt, key) => {
+      if (cnt >= 2) {
+        duplicateNamesSet.add(key);
+        duplicateMemberCount += cnt;
+        groupIdxByName.set(key, groupIdx++);
+      }
+    });
+    return {
+      countByName,
+      duplicateNamesSet,
+      groupIdxByName,
+      duplicateMemberCount,
+      duplicateGroupCount: duplicateNamesSet.size,
+    };
+  }, [baseScopedMembers]);
+
   // Unique dropdown filter options per column (computed from base scoped list)
   const filterOptions = useMemo(() => {
     const projects = new Set<string>();
@@ -504,10 +535,14 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
     setColFilters(EMPTY_COL_FILTERS);
     setColSort(null);
     setSortOrder('format');
+    setShowDuplicatesOnly(false);
   };
 
   const members = useMemo(() => {
     let list = baseScopedMembers;
+    if (showDuplicatesOnly) {
+      list = list.filter((m) => dupInfo.duplicateNamesSet.has(normalizeMemberName(m.name)));
+    }
     if (search.trim()) {
       list = list.filter((m) => memberMatchesSearch(m, search, fullHierarchy));
     }
@@ -603,6 +638,15 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
       });
     }
 
+    if (showDuplicatesOnly && !colSort) {
+      return [...list].sort((a, b) => {
+        const na = normalizeMemberName(a.name);
+        const nb = normalizeMemberName(b.name);
+        if (na !== nb) return NATURAL_COLLATOR.compare(na, nb);
+        return NATURAL_COLLATOR.compare(a.name, b.name);
+      });
+    }
+
     if (sortOrder === 'format') return list;
     return [...list].sort((a, b) =>
       sortOrder === 'asc'
@@ -611,6 +655,8 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
     );
   }, [
     baseScopedMembers,
+    showDuplicatesOnly,
+    dupInfo,
     search,
     hasActiveColFilters,
     colFilters,
@@ -771,7 +817,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
     });
   };
 
-  const membersResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${sortOrder}|${colSort?.key || ''}|${colSort?.dir || ''}|${colFilters.lifeNumber}|${colFilters.member}|${colFilters.photo}|${colFilters.project}|${colFilters.area}|${colFilters.age}|${colFilters.group}|${colFilters.unit}|${colFilters.order}|${colFilters.phone}|${colFilters.location}|${colFilters.location2}|${colFilters.location3}`;
+  const membersResetKey = `${scope.projectId}|${scope.areaId}|${scope.ageId}|${scope.groupId}|${scope.unitId}|${search}|${sortOrder}|${showDuplicatesOnly ? 'dup' : ''}|${colSort?.key || ''}|${colSort?.dir || ''}|${colFilters.lifeNumber}|${colFilters.member}|${colFilters.photo}|${colFilters.project}|${colFilters.area}|${colFilters.age}|${colFilters.group}|${colFilters.unit}|${colFilters.order}|${colFilters.phone}|${colFilters.location}|${colFilters.location2}|${colFilters.location3}`;
   const pagination = usePagination(members, 50, membersResetKey);
 
   // Only compute unitCounts in Summary view & use O(1) Map lookups (kills 11M-iteration render freeze!)
@@ -1058,7 +1104,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
               Reset Order #
             </button>
           )}
-          {(hasActiveColFilters || colSort || search.trim()) && (
+          {(hasActiveColFilters || colSort || search.trim() || showDuplicatesOnly) && (
             <button
               type="button"
               onClick={clearAllFilters}
@@ -1068,6 +1114,36 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
               Clear Filters
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setShowDuplicatesOnly((v) => !v)}
+            title={
+              dupInfo.duplicateMemberCount > 0
+                ? `Show only duplicate member names (${dupInfo.duplicateMemberCount} rows / ${dupInfo.duplicateGroupCount} repeated names)`
+                : 'No duplicate names found in this scope'
+            }
+            className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
+              showDuplicatesOnly
+                ? 'bg-gradient-to-r from-amber-500 to-rose-600 border-amber-300 text-white shadow-sm'
+                : dupInfo.duplicateMemberCount > 0
+                ? 'bg-amber-50 hover:bg-amber-100 border-amber-400 text-amber-900'
+                : 'bg-white border-purple-100 text-slate-500 hover:border-amber-300'
+            }`}
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Same Names</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none tabular-nums ${
+                showDuplicatesOnly
+                  ? 'bg-white/25 text-white'
+                  : dupInfo.duplicateMemberCount > 0
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              {dupInfo.duplicateMemberCount}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1374,6 +1450,36 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
             className="px-3 py-1 rounded-xl bg-amber-500 text-white hover:bg-amber-600 cursor-pointer disabled:opacity-60"
           >
             {syncingStruct ? 'Syncing...' : 'Sync Now'}
+          </button>
+        </div>
+      )}
+
+      {/* Duplicate Names Banner */}
+      {showDuplicatesOnly && (
+        <div className="rounded-2xl bg-amber-50 border-2 border-amber-400 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-amber-950 animate-pop">
+          <span className="flex items-center gap-2">
+            <Copy className="w-4 h-4 text-rose-600 shrink-0" />
+            {dupInfo.duplicateMemberCount > 0 ? (
+              <>
+                Showing{' '}
+                <strong className="text-rose-700">{dupInfo.duplicateMemberCount}</strong> duplicate
+                member row(s) across{' '}
+                <strong className="text-indigo-950">{dupInfo.duplicateGroupCount}</strong> repeated
+                name(s) — grouped together for easy check.
+              </>
+            ) : (
+              'No repeated member names found in this view!'
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setShowDuplicatesOnly(false);
+              if (colFilters.member.trim()) setColFilter('member', '');
+            }}
+            className="px-3 py-1 rounded-xl bg-white hover:bg-amber-100 border border-amber-500 text-amber-900 cursor-pointer"
+          >
+            Show All Members
           </button>
         </div>
       )}
@@ -1799,11 +1905,20 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                     const f = getMemberHierarchyFields(m, fullHierarchy);
                     const isEditing = editingId === m.id;
                     const checked = selectedIds.has(m.id);
+                    const normName = normalizeMemberName(m.name);
+                    const dupCount = dupInfo.countByName.get(normName) || 0;
+                    const dupGroupIdx = dupInfo.groupIdxByName.get(normName) ?? -1;
+                    const dupRowCls =
+                      showDuplicatesOnly && dupGroupIdx >= 0
+                        ? dupGroupIdx % 2 === 0
+                          ? 'bg-amber-50/70'
+                          : 'bg-rose-50/60'
+                        : '';
                     return (
                       <tr
                         key={m.id}
                         className={`border-b border-purple-50 hover:bg-amber-50/40 ${
-                          checked ? 'bg-pink-50/60' : ''
+                          checked ? 'bg-pink-50/60' : dupRowCls
                         }`}
                       >
                         {isAdmin && (
@@ -1949,14 +2064,30 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                                 className="w-full px-2 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none"
                               />
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() => setProfileTarget(m)}
-                                className="font-extrabold text-indigo-950 hover:text-violet-700 hover:underline block truncate text-left w-full cursor-pointer"
-                                title={`Open full profile for ${m.name}`}
-                              >
-                                {m.name}
-                              </button>
+                              <div className="flex items-center gap-1 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setProfileTarget(m)}
+                                  className="font-extrabold text-indigo-950 hover:text-violet-700 hover:underline block truncate text-left flex-1 min-w-0 cursor-pointer"
+                                  title={`Open full profile for ${m.name}`}
+                                >
+                                  {m.name}
+                                </button>
+                                {dupCount >= 2 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setShowDuplicatesOnly(true);
+                                      setColFilter('member', m.name.trim());
+                                    }}
+                                    title={`Same name appears ${dupCount} times in this view — click to filter`}
+                                    className="px-1 py-0.5 rounded bg-rose-100 hover:bg-rose-200 border border-rose-400 text-rose-800 text-[9px] font-black leading-none shrink-0 cursor-pointer tabular-nums"
+                                  >
+                                    ×{dupCount}
+                                  </button>
+                                )}
+                              </div>
                             );
                           } else if (col.key === 'memo') {
                             const hasMemo = Boolean((m.memo || '').trim());
@@ -2374,6 +2505,19 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                           >
                             {m.name}
                           </button>
+                          {(dupInfo.countByName.get(normalizeMemberName(m.name)) || 0) >= 2 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowDuplicatesOnly(true);
+                                setColFilter('member', m.name.trim());
+                              }}
+                              title="Duplicate name — click to filter"
+                              className="px-1.5 py-0.5 rounded bg-rose-100 border border-rose-400 text-rose-800 text-[9px] font-black leading-none shrink-0 cursor-pointer tabular-nums"
+                            >
+                              ×{dupInfo.countByName.get(normalizeMemberName(m.name))}
+                            </button>
+                          )}
                         </p>
                         {m.lifeNumber && (
                           <p className="text-[10px] font-extrabold text-teal-800 inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-teal-50 border border-teal-300">
@@ -2494,6 +2638,19 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                       >
                         {m.name}
                       </button>
+                      {(dupInfo.countByName.get(normalizeMemberName(m.name)) || 0) >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowDuplicatesOnly(true);
+                            setColFilter('member', m.name.trim());
+                          }}
+                          title="Duplicate name — click to filter"
+                          className="px-1.5 py-0.5 rounded bg-rose-100 border border-rose-400 text-rose-800 text-[9px] font-black leading-none shrink-0 cursor-pointer tabular-nums"
+                        >
+                          ×{dupInfo.countByName.get(normalizeMemberName(m.name))}
+                        </button>
+                      )}
                       {m.lifeNumber && (
                         <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-300 text-teal-800 text-[10px] font-extrabold shrink-0">
                           {m.lifeNumber}

@@ -1,9 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
 import { saveAttendanceReason, toggleAttendanceSlot } from '../services/careService';
-import type { AttendanceCellValue, AttendanceSlot, Member, MemberMonthRecord } from '../types/care';
+import type {
+  AttendanceCellValue,
+  AttendanceFocusBucket,
+  AttendanceSlot,
+  AttendanceSubView,
+  AttendanceTargetEntry,
+  Member,
+  MemberMonthRecord,
+} from '../types/care';
+import {
+  AttendanceFocusPanel,
+  AttendanceTargetPanel,
+} from './AttendanceFocusTargetPanel';
 import { getAttendanceCodeMeta, type AttendanceSlotValue } from '../utils/attendanceCodes';
 import {
   ATTENDANCE_REASON_GROUPS,
@@ -35,16 +47,24 @@ import {
   ArrowUp,
   ArrowUpDown,
   CalendarCheck2,
+  Crosshair,
   Filter,
   Pin,
   PinOff,
   Sparkles,
+  Table2,
+  Target,
   Users,
 } from 'lucide-react';
 import { CompactSearch } from './CompactSearch';
 
 interface AttendanceViewProps {
   scope: ScopeSelection;
+  requestedSubView?: {
+    view: AttendanceSubView;
+    focusBucket?: AttendanceFocusBucket;
+    ts: number;
+  } | null;
 }
 
 type AttendanceFilter = 'all' | '0w' | '1w_plus' | '4w_plus' | 'exact_1' | 'exact_2' | 'exact_3';
@@ -104,7 +124,7 @@ function loadAttPinned(): AttExtraColKey[] {
   }
 }
 
-export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
+export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope, requestedSubView }) => {
   const {
     careUser,
     monthKey,
@@ -118,6 +138,46 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
   } = useCare();
   const isAdmin = careUser?.role === 'admin';
   const tagsVisible = useHierarchyTagsVisible();
+  const [attSubView, setAttSubView] = useState<AttendanceSubView>(
+    requestedSubView?.view || 'input'
+  );
+  const [focusBucket, setFocusBucket] = useState<AttendanceFocusBucket>(
+    requestedSubView?.focusBucket || '1w'
+  );
+  const [targetsByMember, setTargetsByMember] = useState<Record<string, AttendanceTargetEntry>>({});
+
+  useEffect(() => {
+    if (!requestedSubView) return;
+    setAttSubView(requestedSubView.view);
+    if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
+  }, [requestedSubView?.ts, requestedSubView?.view, requestedSubView?.focusBucket]);
+
+  // Real-time Attendance Target entries for the active month
+  useEffect(() => {
+    if (!careUser || careUser.status === 'inactive') {
+      setTargetsByMember({});
+      return;
+    }
+    const qTargets = query(
+      collection(db, 'attendanceTargets'),
+      where('monthKey', '==', monthKey)
+    );
+    const unsub = onSnapshot(
+      qTargets,
+      (snap) => {
+        const map: Record<string, AttendanceTargetEntry> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as AttendanceTargetEntry;
+          if (data?.memberId) map[data.memberId] = { ...data, id: d.id };
+        });
+        setTargetsByMember(map);
+      },
+      () => {
+        setTargetsByMember({});
+      }
+    );
+    return () => unsub();
+  }, [careUser, monthKey]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<AttendanceFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -425,8 +485,114 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
     'bg-gradient-to-r from-amber-800 to-amber-700 text-amber-50',
   ];
 
+  const scopedTargetCount = useMemo(
+    () => rows.reduce((sum, r) => sum + (targetsByMember[r.member.id] ? 1 : 0), 0),
+    [rows, targetsByMember]
+  );
+
   return (
     <div className="space-y-2">
+      {/* Attendance Mode Switcher: Input Table | Focus (1-4 Worship) | Target (Members & Note) */}
+      <div className="care-card rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAttSubView('input')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition-all cursor-pointer ${
+              attSubView === 'input'
+                ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border-amber-400 shadow-xs'
+                : 'bg-white text-indigo-950 border-purple-200 hover:border-amber-400'
+            }`}
+          >
+            <Table2 className="w-3.5 h-3.5" />
+            Input Table
+          </button>
+          <button
+            type="button"
+            onClick={() => setAttSubView('focus')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition-all cursor-pointer ${
+              attSubView === 'focus'
+                ? 'bg-gradient-to-r from-violet-700 to-purple-800 text-amber-50 border-amber-300 shadow-xs'
+                : 'bg-white text-indigo-950 border-purple-200 hover:border-violet-400'
+            }`}
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            Focus
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-300/90 text-indigo-950 text-[9px] font-black leading-none">
+              1–4W
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAttSubView('target')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition-all cursor-pointer ${
+              attSubView === 'target'
+                ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white border-amber-200 shadow-xs'
+                : 'bg-white text-indigo-950 border-purple-200 hover:border-amber-400'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5" />
+            Target
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none tabular-nums ${
+                attSubView === 'target'
+                  ? 'bg-white/25 text-white'
+                  : 'bg-amber-100 text-amber-900 border border-amber-400'
+              }`}
+            >
+              {scopedTargetCount}
+            </span>
+          </button>
+        </div>
+
+        {attSubView === 'focus' && (
+          <div className="flex items-center gap-1 flex-wrap">
+            {(
+              [
+                ['1w', '1W'],
+                ['2w', '2W'],
+                ['3w', '3W'],
+                ['4w', '4W+'],
+              ] as [AttendanceFocusBucket, string][]
+            ).map(([fb, lbl]) => (
+              <button
+                key={fb}
+                type="button"
+                onClick={() => setFocusBucket(fb)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
+                  focusBucket === fb
+                    ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                    : 'bg-purple-50 border-purple-200 text-indigo-950 hover:border-amber-400'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {attSubView === 'focus' ? (
+        <AttendanceFocusPanel
+          monthKey={monthKey}
+          rows={rows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+          bucket={focusBucket}
+          onBucketChange={setFocusBucket}
+          onOpenTargetView={() => setAttSubView('target')}
+        />
+      ) : attSubView === 'target' ? (
+        <AttendanceTargetPanel
+          monthKey={monthKey}
+          rows={rows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+        />
+      ) : (
+        <>
       {/* Ultra-compact KPI Pills */}
       <div className="flex flex-wrap items-center gap-1.5">
         <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
@@ -1337,6 +1503,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope }) => {
         }}
         onClose={() => setReasonPicker(null)}
       />
+        </>
+      )}
     </div>
   );
 };

@@ -83,7 +83,9 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
     originX: number;
     originY: number;
     moved: boolean;
+    captured: boolean;
   } | null>(null);
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -102,6 +104,7 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
 
   const handleOrbPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    suppressClickRef.current = false;
     const rect = e.currentTarget.getBoundingClientRect();
     dragRef.current = {
       pointerId: e.pointerId,
@@ -110,10 +113,8 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
       originX: rect.left,
       originY: rect.top,
       moved: false,
+      captured: false,
     };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {}
   };
 
   const handleOrbPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -121,8 +122,15 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
     if (!st || st.pointerId !== e.pointerId) return;
     const dx = e.clientX - st.startX;
     const dy = e.clientY - st.startY;
-    if (!st.moved && Math.hypot(dx, dy) < 6) return;
-    st.moved = true;
+    // Generous 12px threshold so thumb taps with slight jitter NEVER get treated as drags!
+    if (!st.moved && Math.hypot(dx, dy) < 12) return;
+    if (!st.moved) {
+      st.moved = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        st.captured = true;
+      } catch {}
+    }
     const maxX = Math.max(EDGE_GAP, window.innerWidth - ORB_SIZE - EDGE_GAP);
     const maxY = Math.max(72, window.innerHeight - ORB_SIZE - 80);
     setDraggingXY({
@@ -131,12 +139,14 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
     });
   };
 
-  const handleOrbPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const finishOrbDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
     const st = dragRef.current;
     if (!st || st.pointerId !== e.pointerId) return;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {}
+    if (st.captured) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
     const wasMoved = st.moved;
     const finalX = draggingXY?.x ?? st.originX;
     const finalY = draggingXY?.y ?? st.originY;
@@ -144,6 +154,10 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
     setDraggingXY(null);
 
     if (wasMoved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 250);
       const side: 'left' | 'right' =
         finalX + ORB_SIZE / 2 < window.innerWidth / 2 ? 'left' : 'right';
       const topPct = Math.min(
@@ -151,9 +165,15 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
         Math.max(12, Math.round(((finalY + ORB_SIZE / 2) / window.innerHeight) * 100))
       );
       setOrbPos({ side, topPct });
-    } else {
-      setDrawerOpen((o) => !o);
     }
+  };
+
+  const handleOrbClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    setDrawerOpen((o) => !o);
   };
 
   const counts = useMemo(() => {
@@ -347,55 +367,61 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
 
   return (
     <>
-      {/* Draggable iOS-style AssistiveTouch Scope Filters Orb */}
-      <button
-        type="button"
-        onPointerDown={handleOrbPointerDown}
-        onPointerMove={handleOrbPointerMove}
-        onPointerUp={handleOrbPointerUp}
-        onPointerCancel={handleOrbPointerUp}
-        style={
-          draggingXY
-            ? {
-                left: `${draggingXY.x}px`,
-                top: `${draggingXY.y}px`,
-                width: `${ORB_SIZE}px`,
-                height: `${ORB_SIZE}px`,
-                touchAction: 'none',
-              }
-            : {
-                [orbPos.side]: `${EDGE_GAP}px`,
-                top: `${orbPos.topPct}%`,
-                transform: 'translateY(-50%)',
-                width: `${ORB_SIZE}px`,
-                height: `${ORB_SIZE}px`,
-                touchAction: 'none',
-              }
-        }
-        className={`fixed z-[60] rounded-full flex items-center justify-center border-2 select-none backdrop-blur-md cursor-grab active:cursor-grabbing ${
-          draggingXY
-            ? 'transition-none scale-115 opacity-100 shadow-2xl'
-            : 'transition-all duration-300 ease-[cubic-bezier(0.22,1.35,0.36,1)] opacity-85 hover:opacity-100 hover:scale-110 assistive-orb-glow'
-        } ${
-          drawerOpen
-            ? 'scale-50 opacity-0 pointer-events-none'
-            : hasFilter
-            ? 'bg-gradient-to-br from-indigo-950/92 via-purple-900/92 to-amber-700/92 border-amber-300 text-amber-100 ring-4 ring-amber-300/30'
-            : 'bg-indigo-950/80 hover:bg-indigo-950/95 border-amber-300/85 text-white ring-4 ring-white/25'
-        }`}
-        title="Scope Filters (Tap to open · Drag anywhere to move)"
-        aria-label="Open Scope Filters"
-      >
-        {/* Subtle inner AssistiveTouch glass ring */}
-        <span className="w-8 h-8 rounded-full border border-white/35 bg-white/15 flex items-center justify-center">
-          <SlidersHorizontal className="w-4 h-4 text-amber-200" />
-        </span>
-        {hasFilter && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 border-2 border-indigo-950 text-indigo-950 text-[9px] font-black flex items-center justify-center leading-none shadow-xs">
-            {activeChips.length}
+      {/* Draggable iOS-style AssistiveTouch Scope Filters Orb (Portaled to body for reliable mobile taps!) */}
+      {createPortal(
+        <button
+          type="button"
+          onClick={handleOrbClick}
+          onPointerDown={handleOrbPointerDown}
+          onPointerMove={handleOrbPointerMove}
+          onPointerUp={finishOrbDrag}
+          onPointerCancel={finishOrbDrag}
+          style={
+            draggingXY
+              ? {
+                  left: `${draggingXY.x}px`,
+                  top: `${draggingXY.y}px`,
+                  width: `${ORB_SIZE}px`,
+                  height: `${ORB_SIZE}px`,
+                  touchAction: 'none',
+                  WebkitTapHighlightColor: 'transparent',
+                }
+              : {
+                  [orbPos.side]: `${EDGE_GAP}px`,
+                  top: `${orbPos.topPct}%`,
+                  transform: 'translateY(-50%)',
+                  width: `${ORB_SIZE}px`,
+                  height: `${ORB_SIZE}px`,
+                  touchAction: 'none',
+                  WebkitTapHighlightColor: 'transparent',
+                }
+          }
+          className={`fixed z-[9850] rounded-full flex items-center justify-center border-2 select-none backdrop-blur-md cursor-grab active:cursor-grabbing ${
+            draggingXY
+              ? 'transition-none scale-115 opacity-100 shadow-2xl'
+              : 'transition-all duration-300 ease-[cubic-bezier(0.22,1.35,0.36,1)] opacity-85 hover:opacity-100 hover:scale-110 assistive-orb-glow'
+          } ${
+            drawerOpen
+              ? 'scale-50 opacity-0 pointer-events-none'
+              : hasFilter
+              ? 'bg-gradient-to-br from-indigo-950/92 via-purple-900/92 to-amber-700/92 border-amber-300 text-amber-100 ring-4 ring-amber-300/30'
+              : 'bg-indigo-950/80 hover:bg-indigo-950/95 border-amber-300/85 text-white ring-4 ring-white/25'
+          }`}
+          title="Scope Filters (Tap to open · Drag anywhere to move)"
+          aria-label="Open Scope Filters"
+        >
+          {/* Subtle inner AssistiveTouch glass ring */}
+          <span className="w-8 h-8 rounded-full border border-white/35 bg-white/15 flex items-center justify-center pointer-events-none">
+            <SlidersHorizontal className="w-4 h-4 text-amber-200" />
           </span>
-        )}
-      </button>
+          {hasFilter && (
+            <span className="pointer-events-none absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 border-2 border-indigo-950 text-indigo-950 text-[9px] font-black flex items-center justify-center leading-none shadow-xs">
+              {activeChips.length}
+            </span>
+          )}
+        </button>,
+        document.body
+      )}
 
       {/* Floating iOS-Style AssistiveTouch Glass Bubble Panel (Spring morphs right from the orb!) */}
       {createPortal(

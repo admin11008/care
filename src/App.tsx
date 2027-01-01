@@ -166,6 +166,11 @@ export function App() {
     tab: MainTab;
     rect: DOMRect;
   } | null>(null);
+  const [openDesktopSubMenu, setOpenDesktopSubMenu] = useState<{
+    tab: MainTab;
+    itemId: string;
+    rect: DOMRect;
+  } | null>(null);
   const [openMobileMenu, setOpenMobileMenu] = useState<MainTab | null>(null);
   const [requestedDashView, setRequestedDashView] = useState<{ view: DashView; ts: number } | null>(null);
   const [requestedMissionBucket, setRequestedMissionBucket] = useState<{ id: string; ts: number } | null>(null);
@@ -193,6 +198,7 @@ export function App() {
     cancelHoverClose();
     hoverCloseTimerRef.current = window.setTimeout(() => {
       setOpenDesktopMenu(null);
+      setOpenDesktopSubMenu(null);
       hoverCloseTimerRef.current = null;
     }, 160);
   }, [cancelHoverClose]);
@@ -226,6 +232,7 @@ export function App() {
         localStorage.setItem(STORAGE_KEYS.tab, JSON.stringify(payload.tab));
       } catch {}
       setOpenDesktopMenu(null);
+      setOpenDesktopSubMenu(null);
       setOpenMobileMenu(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -907,12 +914,14 @@ export function App() {
                   type="button"
                   onMouseEnter={(e) => {
                     cancelHoverClose();
+                    setOpenDesktopSubMenu(null);
                     const rect = e.currentTarget.getBoundingClientRect();
                     setOpenDesktopMenu({ tab: item.id, rect });
                   }}
                   onMouseLeave={scheduleHoverClose}
                   onClick={(e) => {
                     cancelHoverClose();
+                    setOpenDesktopSubMenu(null);
                     const rect = e.currentTarget.getBoundingClientRect();
                     setOpenDesktopMenu((prev) =>
                       prev?.tab === item.id ? null : { tab: item.id, rect }
@@ -940,6 +949,69 @@ export function App() {
               );
             })}
           </div>
+
+          {/* PC-Only Royal Sub-Header Bar (Shows all sub-items of the active tab directly!) */}
+          {(() => {
+            const curTab: MainTab = activeTab === 'analytics' ? 'dashboard' : activeTab;
+            const subItems = getTabMenuItems(curTab);
+            if (!subItems || subItems.length === 0) return null;
+            return (
+              <div className="w-full px-6 lg:px-8 py-1.5 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-950 border-t border-amber-400/45 flex items-center gap-1.5 overflow-x-auto care-scroll">
+                <span className="px-2 py-0.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[9px] font-black uppercase tracking-wider shrink-0 mr-0.5">
+                  {navItems.find((n) => n.id === curTab)?.label || curTab}
+                </span>
+                {subItems.map((sub) => {
+                  const hasKids = Boolean(sub.children && sub.children.length > 0);
+                  const isSubOpen =
+                    openDesktopSubMenu?.tab === curTab && openDesktopSubMenu?.itemId === sub.id;
+                  return (
+                    <button
+                      key={`sh-${curTab}-${sub.id}`}
+                      type="button"
+                      onMouseEnter={(e) => {
+                        if (!hasKids) return;
+                        cancelHoverClose();
+                        setOpenDesktopMenu(null);
+                        setOpenDesktopSubMenu({
+                          tab: curTab,
+                          itemId: sub.id,
+                          rect: e.currentTarget.getBoundingClientRect(),
+                        });
+                      }}
+                      onMouseLeave={hasKids ? scheduleHoverClose : undefined}
+                      onClick={() => {
+                        cancelHoverClose();
+                        setOpenDesktopSubMenu(null);
+                        sub.onSelect();
+                      }}
+                      title={sub.sublabel || sub.label}
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                        sub.active
+                          ? 'bg-gradient-to-r from-amber-400 to-amber-300 border-amber-200 text-indigo-950 shadow-xs'
+                          : isSubOpen
+                          ? 'bg-white/20 border-amber-300 text-amber-100'
+                          : 'bg-white/8 hover:bg-white/15 border-white/15 hover:border-amber-400/60 text-amber-50'
+                      }`}
+                    >
+                      {sub.icon && (
+                        <span className={sub.active ? 'text-indigo-950' : 'text-amber-300'}>
+                          {sub.icon}
+                        </span>
+                      )}
+                      <span>{sub.label}</span>
+                      {hasKids && (
+                        <ChevronDown
+                          className={`w-3 h-3 transition-transform ${
+                            isSubOpen ? 'rotate-180' : 'opacity-75'
+                          }`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       </header>
 
@@ -1056,6 +1128,27 @@ export function App() {
           onClose={() => setOpenDesktopMenu(null)}
         />
       )}
+
+      {/* Desktop Sub-Header Dropdown Popover (for nested pills like Input categories & Dashboard) */}
+      {openDesktopSubMenu && (() => {
+        const parentItem = getTabMenuItems(openDesktopSubMenu.tab).find(
+          (x) => x.id === openDesktopSubMenu.itemId
+        );
+        if (!parentItem?.children || parentItem.children.length === 0) return null;
+        return (
+          <DesktopTabPopover
+            key={`sub-${openDesktopSubMenu.tab}-${openDesktopSubMenu.itemId}`}
+            open={true}
+            anchorRect={openDesktopSubMenu.rect}
+            title={parentItem.label}
+            columns={1}
+            items={parentItem.children}
+            onMouseEnter={cancelHoverClose}
+            onMouseLeave={scheduleHoverClose}
+            onClose={() => setOpenDesktopSubMenu(null)}
+          />
+        );
+      })()}
 
       {/* Global Member Full Profile Modal (triggered by clicking ANY member name site-wide) */}
       {globalProfileMember && (

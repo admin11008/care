@@ -711,11 +711,13 @@ export function App() {
     if (tab === 'mission') {
       const buckets = [
         ['0w', '0 Worship'], ['1w', '1 Worship'], ['2w', '2 Worship'], ['3w', '3 Worship'],
+        ['ss0', 'Sabbath School 0'],
         ['tithe0', 'Tithe 0'], ['visit0', 'Visit 0'],
         ['p0', 'Preaching 0'], ['p1_4', 'Preaching 1~4'],
         ['p5_8', 'Preaching 5~8'], ['p9_12', 'Preaching 9~12'],
         ['p12plus', 'Preaching 12+'],
         ['elohim0', 'Elohim 0%'], ['pacad0', 'P.Acad 0%'],
+        ['study0', 'Study 0%'],
       ];
       return buckets.map(([id, label]) => ({
         id,

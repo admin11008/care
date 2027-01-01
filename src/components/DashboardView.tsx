@@ -1,7 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
 import type { Member } from '../types/care';
+import { useStudyCatalog } from '../utils/studySubjects';
 import { computeAcademySummary, type AcademySummary } from '../utils/academies';
 import {
   computeMemberStats,
@@ -112,6 +115,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   requestedView,
 }) => {
   const {
+    careUser,
     monthKey,
     prevMonthKey,
     scopedHierarchy,
@@ -120,6 +124,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     prevRecordsByMember,
     academiesByMember,
   } = useCare();
+  const { totalCount: totalStudySubjects } = useStudyCatalog(true);
+  const [studySubjectsByMember, setStudySubjectsByMember] = useState<Record<string, Set<string>>>({});
+
+  useEffect(() => {
+    if (!careUser || careUser.status === 'inactive') return;
+    const unsub = onSnapshot(
+      collection(db, 'studies'),
+      (snap) => {
+        const map: Record<string, Set<string>> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as { memberId?: string; subjectKey?: string };
+          if (!data.memberId || !data.subjectKey) return;
+          if (!map[data.memberId]) map[data.memberId] = new Set();
+          map[data.memberId].add(data.subjectKey);
+        });
+        setStudySubjectsByMember(map);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [careUser]);
 
   const [dashView, setDashView] = useState<DashView>('overview');
   React.useEffect(() => {
@@ -274,6 +299,44 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const attCodeBreakdown = useMemo(() => buildAttendanceBreakdown(memberStats), [memberStats]);
   const preachCodeBreakdown = useMemo(() => buildPreachingBreakdown(memberStats), [memberStats]);
   const matrixMembers = useMemo(() => memberStats.map((x) => x.member), [memberStats]);
+
+  const ssStats = useMemo(() => {
+    let active = 0;
+    let prevActive = 0;
+    memberStats.forEach((x) => {
+      const rec = recordsByMember[x.member.id];
+      const prevRec = prevRecordsByMember[x.member.id];
+      if (rec?.sabbathSchool && weeks.some((w) => rec.sabbathSchool?.[w.weekKey])) active += 1;
+      if (prevRec?.sabbathSchool && prevWeeks.some((w) => prevRec.sabbathSchool?.[w.weekKey]))
+        prevActive += 1;
+    });
+    return {
+      active,
+      ss0: Math.max(0, memberStats.length - active),
+      delta: active - prevActive,
+      pct: memberStats.length ? Math.round((active / memberStats.length) * 100) : 0,
+    };
+  }, [memberStats, recordsByMember, prevRecordsByMember, weeks, prevWeeks]);
+
+  const studyDashStats = useMemo(() => {
+    let membersStudied = 0;
+    let pctSum = 0;
+    let totalDone = 0;
+    memberStats.forEach((x) => {
+      const done = studySubjectsByMember[x.member.id]?.size || 0;
+      if (done > 0) membersStudied += 1;
+      totalDone += done;
+      if (totalStudySubjects > 0) {
+        pctSum += Math.round((done / totalStudySubjects) * 100);
+      }
+    });
+    return {
+      membersStudied,
+      study0: Math.max(0, memberStats.length - membersStudied),
+      totalDone,
+      avgPct: memberStats.length ? Math.round(pctSum / memberStats.length) : 0,
+    };
+  }, [memberStats, studySubjectsByMember, totalStudySubjects]);
 
   // Weekly counts dashboard (This Week / Cumulative 1W / Cumulative 4W / Weekly Tithe)
   const weeklyData = useMemo(() => {
@@ -887,8 +950,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         />
       </div>
 
-      {/* ACADEMY & VISIT KPI RING ROW (Elohim Academy, Preaching Academy, Visit) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      {/* ALL CATEGORIES KPI RING ROW (Sabbath School, Visit, Elohim, P.Acad, Study) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <RingKpiCard
+          title="Sabbath School"
+          value={ssStats.active}
+          pct={ssStats.pct}
+          delta={ssStats.delta}
+          subtitle={`${ssStats.ss0} SS 0 · weekly`}
+          color="#9333EA"
+          track="#F3E8FF"
+          icon={<BookOpen className="w-3.5 h-3.5 text-purple-600" />}
+          onClick={() =>
+            openDetails(
+              'Sabbath School Members',
+              `${ssStats.active} attended · ${ssStats.ss0} SS 0`,
+              'from-purple-600 to-violet-700',
+              memberStats.filter((x) => {
+                const rec = recordsByMember[x.member.id];
+                return Boolean(
+                  rec?.sabbathSchool && weeks.some((w) => rec.sabbathSchool?.[w.weekKey])
+                );
+              })
+            )
+          }
+        />
         <RingKpiCard
           title="Visit"
           value={kpi.visitedMembers}
@@ -938,6 +1024,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               `Avg ${kpi.preachAcadAvgPct}% across ${kpi.total} members`,
               'from-teal-500 via-emerald-500 to-sky-500',
               [...memberStats].sort((a, b) => b.academy.preachingPct - a.academy.preachingPct)
+            )
+          }
+        />
+        <RingKpiCard
+          title="Study"
+          value={studyDashStats.membersStudied}
+          pct={studyDashStats.avgPct}
+          subtitle={`Avg ${studyDashStats.avgPct}% · ${studyDashStats.study0} Study 0%`}
+          color="#D97706"
+          track="#FEF3C7"
+          icon={<GraduationCap className="w-3.5 h-3.5 text-amber-600" />}
+          onClick={() =>
+            openDetails(
+              'Study Members',
+              `${studyDashStats.membersStudied} studied · ${studyDashStats.totalDone} subjects logged`,
+              'from-indigo-950 via-purple-800 to-amber-600',
+              [...memberStats].sort(
+                (a, b) =>
+                  (studySubjectsByMember[b.member.id]?.size || 0) -
+                  (studySubjectsByMember[a.member.id]?.size || 0)
+              )
             )
           }
         />

@@ -1,7 +1,10 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
-import type { Member, MemberLocation } from '../types/care';
+import type { Member, MemberLocation, StudyEntry } from '../types/care';
+import { useStudyCatalog } from '../utils/studySubjects';
 import {
   computeAcademySummary,
   ELOHIM_SECTIONS,
@@ -51,6 +54,27 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
   onClose,
 }) => {
   const { monthKey, fullHierarchy, recordsByMember, academiesByMember, allUsers } = useCare();
+  const { categories, totalCount: totalStudySubjects, getCategoryShortLabel } = useStudyCatalog(open);
+  const [memberStudies, setMemberStudies] = useState<StudyEntry[]>([]);
+
+  useEffect(() => {
+    if (!open || !member) return;
+    const q = query(collection(db, 'studies'), where('memberId', '==', member.id));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...(d.data() as Omit<StudyEntry, 'id'>), id: d.id }))
+          .sort((a, b) => {
+            if (b.date !== a.date) return b.date.localeCompare(a.date);
+            return (b.createdAt || 0) - (a.createdAt || 0);
+          });
+        setMemberStudies(list);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [open, member]);
 
   useEffect(() => {
     if (!open) return;
@@ -102,9 +126,31 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
     };
   }, [member, monthKey, recordsByMember, academiesByMember, allUsers]);
 
+  const studyStats = useMemo(() => {
+    const doneKeys = new Set<string>();
+    const byCat: Record<string, number> = {};
+    const seenByCat = new Map<string, Set<string>>();
+    memberStudies.forEach((s) => {
+      doneKeys.add(s.subjectKey);
+      let set = seenByCat.get(s.academy);
+      if (!set) {
+        set = new Set<string>();
+        seenByCat.set(s.academy, set);
+      }
+      set.add(s.subjectKey);
+    });
+    seenByCat.forEach((set, catId) => {
+      byCat[catId] = set.size;
+    });
+    const doneCount = doneKeys.size;
+    const pct = totalStudySubjects > 0 ? Math.round((doneCount / totalStudySubjects) * 100) : 0;
+    return { doneCount, pct, byCat, totalSessions: memberStudies.length };
+  }, [memberStudies, totalStudySubjects]);
+
   if (!open || !member || !data) return null;
 
   const { weeks, rec, stats, acadSummary, linkedUsers, elohimSections, preachAcadSections } = data;
+  const ssWeeksCount = weeks.reduce((sum, w) => sum + (rec?.sabbathSchool?.[w.weekKey] ? 1 : 0), 0);
   const worshipStatus = stats.is4W ? '4 W' : stats.is1W ? '1 W' : '0 W';
   const worshipColor = stats.is4W
     ? 'bg-emerald-100 border-emerald-500 text-emerald-900'
@@ -280,12 +326,18 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
             <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-950 mb-2">
               {formatMonthTitle(monthKey)} — Overall Status
             </p>
-            <div className="grid grid-cols-2 lg:grid-cols-6 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
               <div className="care-card rounded-2xl p-3.5 text-center">
                 <CalendarCheck2 className="w-4 h-4 mx-auto text-violet-700 mb-1" />
                 <p className="text-[10px] font-extrabold text-slate-500 uppercase">Worship</p>
                 <p className="text-2xl font-extrabold text-indigo-950">{stats.attendanceTotal}</p>
                 <p className="text-[10px] font-extrabold text-violet-700">{worshipStatus}</p>
+              </div>
+              <div className="care-card rounded-2xl p-3.5 text-center">
+                <GraduationCap className="w-4 h-4 mx-auto text-purple-700 mb-1" />
+                <p className="text-[10px] font-extrabold text-slate-500 uppercase">Sabbath S.</p>
+                <p className="text-2xl font-extrabold text-purple-900">{ssWeeksCount}</p>
+                <p className="text-[10px] font-extrabold text-purple-700">/{weeks.length} wks</p>
               </div>
               <div className="care-card rounded-2xl p-3.5 text-center">
                 <Coins className="w-4 h-4 mx-auto text-amber-600 mb-1" />
@@ -327,6 +379,14 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                   {acadSummary.preachingCompleted}/{PREACHING_ACADEMY_TOTAL_SUBJECTS} subj
                 </p>
               </div>
+              <div className="care-card rounded-2xl p-3.5 text-center">
+                <GraduationCap className="w-4 h-4 mx-auto text-amber-600 mb-1" />
+                <p className="text-[10px] font-extrabold text-slate-500 uppercase">Study</p>
+                <p className="text-2xl font-extrabold text-amber-700">{studyStats.pct}%</p>
+                <p className="text-[10px] font-bold text-slate-600">
+                  {studyStats.doneCount}/{totalStudySubjects} subj
+                </p>
+              </div>
             </div>
           </div>
 
@@ -342,6 +402,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                   <tr className="bg-purple-50 border-b border-purple-200 text-indigo-950">
                     <th className="px-3 py-2 text-left font-extrabold">Week</th>
                     <th className="px-3 py-2 text-center font-extrabold">Attendance (T / S1 / S2 / S3)</th>
+                    <th className="px-3 py-2 text-center font-extrabold">Sabbath S.</th>
                     <th className="px-3 py-2 text-center font-extrabold">Tithe</th>
                     <th className="px-3 py-2 text-left font-extrabold">Visit &amp; Visitors</th>
                   </tr>
@@ -384,6 +445,17 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                               );
                             })}
                           </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-center">
+                          <span
+                            className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-extrabold text-xs ${
+                              rec?.sabbathSchool?.[w.weekKey]
+                                ? 'bg-purple-100 border border-purple-500 text-purple-800'
+                                : 'bg-slate-50 border border-slate-200 text-slate-400'
+                            }`}
+                          >
+                            {rec?.sabbathSchool?.[w.weekKey] ? '✓' : '—'}
+                          </span>
                         </td>
                         <td className="px-3 py-2.5 text-center">
                           <span
@@ -527,6 +599,61 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* Study Progress & Recent Sessions Card */}
+          <div className="care-card rounded-2xl p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+                <GraduationCap className="w-4 h-4 text-amber-600" />
+                Study Progress (All Subjects)
+              </p>
+              <span className="text-xs font-black text-amber-800 tabular-nums">
+                {studyStats.doneCount}/{totalStudySubjects} ({studyStats.pct}%) · {studyStats.totalSessions} logs
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-amber-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-900 via-purple-700 to-amber-500 transition-all"
+                style={{ width: `${studyStats.pct}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map((c) => (
+                <span
+                  key={c.id}
+                  className="px-2 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-[10px] font-black text-indigo-950 tabular-nums"
+                >
+                  {c.label}: {studyStats.byCat[c.id] || 0}
+                </span>
+              ))}
+            </div>
+            {memberStudies.length > 0 ? (
+              <div className="divide-y divide-purple-100 max-h-48 overflow-y-auto care-scroll rounded-xl border border-purple-100 bg-white">
+                {memberStudies.slice(0, 12).map((st) => (
+                  <div key={st.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="min-w-0 flex-1">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-950 text-[9px] font-black mr-1.5">
+                        {st.date}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-900 text-[9px] font-black mr-1.5">
+                        {getCategoryShortLabel(st.academy, st.academyLabel)} · {st.sectionLabel || st.subjectKey}
+                      </span>
+                      <span className="font-extrabold text-indigo-950">{st.subjectLabel}</span>
+                    </div>
+                    {st.preacherName && (
+                      <span className="text-[10px] font-bold text-teal-800 shrink-0">
+                        by {st.preacherName}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] font-semibold text-slate-400">
+                No study sessions recorded yet.
+              </p>
+            )}
           </div>
         </div>
 

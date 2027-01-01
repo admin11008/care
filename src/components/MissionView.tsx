@@ -1,5 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
+import type { MemberMonthRecord } from '../types/care';
 import { computeAcademySummary, type AcademySummary } from '../utils/academies';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { computeHistoricalOrderMap, stripPrefixNum } from '../utils/ordering';
@@ -22,10 +25,14 @@ interface MissionViewProps {
 interface MissionBucket {
   id: string;
   label: string;
-  category: 'Worship' | 'Tithe' | 'Preaching' | 'Visit' | 'Academy';
+  category: 'Worship' | 'Sabbath' | 'Tithe' | 'Preaching' | 'Visit' | 'Academy' | 'Study';
   pillClass: string;
   badgeClass: string;
-  match: (stats: ReturnType<typeof computeMemberStats>, academy: AcademySummary) => boolean;
+  match: (
+    stats: ReturnType<typeof computeMemberStats>,
+    academy: AcademySummary,
+    extra: { ssWeeks: number; studyCount: number }
+  ) => boolean;
 }
 
 const MISSION_BUCKETS: MissionBucket[] = [
@@ -60,6 +67,14 @@ const MISSION_BUCKETS: MissionBucket[] = [
     pillClass: 'from-teal-500 to-emerald-500',
     badgeClass: 'bg-teal-100 text-teal-800 border border-teal-500',
     match: (s) => s.attendanceTotal === 3,
+  },
+  {
+    id: 'ss0',
+    label: 'Sabbath School 0',
+    category: 'Sabbath',
+    pillClass: 'from-purple-600 to-violet-700',
+    badgeClass: 'bg-purple-100 text-purple-900 border border-purple-400',
+    match: (_s, _a, ex) => ex.ssWeeks === 0,
   },
   {
     id: 'tithe0',
@@ -133,14 +148,50 @@ const MISSION_BUCKETS: MissionBucket[] = [
     badgeClass: 'bg-teal-100 text-teal-800 border border-teal-500',
     match: (_s, a) => a.preachingChecks === 0,
   },
+  {
+    id: 'study0',
+    label: 'Study 0%',
+    category: 'Study',
+    pillClass: 'from-indigo-950 via-purple-800 to-teal-700',
+    badgeClass: 'bg-amber-100 text-amber-950 border border-amber-400',
+    match: (_s, _a, ex) => ex.studyCount === 0,
+  },
 ];
+
+function countSsWeeks(rec: MemberMonthRecord | undefined, weeks: { weekKey: string }[]): number {
+  if (!rec?.sabbathSchool) return 0;
+  let c = 0;
+  weeks.forEach((w) => {
+    if (rec.sabbathSchool?.[w.weekKey]) c += 1;
+  });
+  return c;
+}
 
 export const MissionView: React.FC<MissionViewProps> = ({
   scope,
   initialBucket,
   requestedBucket,
 }) => {
-  const { monthKey, scopedHierarchy, fullHierarchy, recordsByMember, academiesByMember } = useCare();
+  const { careUser, monthKey, scopedHierarchy, fullHierarchy, recordsByMember, academiesByMember } = useCare();
+  const [studyCountsByMember, setStudyCountsByMember] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!careUser || careUser.status === 'inactive') return;
+    const unsub = onSnapshot(
+      collection(db, 'studies'),
+      (snap) => {
+        const counts: Record<string, number> = {};
+        snap.docs.forEach((d) => {
+          const mid = (d.data() as { memberId?: string }).memberId;
+          if (mid) counts[mid] = (counts[mid] || 0) + 1;
+        });
+        setStudyCountsByMember(counts);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [careUser]);
+
   const [selectedBucketId, setSelectedBucketId] = useState<string>(initialBucket || '0w');
   React.useEffect(() => {
     if (requestedBucket?.id) setSelectedBucketId(requestedBucket.id);
@@ -164,17 +215,24 @@ export const MissionView: React.FC<MissionViewProps> = ({
 
   const memberStats = useMemo(() => {
     const members = filterMembersByScope(scopedHierarchy.members, scope);
-    return members.map((member) => ({
-      member,
-      stats: computeMemberStats(recordsByMember[member.id], weeks, daysInMonth),
-      academy: computeAcademySummary(academiesByMember[member.id]),
-    }));
-  }, [scopedHierarchy.members, scope, recordsByMember, academiesByMember, weeks, daysInMonth]);
+    return members.map((member) => {
+      const rec = recordsByMember[member.id];
+      return {
+        member,
+        stats: computeMemberStats(rec, weeks, daysInMonth),
+        academy: computeAcademySummary(academiesByMember[member.id]),
+        extra: {
+          ssWeeks: countSsWeeks(rec, weeks),
+          studyCount: studyCountsByMember[member.id] || 0,
+        },
+      };
+    });
+  }, [scopedHierarchy.members, scope, recordsByMember, academiesByMember, weeks, daysInMonth, studyCountsByMember]);
 
   const bucketCounts = useMemo(() => {
     const map: Record<string, number> = {};
     MISSION_BUCKETS.forEach((b) => {
-      map[b.id] = memberStats.filter((x) => b.match(x.stats, x.academy)).length;
+      map[b.id] = memberStats.filter((x) => b.match(x.stats, x.academy, x.extra)).length;
     });
     return map;
   }, [memberStats]);
@@ -183,7 +241,7 @@ export const MissionView: React.FC<MissionViewProps> = ({
     MISSION_BUCKETS.find((b) => b.id === selectedBucketId) || MISSION_BUCKETS[0];
 
   const activeList = useMemo(() => {
-    let list = memberStats.filter((x) => activeBucket.match(x.stats, x.academy));
+    let list = memberStats.filter((x) => activeBucket.match(x.stats, x.academy, x.extra));
     if (search.trim()) {
       list = list.filter(({ member }) => memberMatchesSearch(member, search, fullHierarchy));
     }
@@ -210,7 +268,7 @@ export const MissionView: React.FC<MissionViewProps> = ({
   const pagination = usePagination(activeList, 50, missionResetKey);
 
   const bucketFilterOptions = useMemo(() => {
-    const base = memberStats.filter((x) => activeBucket.match(x.stats, x.academy));
+    const base = memberStats.filter((x) => activeBucket.match(x.stats, x.academy, x.extra));
     const ages = new Set<string>();
     const groups = new Set<string>();
     const units = new Set<string>();
@@ -261,8 +319,8 @@ export const MissionView: React.FC<MissionViewProps> = ({
         <ViewModeBar value={viewMode} onChange={setViewMode} />
       </div>
 
-      {/* Mission Category Cards (Compact balanced grid: 7 + 6 on PC!) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-1.5">
+      {/* Mission Category Cards (Compact balanced grid: 3 rows of 5 on PC!) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
         {MISSION_BUCKETS.map((b) => {
           const isSelected = b.id === activeBucket.id;
           const count = bucketCounts[b.id] ?? 0;

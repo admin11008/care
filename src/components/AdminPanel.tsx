@@ -280,6 +280,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
   const [appointingUid, setAppointingUid] = useState<string | null>(null);
   const [expandedUserUid, setExpandedUserUid] = useState<string | null>(null);
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'pending' | 'member' | 'staff'>('all');
+  const [userSortBy, setUserSortBy] = useState<'name_asc' | 'name_desc' | 'active_desc' | 'joined_desc' | 'role'>('name_asc');
   const [userSearch, setUserSearch] = useState('');
   const [assignLevel, setAssignLevel] = useState<HierarchyLevel>('unit');
   const [assignProjId, setAssignProjId] = useState<string>('');
@@ -1107,13 +1108,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                     </button>
                   ))}
                 </div>
-                <input
-                  type="text"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="Search user, email or member..."
-                  className="sm:w-60 px-3 py-1.5 rounded-xl bg-white border border-purple-200 focus:border-purple-500 outline-none text-xs font-semibold text-indigo-950"
-                />
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <CuteSelect
+                    value={userSortBy}
+                    onChange={(v) =>
+                      setUserSortBy(
+                        v as 'name_asc' | 'name_desc' | 'active_desc' | 'joined_desc' | 'role'
+                      )
+                    }
+                    tone="violet"
+                    size="xs"
+                    menuTitle="Sort Users"
+                    options={[
+                      { value: 'name_asc', label: 'Name A → Z' },
+                      { value: 'name_desc', label: 'Name Z → A' },
+                      { value: 'active_desc', label: 'Last Active' },
+                      { value: 'joined_desc', label: 'Newest Joined' },
+                      { value: 'role', label: 'Role Order' },
+                    ]}
+                  />
+                  <input
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="Search user, email or member..."
+                    className="sm:w-56 px-3 py-1.5 rounded-xl bg-white border border-purple-200 focus:border-purple-500 outline-none text-xs font-semibold text-indigo-950"
+                  />
+                </div>
               </div>
             );
           })()}
@@ -1137,6 +1158,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                 (u.email || '').toLowerCase().includes(q) ||
                 linkedName.toLowerCase().includes(q)
               );
+            })
+            .sort((a, b) => {
+              const nameOf = (x: CareUser) =>
+                ((x.linkedMemberId
+                  ? activeMembers.find((m) => m.id === x.linkedMemberId)?.name
+                  : '') ||
+                  x.linkedMemberName ||
+                  x.displayName ||
+                  x.email ||
+                  '').trim();
+              if (userSortBy === 'name_desc') {
+                return nameOf(b).localeCompare(nameOf(a), undefined, { sensitivity: 'base' });
+              }
+              if (userSortBy === 'active_desc') {
+                return (b.lastActiveAt || 0) - (a.lastActiveAt || 0);
+              }
+              if (userSortBy === 'joined_desc') {
+                return (b.createdAt || 0) - (a.createdAt || 0);
+              }
+              if (userSortBy === 'role') {
+                const rank: Record<CareUser['role'], number> = {
+                  admin: 0,
+                  leader: 1,
+                  member: 2,
+                  pending: 3,
+                };
+                return (
+                  (rank[a.role] ?? 9) - (rank[b.role] ?? 9) ||
+                  nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: 'base' })
+                );
+              }
+              return nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: 'base' });
             })
             .map((u) => {
             const isSelf = u.uid === careUser.uid;

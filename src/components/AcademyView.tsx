@@ -129,7 +129,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
   const sections = mode === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
   const targetCategory: CategoryTargetKey = mode === 'elohim' ? 'elohim' : 'preaching_academy';
   const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
-  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || 'p0');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || 'p25');
   const targetsByMember = useCategoryTargets(targetCategory, monthKey, careUser);
 
   useEffect(() => {

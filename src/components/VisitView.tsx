@@ -64,7 +64,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
   const isAdmin = careUser?.role === 'admin';
   const tagsVisible = useHierarchyTagsVisible();
   const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
-  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || 'v0');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || 'v1');
   const targetsByMember = useCategoryTargets('visit', monthKey, careUser);
 
   useEffect(() => {

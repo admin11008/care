@@ -519,7 +519,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope, requested
             <Crosshair className="w-3.5 h-3.5" />
             Focus
             <span className="px-1.5 py-0.5 rounded-full bg-amber-300/90 text-indigo-950 text-[9px] font-black leading-none">
-              1–4W
+              For 1–4W
             </span>
           </button>
           <button
@@ -549,10 +549,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope, requested
           <div className="flex items-center gap-1 flex-wrap">
             {(
               [
-                ['1w', '1W'],
-                ['2w', '2W'],
-                ['3w', '3W'],
-                ['4w', '4W+'],
+                ['1w', 'For 1W'],
+                ['2w', 'For 2W'],
+                ['3w', 'For 3W'],
+                ['4w', 'For 4W'],
               ] as [AttendanceFocusBucket, string][]
             ).map(([fb, lbl]) => (
               <button

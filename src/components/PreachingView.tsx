@@ -80,7 +80,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope, requestedSu
   const isAdmin = careUser?.role === 'admin';
   const tagsVisible = useHierarchyTagsVisible();
   const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
-  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || '0d');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || '1_4');
   const targetsByMember = useCategoryTargets('preaching', monthKey, careUser);
 
   useEffect(() => {

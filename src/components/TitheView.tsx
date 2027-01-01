@@ -46,7 +46,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope, requestedSubView })
   const isAdmin = careUser?.role === 'admin';
   const tagsVisible = useHierarchyTagsVisible();
   const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
-  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || '0w');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || '1w');
   const targetsByMember = useCategoryTargets('tithe', monthKey, careUser);
 
   useEffect(() => {

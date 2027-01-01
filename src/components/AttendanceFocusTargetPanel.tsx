@@ -57,43 +57,43 @@ const FOCUS_BUCKETS: {
 }[] = [
   {
     id: '1w',
-    label: '1 Worship',
-    short: '1W',
-    sublabel: 'Total = 1 this month',
+    label: 'For 1 Worship',
+    short: 'For 1W',
+    sublabel: 'Currently 0 this month',
     activeCls: 'from-rose-600 to-amber-600 border-amber-300 text-white',
     badgeCls: 'bg-rose-100 border-rose-400 text-rose-900',
     borderCls: 'border-l-rose-500',
-    match: (t) => t === 1,
+    match: (t) => t === 0,
   },
   {
     id: '2w',
-    label: '2 Worship',
-    short: '2W',
-    sublabel: 'Total = 2 this month',
+    label: 'For 2 Worship',
+    short: 'For 2W',
+    sublabel: 'Currently 1 this month',
     activeCls: 'from-amber-600 to-yellow-600 border-amber-200 text-white',
     badgeCls: 'bg-amber-100 border-amber-400 text-amber-900',
     borderCls: 'border-l-amber-500',
-    match: (t) => t === 2,
+    match: (t) => t === 1,
   },
   {
     id: '3w',
-    label: '3 Worship',
-    short: '3W',
-    sublabel: 'Total = 3 this month',
+    label: 'For 3 Worship',
+    short: 'For 3W',
+    sublabel: 'Currently 2 this month',
     activeCls: 'from-sky-600 to-indigo-700 border-amber-300 text-white',
     badgeCls: 'bg-sky-100 border-sky-400 text-sky-900',
     borderCls: 'border-l-sky-500',
-    match: (t) => t === 3,
+    match: (t) => t === 2,
   },
   {
     id: '4w',
-    label: '4 Worship',
-    short: '4W+',
-    sublabel: 'Total 4+ this month',
+    label: 'For 4 Worship',
+    short: 'For 4W',
+    sublabel: 'Currently 3 this month',
     activeCls: 'from-violet-700 via-purple-700 to-emerald-600 border-amber-300 text-white',
     badgeCls: 'bg-emerald-100 border-emerald-500 text-emerald-900',
     borderCls: 'border-l-emerald-500',
-    match: (t) => t >= 4,
+    match: (t) => t === 3,
   },
 ];
 
@@ -134,8 +134,8 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
     window.setTimeout(() => setNoticeMsg((c) => (c === msg ? null : c)), 2500);
   };
 
-  const zeroCount = useMemo(
-    () => rows.filter((r) => r.stats.attendanceTotal === 0).length,
+  const fourPlusDoneCount = useMemo(
+    () => rows.filter((r) => r.stats.attendanceTotal >= 4).length,
     [rows]
   );
 
@@ -148,10 +148,10 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
     };
     rows.forEach((r) => {
       const t = r.stats.attendanceTotal;
-      if (t === 1) counts['1w'] += 1;
-      else if (t === 2) counts['2w'] += 1;
-      else if (t === 3) counts['3w'] += 1;
-      else if (t >= 4) counts['4w'] += 1;
+      if (t === 0) counts['1w'] += 1;
+      else if (t === 1) counts['2w'] += 1;
+      else if (t === 2) counts['3w'] += 1;
+      else if (t === 3) counts['4w'] += 1;
     });
     return counts;
   }, [rows]);
@@ -209,7 +209,7 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
     try {
       const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
       const suggestedGoal =
-        bucket === '1w' ? 2 : bucket === '2w' ? 3 : 4;
+        bucket === '1w' ? 1 : bucket === '2w' ? 2 : bucket === '3w' ? 3 : 4;
       await batchAddAttendanceTargets(
         monthKey,
         toAdd.map((r) => r.member),
@@ -247,8 +247,8 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
                 </span>
               </h3>
               <p className="text-[11px] font-bold text-slate-600">
-                Automatic from this month&apos;s Attendance Total ({rows.length} members · 0W:{' '}
-                <strong className="text-rose-700">{zeroCount}</strong>)
+                Automatic from this month&apos;s Attendance Total ({rows.length} members · 4W+ done:{' '}
+                <strong className="text-emerald-700">{fourPlusDoneCount}</strong>)
               </p>
             </div>
           </div>

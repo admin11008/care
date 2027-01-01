@@ -156,7 +156,7 @@ export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope, req
     effectiveInputRule,
   } = useCare();
   const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
-  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || '0w');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || '1w');
   const targetsByMember = useCategoryTargets('sabbath_school', monthKey, careUser);
 
   useEffect(() => {

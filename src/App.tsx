@@ -519,10 +519,10 @@ export function App() {
                 onSelect: () => jumpToAttendance('focus', curFocusBucket),
                 children: (
                   [
-                    ['1w', '1 Worship', 'Total = 1'],
-                    ['2w', '2 Worship', 'Total = 2'],
-                    ['3w', '3 Worship', 'Total = 3'],
-                    ['4w', '4 Worship', 'Total 4+'],
+                    ['1w', 'For 1 Worship', 'Currently 0'],
+                    ['2w', 'For 2 Worship', 'Currently 1'],
+                    ['3w', 'For 3 Worship', 'Currently 2'],
+                    ['4w', 'For 4 Worship', 'Currently 3'],
                   ] as [AttendanceFocusBucket, string, string][]
                 ).map(([fb, lbl, sub]) => ({
                   id: `att_focus_${fb}`,
@@ -959,6 +959,7 @@ export function App() {
       {/* Desktop Dropdown Menu & Mobile Bottom Sheet for ALL Tabs */}
       {openDesktopMenu && (
         <DesktopTabPopover
+          key={openDesktopMenu.tab}
           open={true}
           anchorRect={openDesktopMenu.rect}
           title={navItems.find((n) => n.id === openDesktopMenu.tab)?.label || 'Menu'}

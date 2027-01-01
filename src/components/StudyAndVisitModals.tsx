@@ -547,7 +547,7 @@ export const AddToTargetModal: React.FC<{
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop">
+      <div className="w-full max-w-md max-h-[92dvh] flex flex-col rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop">
         <div className="px-4 py-3 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 border-b-2 border-amber-400 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Target className="w-4 h-4 text-amber-300 shrink-0" />
@@ -565,7 +565,7 @@ export const AddToTargetModal: React.FC<{
           </button>
         </div>
 
-        <div className="p-4 space-y-3">
+        <div className="p-4 space-y-3 overflow-y-auto flex-1">
           <div className="space-y-1.5">
             <label className="text-[10px] font-extrabold uppercase text-indigo-900 block">
               Where to Add? (Select Week or Selected Days)
@@ -690,10 +690,29 @@ export const TargetVisitModal: React.FC<{
   const [visitor3, setVisitor3] = useState(existing?.visitor3 || '');
   const [unityVisit, setUnityVisit] = useState(Boolean(existing?.unityVisit));
   const [subject, setSubject] = useState(existing?.subject || '');
+  const [studyKey, setStudyKey] = useState(existing?.studySubjectKey || '');
+  const [studyLabel, setStudyLabel] = useState(existing?.studySubjectLabel || '');
+  const [studyCat, setStudyCat] = useState(existing?.studyCategory || '');
+  const [studySec, setStudySec] = useState(existing?.studySectionLabel || '');
+  const [studyDate, setStudyDate] = useState(existing?.studyDate || taskDate || '');
+  const [studyPreacher, setStudyPreacher] = useState(existing?.studyPreacherName || '');
+  const [linkedStudyId, setLinkedStudyId] = useState(existing?.linkedStudyId || '');
+  const [studyModalOpen, setStudyModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const missing: string[] = [];
+  if (!visitor1.trim() && !visitor2.trim() && !visitor3.trim() && !unityVisit) {
+    missing.push('1 Visitor or Unity Visit');
+  }
+  if (!studyKey.trim() && !studyLabel.trim()) {
+    missing.push('Subject');
+  }
+  if (!subject.trim()) {
+    missing.push('Notes');
+  }
 
   const switchWeek = (nextWk: string) => {
     setWeekKey(nextWk);
@@ -703,10 +722,22 @@ export const TargetVisitModal: React.FC<{
     setVisitor3(e?.visitor3 || '');
     setUnityVisit(Boolean(e?.unityVisit));
     setSubject(e?.subject || '');
+    setStudyKey(e?.studySubjectKey || '');
+    setStudyLabel(e?.studySubjectLabel || '');
+    setStudyCat(e?.studyCategory || '');
+    setStudySec(e?.studySectionLabel || '');
+    setStudyDate(e?.studyDate || taskDate || '');
+    setStudyPreacher(e?.studyPreacherName || '');
+    setLinkedStudyId(e?.linkedStudyId || '');
+    setError(null);
   };
 
   const handleSave = async () => {
     setError(null);
+    if (missing.length > 0) {
+      setError(`Required to save: ${missing.join(' · ')}`);
+      return;
+    }
     setSaving(true);
     try {
       const entry: VisitWeekEntry = {
@@ -715,7 +746,13 @@ export const TargetVisitModal: React.FC<{
         visitor3: visitor3.trim(),
         unityVisit,
         subject: subject.trim(),
-        savedAt: Date.now(),
+        studySubjectKey: studyKey || undefined,
+        studySubjectLabel: studyLabel || undefined,
+        studyCategory: studyCat || undefined,
+        studySectionLabel: studySec || undefined,
+        studyDate: studyDate || undefined,
+        studyPreacherName: studyPreacher || undefined,
+        linkedStudyId: linkedStudyId || undefined,
       };
       await saveVisitWeek(monthKey, member, weekKey, entry, careUser);
       await onSaved(weekKey);
@@ -734,7 +771,7 @@ export const TargetVisitModal: React.FC<{
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop">
+      <div className="w-full max-w-md max-h-[92dvh] flex flex-col rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop">
         <div className="px-4 py-3 bg-gradient-to-r from-rose-800 via-pink-700 to-purple-900 border-b-2 border-amber-400 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Home className="w-4 h-4 text-amber-300 shrink-0" />
@@ -752,7 +789,7 @@ export const TargetVisitModal: React.FC<{
           </button>
         </div>
 
-        <div className="p-4 space-y-3">
+        <div className="p-4 space-y-3 overflow-y-auto flex-1">
           {error && (
             <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-300 rounded-xl px-3 py-2">
               {error}
@@ -841,18 +878,83 @@ export const TargetVisitModal: React.FC<{
           </button>
 
           <div>
+            <label className="text-[10px] font-extrabold uppercase text-indigo-800 block mb-1">
+              Subject (Required · Updates Study Live!)
+            </label>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setStudyModalOpen(true)}
+                className={`flex-1 min-w-0 px-3 py-2 rounded-xl border text-left flex items-center gap-1.5 cursor-pointer ${
+                  studyLabel
+                    ? 'bg-indigo-50 border-indigo-300 text-indigo-950'
+                    : 'bg-purple-50/40 border-purple-300 text-slate-500 hover:border-amber-400'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span className="text-xs font-bold truncate flex-1">
+                  {studyLabel ? (
+                    <>
+                      {linkedStudyId && (
+                        <span className="px-1 py-0.5 rounded bg-emerald-100 border border-emerald-400 text-emerald-900 text-[9px] font-black mr-1">
+                          ✓ Study
+                        </span>
+                      )}
+                      {studySec && (
+                        <span className="px-1 py-0.5 rounded bg-indigo-200/80 text-indigo-950 text-[9px] font-black mr-1">
+                          {studySec}
+                        </span>
+                      )}
+                      {studyLabel}
+                    </>
+                  ) : (
+                    'Select Subject, Date & Preacher...'
+                  )}
+                </span>
+              </button>
+              {studyKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudyKey('');
+                    setStudyLabel('');
+                    setStudyCat('');
+                    setStudySec('');
+                    setStudyDate(taskDate || '');
+                    setStudyPreacher('');
+                    setLinkedStudyId('');
+                  }}
+                  className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 cursor-pointer shrink-0"
+                  title="Clear subject"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div>
             <label className="text-[10px] font-extrabold uppercase text-slate-600 block mb-1">
-              Subject / Visit Note
+              Notes (Required)
             </label>
             <textarea
               rows={2}
               maxLength={300}
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Write visit summary / topic..."
+              onChange={(e) => {
+                setSubject(e.target.value);
+                setError(null);
+              }}
+              placeholder="Write visit notes / summary..."
               className="w-full px-3 py-2 rounded-xl bg-white border border-purple-300 text-xs font-semibold outline-none focus:border-amber-500 resize-none"
             />
           </div>
+
+          {missing.length > 0 && (
+            <p className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 rounded-xl px-3 py-1.5 text-center">
+              Required to save: {missing.join(' · ')}
+            </p>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
@@ -866,13 +968,42 @@ export const TargetVisitModal: React.FC<{
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="care-btn-primary px-5 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+              className={`px-5 py-2 rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50 ${
+                missing.length > 0
+                  ? 'bg-amber-100 border border-amber-400 text-amber-950'
+                  : 'care-btn-primary text-white'
+              }`}
             >
               {saving ? 'Saving...' : 'Save Visit & Mark Done'}
             </button>
           </div>
         </div>
       </div>
+
+      {studyModalOpen && (
+        <TargetStudyModal
+          open={true}
+          member={member}
+          defaultDate={studyDate || taskDate || undefined}
+          defaultSubjectKey={studyKey || undefined}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          source="target"
+          subtitle={`${weekKey} · Updates BOTH Input → Study & this Visit`}
+          confirmLabel="Save Study & Link Visit"
+          onSaved={async (newStudyId, saved) => {
+            setStudyKey(saved?.subjectKey || studyKey);
+            setStudyLabel(saved?.subjectLabel || studyLabel);
+            setStudyCat(saved?.academy || studyCat);
+            setStudySec(saved?.sectionLabel || studySec);
+            setStudyDate(saved?.date || studyDate);
+            setStudyPreacher(saved?.preacherName || studyPreacher);
+            setLinkedStudyId(newStudyId);
+            setError(null);
+          }}
+          onClose={() => setStudyModalOpen(false)}
+        />
+      )}
     </div>,
     document.body
   );

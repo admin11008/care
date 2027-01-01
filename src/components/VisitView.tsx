@@ -686,9 +686,40 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
     subject !== initSubject ||
     studyKey !== initStudyKey;
 
+  const getMissingParts = (
+    cv1: string,
+    cv2: string,
+    cv3: string,
+    cUnity: boolean,
+    cStudyKey: string,
+    cStudyLabel: string,
+    cNotes: string
+  ): string[] => {
+    const missing: string[] = [];
+    if (!cv1.trim() && !cv2.trim() && !cv3.trim() && !cUnity) {
+      missing.push('1 Visitor or Unity Visit');
+    }
+    if (!cStudyKey.trim() && !cStudyLabel.trim()) {
+      missing.push('Subject');
+    }
+    if (!cNotes.trim()) {
+      missing.push('Notes');
+    }
+    return missing;
+  };
+
+  const currentMissing = getMissingParts(v1, v2, v3, unity, studyKey, studyLabel, subject);
+  const currentComplete = currentMissing.length === 0;
+  const allCleared =
+    !v1.trim() && !v2.trim() && !v3.trim() && !unity && !studyKey.trim() && !studyLabel.trim() && !subject.trim();
+
   const handleSave = async () => {
-    setSaving(true);
     setSaveError(null);
+    if (!currentComplete && !allCleared) {
+      setSaveError(`Required to save: ${currentMissing.join(' · ')}`);
+      return;
+    }
+    setSaving(true);
     try {
       await onSave({
         visitor1: v1.trim(),
@@ -704,8 +735,12 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         studyPreacherName: studyPreacher || undefined,
         linkedStudyId: linkedStudyId || undefined,
       });
-      setJustSaved(true);
-      window.setTimeout(() => setJustSaved(false), 2000);
+      if (currentComplete) {
+        setJustSaved(true);
+        window.setTimeout(() => setJustSaved(false), 2000);
+      } else {
+        setJustSaved(false);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Save failed';
       setSaveError(msg.replace('Firebase: ', ''));
@@ -714,15 +749,58 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
     }
   };
 
-  const savedLabel = initSavedAt
-    ? new Date(initSavedAt).toLocaleString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      })
-    : '';
+  const clearStampIfIncomplete = async (next: {
+    v1?: string;
+    v2?: string;
+    v3?: string;
+    unity?: boolean;
+    studyKey?: string;
+    studyLabel?: string;
+    studyCat?: string;
+    studySec?: string;
+    studyDate?: string;
+    studyPreacher?: string;
+    linkedStudyId?: string;
+    subject?: string;
+  }) => {
+    if (initSavedAt <= 0) return;
+    const nv1 = next.v1 ?? v1;
+    const nv2 = next.v2 ?? v2;
+    const nv3 = next.v3 ?? v3;
+    const nUnity = next.unity ?? unity;
+    const nKey = next.studyKey ?? studyKey;
+    const nLabel = next.studyLabel ?? studyLabel;
+    const nSub = next.subject ?? subject;
+    if (getMissingParts(nv1, nv2, nv3, nUnity, nKey, nLabel, nSub).length === 0) return;
+    setJustSaved(false);
+    try {
+      await onSave({
+        visitor1: nv1.trim(),
+        visitor2: nv2.trim(),
+        visitor3: nv3.trim(),
+        unityVisit: nUnity,
+        subject: nSub.trim(),
+        studySubjectKey: nKey || undefined,
+        studySubjectLabel: nLabel || undefined,
+        studyCategory: (next.studyCat ?? studyCat) || undefined,
+        studySectionLabel: (next.studySec ?? studySec) || undefined,
+        studyDate: (next.studyDate ?? studyDate) || undefined,
+        studyPreacherName: (next.studyPreacher ?? studyPreacher) || undefined,
+        linkedStudyId: (next.linkedStudyId ?? linkedStudyId) || undefined,
+      });
+    } catch {}
+  };
+
+  const savedLabel =
+    initSavedAt > 0 && currentComplete
+      ? new Date(initSavedAt).toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        })
+      : '';
 
   return (
     <div className={`rounded-xl bg-white border border-purple-100 p-2 space-y-1.5 ${locked ? 'opacity-65' : ''}`} title={locked ? lockReason : undefined}>
@@ -737,7 +815,12 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           <MemberSearchPicker
             value={v1}
             disabled={locked}
-            onSelect={(m) => setV1(m ? m.name : '')}
+            onSelect={(m) => {
+              const next = m ? m.name : '';
+              setV1(next);
+              setSaveError(null);
+              if (!next) void clearStampIfIncomplete({ v1: next });
+            }}
             members={mainZionMembers}
             hierarchy={hierarchy}
             tone="pink"
@@ -746,7 +829,12 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           <MemberSearchPicker
             value={v2}
             disabled={locked}
-            onSelect={(m) => setV2(m ? m.name : '')}
+            onSelect={(m) => {
+              const next = m ? m.name : '';
+              setV2(next);
+              setSaveError(null);
+              if (!next) void clearStampIfIncomplete({ v2: next });
+            }}
             members={mainZionMembers}
             hierarchy={hierarchy}
             tone="violet"
@@ -755,7 +843,12 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
           <MemberSearchPicker
             value={v3}
             disabled={locked}
-            onSelect={(m) => setV3(m ? m.name : '')}
+            onSelect={(m) => {
+              const next = m ? m.name : '';
+              setV3(next);
+              setSaveError(null);
+              if (!next) void clearStampIfIncomplete({ v3: next });
+            }}
             members={mainZionMembers}
             hierarchy={hierarchy}
             tone="sky"
@@ -767,7 +860,13 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         <button
           type="button"
           disabled={locked}
-          onClick={() => !locked && setUnity((u) => !u)}
+          onClick={() => {
+            if (locked) return;
+            const next = !unity;
+            setUnity(next);
+            setSaveError(null);
+            if (!next) void clearStampIfIncomplete({ unity: next });
+          }}
           className={`flex flex-col items-center justify-center px-2 py-2 rounded-xl border-2 transition-all shrink-0 w-[62px] ${
             locked ? 'cursor-not-allowed' : 'cursor-pointer'
           } ${
@@ -840,6 +939,16 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
               setStudyDate('');
               setStudyPreacher('');
               setLinkedStudyId('');
+              setSaveError(null);
+              void clearStampIfIncomplete({
+                studyKey: '',
+                studyLabel: '',
+                studyCat: '',
+                studySec: '',
+                studyDate: '',
+                studyPreacher: '',
+                linkedStudyId: '',
+              });
             }}
             className="p-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 cursor-pointer shrink-0"
             title="Clear subject"
@@ -875,6 +984,7 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
             setStudyPreacher(nextPreacher);
             setLinkedStudyId(newStudyId);
             // Auto-save Visit week immediately so both Visit & Study stay 100% synced!
+            // saveVisitWeek only sets savedAt when Visitor/Unity + Subject + Notes are all filled.
             await onSave({
               visitor1: v1.trim(),
               visitor2: v2.trim(),
@@ -889,8 +999,13 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
               studyPreacherName: nextPreacher || undefined,
               linkedStudyId: newStudyId,
             });
-            setJustSaved(true);
-            window.setTimeout(() => setJustSaved(false), 2000);
+            setSaveError(null);
+            if (getMissingParts(v1, v2, v3, unity, nextKey, nextLabel, subject).length === 0) {
+              setJustSaved(true);
+              window.setTimeout(() => setJustSaved(false), 2000);
+            } else {
+              setJustSaved(false);
+            }
           }}
           onClose={() => setStudyPickerOpen(false)}
         />
@@ -973,7 +1088,11 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                       type="button"
                       onClick={() => {
                         setSubject(subjectDraft);
+                        setSaveError(null);
                         setSubjectModalOpen(false);
+                        if (!subjectDraft.trim()) {
+                          void clearStampIfIncomplete({ subject: subjectDraft });
+                        }
                       }}
                       className="px-4 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 border border-purple-300 text-violet-900 text-xs font-extrabold cursor-pointer"
                     >
@@ -984,6 +1103,31 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                       disabled={saving}
                       onClick={async () => {
                         setSubject(subjectDraft);
+                        const missing = getMissingParts(
+                          v1,
+                          v2,
+                          v3,
+                          unity,
+                          studyKey,
+                          studyLabel,
+                          subjectDraft
+                        );
+                        const cleared =
+                          !v1.trim() &&
+                          !v2.trim() &&
+                          !v3.trim() &&
+                          !unity &&
+                          !studyKey.trim() &&
+                          !studyLabel.trim() &&
+                          !subjectDraft.trim();
+                        if (missing.length > 0 && !cleared) {
+                          if (!subjectDraft.trim() && initSavedAt > 0) {
+                            await clearStampIfIncomplete({ subject: subjectDraft });
+                          }
+                          setSaveError(`Required to save: ${missing.join(' · ')}`);
+                          setSubjectModalOpen(false);
+                          return;
+                        }
                         setSaving(true);
                         setSaveError(null);
                         try {
@@ -1001,8 +1145,12 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                             studyPreacherName: studyPreacher || undefined,
                             linkedStudyId: linkedStudyId || undefined,
                           });
-                          setJustSaved(true);
-                          window.setTimeout(() => setJustSaved(false), 2000);
+                          if (missing.length === 0) {
+                            setJustSaved(true);
+                            window.setTimeout(() => setJustSaved(false), 2000);
+                          } else {
+                            setJustSaved(false);
+                          }
                           setSubjectModalOpen(false);
                         } catch (err: unknown) {
                           const msg = err instanceof Error ? err.message : 'Save failed';
@@ -1034,6 +1182,8 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         } ${
           justSaved
             ? 'bg-emerald-500 text-white'
+            : !currentComplete && !allCleared
+            ? 'bg-amber-100 border border-amber-400 text-amber-950'
             : isDirty
             ? 'bg-gradient-to-r from-rose-500 to-violet-500 text-white shadow-xs'
             : 'bg-purple-100 border border-purple-300 text-violet-800 hover:bg-purple-200'
@@ -1052,6 +1202,11 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
 
       {saveError && (
         <p className="text-[10px] font-extrabold text-rose-700 break-words">{saveError}</p>
+      )}
+      {!saveError && !currentComplete && !allCleared && (
+        <p className="text-[9px] font-bold text-amber-800 text-center">
+          Need: {currentMissing.join(' · ')}
+        </p>
       )}
       {!saveError && savedLabel && (
         <p className="text-[10px] font-bold text-emerald-700 text-center">✓ Saved · {savedLabel}</p>

@@ -719,6 +719,24 @@ export async function saveVisitWeek(
 ): Promise<void> {
   const recId = `${monthKey}_${member.id}`;
   const recRef = doc(db, 'records', recId);
+  const v1 = String(entry.visitor1 || '').trim();
+  const v2 = String(entry.visitor2 || '').trim();
+  const v3 = String(entry.visitor3 || '').trim();
+  const unity = Boolean(entry.unityVisit);
+  const notes = String(entry.subject || '').trim();
+  const sKey = String(entry.studySubjectKey || '').trim().slice(0, 64);
+  const sLabel = String(entry.studySubjectLabel || '').trim().slice(0, 240);
+  const sCat = String(entry.studyCategory || '').trim().slice(0, 64);
+  const sSec = String(entry.studySectionLabel || '').trim().slice(0, 120);
+  const sDate = String(entry.studyDate || '').trim().slice(0, 10);
+  const sPreacher = String(entry.studyPreacherName || '').trim().slice(0, 120);
+  const sStudyId = String(entry.linkedStudyId || '').trim().slice(0, 128);
+
+  const isComplete =
+    (Boolean(v1 || v2 || v3 || unity)) &&
+    Boolean(sKey || sLabel) &&
+    Boolean(notes);
+
   await setDoc(
     recRef,
     {
@@ -732,19 +750,22 @@ export async function saveVisitWeek(
       unitId: member.unitId,
       visits: {
         [weekKey]: {
-          visitor1: String(entry.visitor1 || '').trim(),
-          visitor2: String(entry.visitor2 || '').trim(),
-          visitor3: String(entry.visitor3 || '').trim(),
-          unityVisit: Boolean(entry.unityVisit),
-          subject: String(entry.subject || '').trim(),
-          ...(entry.studySubjectKey ? { studySubjectKey: String(entry.studySubjectKey).slice(0, 64) } : {}),
-          ...(entry.studySubjectLabel ? { studySubjectLabel: String(entry.studySubjectLabel).slice(0, 240) } : {}),
-          ...(entry.studyCategory ? { studyCategory: String(entry.studyCategory).slice(0, 64) } : {}),
-          ...(entry.studySectionLabel ? { studySectionLabel: String(entry.studySectionLabel).slice(0, 120) } : {}),
-          ...(entry.studyDate ? { studyDate: String(entry.studyDate).slice(0, 10) } : {}),
-          ...(entry.studyPreacherName ? { studyPreacherName: String(entry.studyPreacherName).slice(0, 120) } : {}),
-          ...(entry.linkedStudyId ? { linkedStudyId: String(entry.linkedStudyId).slice(0, 128) } : {}),
-          savedAt: Date.now(),
+          visitor1: v1,
+          visitor2: v2,
+          visitor3: v3,
+          unityVisit: unity,
+          subject: notes,
+          // Always write explicit strings so Firestore merge:true actually clears removed fields
+          studySubjectKey: sKey,
+          studySubjectLabel: sLabel,
+          studyCategory: sCat,
+          studySectionLabel: sSec,
+          studyDate: sDate,
+          studyPreacherName: sPreacher,
+          linkedStudyId: sStudyId,
+          // Only stamp savedAt when ALL required Visit fields are complete!
+          // Removing any required field automatically clears the stamp (0).
+          savedAt: isComplete ? Date.now() : 0,
         },
       },
       updatedAt: Date.now(),

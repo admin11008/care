@@ -11,7 +11,12 @@ import type {
   HierarchyState,
   Member,
   TargetPeriod,
+  TargetTaskItem,
 } from '../types/care';
+import {
+  AddToTargetModal,
+  TargetTasksSection,
+} from './StudyAndVisitModals';
 import {
   batchAddCategoryTargets,
   removeCategoryTarget,
@@ -614,6 +619,12 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const [addPopup, setAddPopup] = useState<{
+    mode: 'single' | 'bulk';
+    member?: Member;
+    defaultGoal: number;
+    title: string;
+  } | null>(null);
 
   const showNotice = (msg: string) => {
     setNoticeMsg(msg);
@@ -646,32 +657,29 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
   const handleToggleTarget = async (row: CategoryFocusMemberRow) => {
     if (!careUser) return;
     setErrorMsg(null);
-    setBusyId(row.member.id);
-    try {
-      const existing = targetsByMember[row.member.id];
-      if (existing) {
+    const existing = targetsByMember[row.member.id];
+    if (existing) {
+      setBusyId(row.member.id);
+      try {
         await removeCategoryTarget(category, monthKey, row.member.id);
         showNotice(`Removed ${row.member.name} from Target`);
-      } else {
-        await saveCategoryTarget(
-          category,
-          monthKey,
-          row.member,
-          { note: '', goalValue: cfg.suggestedGoalForBucket(activeMeta.id) },
-          careUser,
-          true
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'Could not update Target list. Please check connection & Firestore rules.'
         );
-        showNotice(`Added ${row.member.name} to Target`);
+      } finally {
+        setBusyId(null);
       }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not update Target list. Please check connection & Firestore rules.'
-      );
-    } finally {
-      setBusyId(null);
+      return;
     }
+    setAddPopup({
+      mode: 'single',
+      member: row.member,
+      defaultGoal: cfg.suggestedGoalForBucket(activeMeta.id),
+      title: `Add ${row.member.name} to ${cfg.title} Target`,
+    });
   };
 
   const handleAddAllVisible = async () => {
@@ -681,28 +689,73 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
       showNotice('All visible members are already in Target');
       return;
     }
+    setAddPopup({
+      mode: 'bulk',
+      defaultGoal: cfg.suggestedGoalForBucket(activeMeta.id),
+      title: `Add ${toAdd.length} Member(s) to ${cfg.title} Target`,
+    });
+  };
+
+  const handleConfirmAddPopup = async (payload: {
+    period: TargetPeriod;
+    weekKey: string;
+    startDate: string;
+    endDate: string;
+    goal: number;
+    note: string;
+  }) => {
+    if (!careUser || !addPopup) return;
     setErrorMsg(null);
-    setBulkBusy(true);
-    try {
-      const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
-      await batchAddCategoryTargets(
-        category,
-        monthKey,
-        toAdd.map((r) => r.member),
-        '',
-        cfg.suggestedGoalForBucket(activeMeta.id),
-        careUser,
-        existingIds
-      );
-      showNotice(`Added ${toAdd.length} member(s) to Target`);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not add members to Target. Please check Firestore rules.'
-      );
-    } finally {
-      setBulkBusy(false);
+    const periodSpec = {
+      period: payload.period,
+      weekKey: payload.weekKey,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+    };
+    if (addPopup.mode === 'single' && addPopup.member) {
+      setBusyId(addPopup.member.id);
+      try {
+        await saveCategoryTarget(
+          category,
+          monthKey,
+          addPopup.member,
+          { note: payload.note, goalValue: payload.goal, ...periodSpec },
+          careUser,
+          true
+        );
+        showNotice(`Added ${addPopup.member.name} to Target`);
+        setAddPopup(null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to add member to Target.');
+      } finally {
+        setBusyId(null);
+      }
+    } else {
+      const toAdd = filteredMembers.filter((r) => !targetsByMember[r.member.id]);
+      if (toAdd.length === 0) {
+        setAddPopup(null);
+        return;
+      }
+      setBulkBusy(true);
+      try {
+        const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
+        await batchAddCategoryTargets(
+          category,
+          monthKey,
+          toAdd.map((r) => r.member),
+          payload.note,
+          payload.goal,
+          careUser,
+          existingIds,
+          periodSpec
+        );
+        showNotice(`Added ${toAdd.length} member(s) to Target`);
+        setAddPopup(null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to add members to Target.');
+      } finally {
+        setBulkBusy(false);
+      }
     }
   };
 
@@ -926,6 +979,21 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
           )}
         </div>
       </div>
+
+      {addPopup && (
+        <AddToTargetModal
+          key={`${addPopup.mode}-${addPopup.member?.id || 'bulk'}`}
+          open={true}
+          title={addPopup.title}
+          monthKey={monthKey}
+          goalLabel={cfg.goalLabel}
+          goalOptions={cfg.goalOptions}
+          defaultGoal={addPopup.defaultGoal}
+          saving={bulkBusy || Boolean(addPopup.member && busyId === addPopup.member.id)}
+          onConfirm={handleConfirmAddPopup}
+          onClose={() => setAddPopup(null)}
+        />
+      )}
     </div>
   );
 };
@@ -1127,6 +1195,34 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to update target period.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUpdateTasks = async (
+    row: CategoryFocusMemberRow,
+    target: CategoryTargetEntry,
+    nextTasks: TargetTaskItem[]
+  ) => {
+    if (!careUser) return;
+    setErrorMsg(null);
+    setBusyId(row.member.id);
+    try {
+      await saveCategoryTarget(
+        category,
+        monthKey,
+        row.member,
+        {
+          note: draftNotes[row.member.id] ?? target.note ?? '',
+          goalValue: target.goalValue,
+          tasks: nextTasks,
+        },
+        careUser,
+        false
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update tasks.');
     } finally {
       setBusyId(null);
     }
@@ -1438,6 +1534,18 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
                     </div>
                   </div>
                 </div>
+
+                <TargetTasksSection
+                  member={member}
+                  monthKey={monthKey}
+                  targetWeekKey={target.weekKey}
+                  tasks={target.tasks || []}
+                  existingRecord={recordsByMember[member.id]}
+                  fullHierarchy={fullHierarchy}
+                  careUser={careUser}
+                  disabled={isBusy}
+                  onUpdateTasks={(nextTasks) => handleUpdateTasks(row, target, nextTasks)}
+                />
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">

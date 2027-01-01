@@ -8,7 +8,12 @@ import type {
   Member,
   MemberMonthRecord,
   TargetPeriod,
+  TargetTaskItem,
 } from '../types/care';
+import {
+  AddToTargetModal,
+  TargetTasksSection,
+} from './StudyAndVisitModals';
 import {
   batchAddAttendanceTargets,
   removeAttendanceTarget,
@@ -173,6 +178,12 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const [addPopup, setAddPopup] = useState<{
+    mode: 'single' | 'bulk';
+    member?: Member;
+    defaultGoal: number;
+    title: string;
+  } | null>(null);
 
   const showNotice = (msg: string) => {
     setNoticeMsg(msg);
@@ -214,32 +225,31 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
   const handleToggleTarget = async (row: AttendanceRowLite) => {
     if (!careUser) return;
     setErrorMsg(null);
-    setBusyId(row.member.id);
-    try {
-      const existing = targetsByMember[row.member.id];
-      if (existing) {
+    const existing = targetsByMember[row.member.id];
+    if (existing) {
+      setBusyId(row.member.id);
+      try {
         await removeAttendanceTarget(monthKey, row.member.id);
         showNotice(`Removed ${row.member.name} from Target`);
-      } else {
-        const nextGoal = Math.min(4, Math.max(1, row.stats.attendanceTotal + 1));
-        await saveAttendanceTarget(
-          monthKey,
-          row.member,
-          { note: '', goalWorship: nextGoal },
-          careUser,
-          true
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'Could not update Target list. Please check connection & Firestore rules.'
         );
-        showNotice(`Added ${row.member.name} to Target`);
+      } finally {
+        setBusyId(null);
       }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not update Target list. Please check connection & Firestore rules.'
-      );
-    } finally {
-      setBusyId(null);
+      return;
     }
+    const suggestedGoal =
+      bucket === '1w' ? 1 : bucket === '2w' ? 2 : bucket === '3w' ? 3 : 4;
+    setAddPopup({
+      mode: 'single',
+      member: row.member,
+      defaultGoal: suggestedGoal,
+      title: `Add ${row.member.name} to Target`,
+    });
   };
 
   const handleAddAllVisible = async () => {
@@ -249,29 +259,73 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
       showNotice('All visible members are already in Target');
       return;
     }
+    const suggestedGoal =
+      bucket === '1w' ? 1 : bucket === '2w' ? 2 : bucket === '3w' ? 3 : 4;
+    setAddPopup({
+      mode: 'bulk',
+      defaultGoal: suggestedGoal,
+      title: `Add ${toAdd.length} Member(s) to Target`,
+    });
+  };
+
+  const handleConfirmAddPopup = async (payload: {
+    period: TargetPeriod;
+    weekKey: string;
+    startDate: string;
+    endDate: string;
+    goal: number;
+    note: string;
+  }) => {
+    if (!careUser || !addPopup) return;
     setErrorMsg(null);
-    setBulkBusy(true);
-    try {
-      const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
-      const suggestedGoal =
-        bucket === '1w' ? 1 : bucket === '2w' ? 2 : bucket === '3w' ? 3 : 4;
-      await batchAddAttendanceTargets(
-        monthKey,
-        toAdd.map((r) => r.member),
-        '',
-        suggestedGoal,
-        careUser,
-        existingIds
-      );
-      showNotice(`Added ${toAdd.length} member(s) to Target`);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not add members to Target. Please check Firestore rules.'
-      );
-    } finally {
-      setBulkBusy(false);
+    const periodSpec = {
+      period: payload.period,
+      weekKey: payload.weekKey,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+    };
+    if (addPopup.mode === 'single' && addPopup.member) {
+      setBusyId(addPopup.member.id);
+      try {
+        await saveAttendanceTarget(
+          monthKey,
+          addPopup.member,
+          { note: payload.note, goalWorship: payload.goal, ...periodSpec },
+          careUser,
+          true
+        );
+        showNotice(`Added ${addPopup.member.name} to Target`);
+        setAddPopup(null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to add member to Target.');
+      } finally {
+        setBusyId(null);
+      }
+    } else {
+      const toAdd = filteredMembers.filter((r) => !targetsByMember[r.member.id]);
+      if (toAdd.length === 0) {
+        setAddPopup(null);
+        return;
+      }
+      setBulkBusy(true);
+      try {
+        const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
+        await batchAddAttendanceTargets(
+          monthKey,
+          toAdd.map((r) => r.member),
+          payload.note,
+          payload.goal,
+          careUser,
+          existingIds,
+          periodSpec
+        );
+        showNotice(`Added ${toAdd.length} member(s) to Target`);
+        setAddPopup(null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to add members to Target.');
+      } finally {
+        setBulkBusy(false);
+      }
     }
   };
 
@@ -493,6 +547,26 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
           )}
         </div>
       </div>
+
+      {addPopup && (
+        <AddToTargetModal
+          key={`${addPopup.mode}-${addPopup.member?.id || 'bulk'}`}
+          open={true}
+          title={addPopup.title}
+          monthKey={monthKey}
+          goalLabel="Goal Worship"
+          goalOptions={[
+            { value: 1, label: '1W' },
+            { value: 2, label: '2W' },
+            { value: 3, label: '3W' },
+            { value: 4, label: '4W' },
+          ]}
+          defaultGoal={addPopup.defaultGoal}
+          saving={bulkBusy || Boolean(addPopup.member && busyId === addPopup.member.id)}
+          onConfirm={handleConfirmAddPopup}
+          onClose={() => setAddPopup(null)}
+        />
+      )}
     </div>
   );
 };
@@ -525,6 +599,12 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   const [lastMonthBucket, setLastMonthBucket] = useState<AttendanceFocusBucket | null>(null);
   const [lastMonthSearch, setLastMonthSearch] = useState('');
   const [lastBulkBusy, setLastBulkBusy] = useState(false);
+  const [lastAddPopup, setLastAddPopup] = useState<{
+    mode: 'single' | 'bulk';
+    member?: Member;
+    defaultGoal: number;
+    title: string;
+  } | null>(null);
 
   // Picker Modal State
   const [pickerSearch, setPickerSearch] = useState('');
@@ -645,49 +725,121 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   const handleToggleTargetQuick = async (row: AttendanceRowLite, goalNum: number) => {
     if (!careUser) return;
     setErrorMsg(null);
-    setBusyId(row.member.id);
-    try {
-      if (targetsByMember[row.member.id]) {
+    if (targetsByMember[row.member.id]) {
+      setBusyId(row.member.id);
+      try {
         await removeAttendanceTarget(monthKey, row.member.id);
-      } else {
-        await saveAttendanceTarget(
-          monthKey,
-          row.member,
-          { note: '', goalWorship: goalNum, period: 'weekly', weekKey: 'W1' },
-          careUser,
-          true
-        );
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to update target.');
+      } finally {
+        setBusyId(null);
       }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update target.');
-    } finally {
-      setBusyId(null);
+      return;
     }
+    setLastAddPopup({
+      mode: 'single',
+      member: row.member,
+      defaultGoal: goalNum,
+      title: `Add ${row.member.name} to Target`,
+    });
   };
 
   const handleAddAllLastMonth = async () => {
     if (!careUser || !lastMonthBucket || lastMonthMembers.length === 0) return;
     const toAdd = lastMonthMembers.filter((r) => !targetsByMember[r.member.id]);
     if (toAdd.length === 0) return;
+    const goalNum =
+      lastMonthBucket === '1w' ? 1 : lastMonthBucket === '2w' ? 2 : lastMonthBucket === '3w' ? 3 : 4;
+    setLastAddPopup({
+      mode: 'bulk',
+      defaultGoal: goalNum,
+      title: `Add ${toAdd.length} Last-Month Member(s) to Target`,
+    });
+  };
+
+  const handleConfirmLastAddPopup = async (payload: {
+    period: TargetPeriod;
+    weekKey: string;
+    startDate: string;
+    endDate: string;
+    goal: number;
+    note: string;
+  }) => {
+    if (!careUser || !lastAddPopup) return;
     setErrorMsg(null);
-    setLastBulkBusy(true);
+    const periodSpec = {
+      period: payload.period,
+      weekKey: payload.weekKey,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+    };
+    if (lastAddPopup.mode === 'single' && lastAddPopup.member) {
+      setBusyId(lastAddPopup.member.id);
+      try {
+        await saveAttendanceTarget(
+          monthKey,
+          lastAddPopup.member,
+          { note: payload.note, goalWorship: payload.goal, ...periodSpec },
+          careUser,
+          true
+        );
+        setLastAddPopup(null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to add member to target.');
+      } finally {
+        setBusyId(null);
+      }
+    } else {
+      const toAdd = lastMonthMembers.filter((r) => !targetsByMember[r.member.id]);
+      if (toAdd.length === 0) {
+        setLastAddPopup(null);
+        return;
+      }
+      setLastBulkBusy(true);
+      try {
+        const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
+        await batchAddAttendanceTargets(
+          monthKey,
+          toAdd.map((r) => r.member),
+          payload.note,
+          payload.goal,
+          careUser,
+          existingIds,
+          periodSpec
+        );
+        setLastAddPopup(null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to add members to target.');
+      } finally {
+        setLastBulkBusy(false);
+      }
+    }
+  };
+
+  const handleUpdateTasks = async (
+    row: AttendanceRowLite,
+    target: AttendanceTargetEntry,
+    nextTasks: TargetTaskItem[]
+  ) => {
+    if (!careUser) return;
+    setErrorMsg(null);
+    setBusyId(row.member.id);
     try {
-      const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
-      const goalNum =
-        lastMonthBucket === '1w' ? 1 : lastMonthBucket === '2w' ? 2 : lastMonthBucket === '3w' ? 3 : 4;
-      await batchAddAttendanceTargets(
+      await saveAttendanceTarget(
         monthKey,
-        toAdd.map((r) => r.member),
-        '',
-        goalNum,
+        row.member,
+        {
+          note: draftNotes[row.member.id] ?? target.note ?? '',
+          goalWorship: target.goalWorship,
+          tasks: nextTasks,
+        },
         careUser,
-        existingIds,
-        { period: 'weekly', weekKey: 'W1' }
+        false
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to add members to target.');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update tasks.');
     } finally {
-      setLastBulkBusy(false);
+      setBusyId(null);
     }
   };
 
@@ -1234,6 +1386,18 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
                   </div>
                 </div>
 
+                <TargetTasksSection
+                  member={member}
+                  monthKey={monthKey}
+                  targetWeekKey={target.weekKey}
+                  tasks={target.tasks || []}
+                  existingRecord={recordsByMember[member.id]}
+                  fullHierarchy={fullHierarchy}
+                  careUser={careUser}
+                  disabled={isBusy}
+                  onUpdateTasks={(nextTasks) => handleUpdateTasks(row, target, nextTasks)}
+                />
+
                 {/* Note Editor */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -1516,6 +1680,26 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
           </div>,
           document.body
         )}
+
+      {lastAddPopup && (
+        <AddToTargetModal
+          key={`${lastAddPopup.mode}-${lastAddPopup.member?.id || 'bulk'}`}
+          open={true}
+          title={lastAddPopup.title}
+          monthKey={monthKey}
+          goalLabel="Goal Worship"
+          goalOptions={[
+            { value: 1, label: '1W' },
+            { value: 2, label: '2W' },
+            { value: 3, label: '3W' },
+            { value: 4, label: '4W' },
+          ]}
+          defaultGoal={lastAddPopup.defaultGoal}
+          saving={lastBulkBusy || Boolean(lastAddPopup.member && busyId === lastAddPopup.member.id)}
+          onConfirm={handleConfirmLastAddPopup}
+          onClose={() => setLastAddPopup(null)}
+        />
+      )}
     </div>
   );
 };

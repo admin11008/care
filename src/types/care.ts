@@ -306,6 +306,47 @@ export interface PositionRecommendation {
 
 export type TargetPeriod = 'monthly' | 'weekly' | 'selected_days';
 
+export interface TargetTaskItem {
+  id: string;
+  type: 'visit' | 'study';
+  title?: string; // Optional visit label or subject summary
+  date?: string; // YYYY-MM-DD optional
+  academy?: 'elohim' | 'preachingAcademy';
+  sectionLabel?: string;
+  subjectKey?: string;
+  subjectLabel?: string;
+  done: boolean;
+  doneAt?: number;
+  linkedStudyId?: string;
+  linkedWeekKey?: string;
+}
+
+export interface StudyEntry {
+  id: string;
+  memberId: string;
+  memberName: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  groupId: string;
+  unitId: string;
+  academy: 'elohim' | 'preachingAcademy';
+  sectionLabel?: string;
+  subjectKey: string;
+  subjectLabel: string;
+  date: string; // YYYY-MM-DD
+  monthKey: string; // YYYY-MM
+  preacherId?: string;
+  preacherName?: string;
+  note?: string;
+  source?: 'study' | 'target';
+  createdAt?: number;
+  createdBy?: string;
+  updatedAt?: number;
+  updatedBy?: string;
+  updatedByName?: string;
+}
+
 export type AttendanceSubView = 'input' | 'focus' | 'target';
 
 export type AttendanceFocusBucket = '1w' | '2w' | '3w' | '4w';
@@ -324,6 +365,7 @@ export interface AttendanceTargetEntry {
   weekKey?: string; // e.g. 'W1'..'W5' when period === 'weekly'
   startDate?: string; // YYYY-MM-DD when period === 'selected_days'
   endDate?: string; // YYYY-MM-DD when period === 'selected_days'
+  tasks?: TargetTaskItem[];
   note: string; // Leader note (0..1000 chars)
   createdAt?: number;
   createdBy?: string;
@@ -363,6 +405,7 @@ export interface CategoryTargetEntry {
   weekKey?: string; // e.g. 'W1'..'W5' when period === 'weekly'
   startDate?: string; // YYYY-MM-DD when period === 'selected_days'
   endDate?: string; // YYYY-MM-DD when period === 'selected_days'
+  tasks?: TargetTaskItem[];
   note: string; // Leader note (0..1000 chars)
   createdAt?: number;
   createdBy?: string;
@@ -378,6 +421,7 @@ export type InputSubTab =
   | 'preaching'
   | 'elohim'
   | 'preaching_academy'
+  | 'study'
   | 'visit';
 
 export interface HierarchyState {

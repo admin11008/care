@@ -38,6 +38,9 @@ const PreachingView = lazy(() =>
 const AcademyView = lazy(() =>
   import('./components/AcademyView').then((m) => ({ default: m.AcademyView }))
 );
+const StudyView = lazy(() =>
+  import('./components/StudyView').then((m) => ({ default: m.StudyView }))
+);
 const VisitView = lazy(() =>
   import('./components/VisitView').then((m) => ({ default: m.VisitView }))
 );
@@ -454,6 +457,7 @@ export function App() {
     { id: 'preaching', label: 'Preaching', sublabel: 'Daily M / A / E codes', icon: <Megaphone className="w-4 h-4" />, badge: 'from-sky-600 to-blue-700' },
     { id: 'elohim', label: 'Elohim Academy', sublabel: 'Levels 1–5 & Staff of Moses', icon: <GraduationCap className="w-4 h-4" />, badge: 'from-indigo-900 via-purple-800 to-pink-700' },
     { id: 'preaching_academy', label: 'Preaching Academy', sublabel: 'Books 1–8', icon: <BookOpen className="w-4 h-4" />, badge: 'from-teal-700 via-emerald-700 to-sky-700' },
+    { id: 'study', label: 'Study', sublabel: 'Date, Preacher & Subject', icon: <GraduationCap className="w-4 h-4" />, badge: 'from-indigo-950 via-purple-800 to-teal-700' },
     { id: 'visit', label: 'Visit', sublabel: 'Visitors & Unity Visit', icon: <Home className="w-4 h-4" />, badge: 'from-rose-700 via-pink-700 to-purple-800' },
   ];
 
@@ -545,7 +549,9 @@ export function App() {
           active: activeTab === 'dashboard' && dashboardMode === 'category',
           defaultExpanded: activeTab === 'dashboard' && dashboardMode === 'category',
           onSelect: () => openCategory(analyticsCategory),
-          children: inputSectionMeta.map((s) => ({
+          children: inputSectionMeta
+            .filter((s) => s.id !== 'study')
+            .map((s) => ({
             id: `cat_${s.id}`,
             label: s.label,
             sublabel: s.sublabel,
@@ -631,6 +637,19 @@ export function App() {
                 onSelect: () => jumpToAttendance('target'),
               },
             ],
+          };
+        }
+        if (s.id === 'study') {
+          return {
+            id: s.id,
+            label: s.label,
+            sublabel: s.sublabel,
+            icon: s.icon,
+            active: activeTab === 'input' && inputSubTab === 'study',
+            onSelect: () => {
+              setInputSubTab('study');
+              setActiveTab('input');
+            },
           };
         }
         const catKey = s.id as CategoryTargetKey;
@@ -990,6 +1009,7 @@ export function App() {
                   requestedSubView={requestedCatViews.preaching_academy}
                 />
               )}
+              {inputSubTab === 'study' && <StudyView scope={scope} />}
               {inputSubTab === 'visit' && (
                 <VisitView scope={scope} requestedSubView={requestedCatViews.visit} />
               )}

@@ -229,6 +229,7 @@ rules_version = '2';
 //   - weekKey: string (optional, 0..10)
 //   - startDate: string (optional, 0..10, empty string or YYYY-MM-DD)
 //   - endDate: string (optional, 0..10, empty string or YYYY-MM-DD)
+//   - tasks: list (optional, max 30 items)
 //   - note: string (optional, 0..1000)
 //   - createdAt: int (optional, >= 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
@@ -253,11 +254,38 @@ rules_version = '2';
 //   - weekKey: string (optional, 0..10)
 //   - startDate: string (optional, 0..10, empty string or YYYY-MM-DD)
 //   - endDate: string (optional, 0..10, empty string or YYYY-MM-DD)
+//   - tasks: list (optional, max 30 items)
 //   - note: string (optional, 0..1000)
 //   - createdAt: int (optional, >= 0, immutable)
 //   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
 //   - updatedAt: int (optional, >= 0)
 //   - updatedBy: string (required, 1..128, == auth.uid)
+//   - updatedByName: string (optional, 0..120)
+//
+// Collection: studies
+// Document ID: {studyId}
+// Fields:
+//   - memberId: string (required, 1..128, immutable)
+//   - memberName: string (required, 1..120)
+//   - projectId: string (required, 1..128)
+//   - areaId: string (required, 1..128)
+//   - ageId: string (required, 1..128)
+//   - groupId: string (required, 1..128)
+//   - unitId: string (required, 1..128)
+//   - academy: string (required, enum: 'elohim' | 'preachingAcademy')
+//   - sectionLabel: string (optional, 0..120)
+//   - subjectKey: string (required, 1..64)
+//   - subjectLabel: string (required, 1..240)
+//   - date: string (required, YYYY-MM-DD)
+//   - monthKey: string (required, YYYY-MM)
+//   - preacherId: string (optional, 0..128)
+//   - preacherName: string (optional, 0..120)
+//   - note: string (optional, 0..1000)
+//   - source: string (optional, enum: 'study' | 'target')
+//   - createdAt: int (optional, >= 0, immutable)
+//   - createdBy: string (optional, 1..128, == request.auth.uid on create, immutable)
+//   - updatedAt: int (optional, >= 0)
+//   - updatedBy: string (required, 1..128, == request.auth.uid)
 //   - updatedByName: string (optional, 0..120)
 //
 // ===============================================================
@@ -960,6 +988,7 @@ service cloud.firestore {
                'weekKey',
                'startDate',
                'endDate',
+               'tasks',
                'note',
                'createdAt',
                'createdBy',
@@ -1002,6 +1031,7 @@ service cloud.firestore {
                (data.endDate is string &&
                 data.endDate.size() <= 10 &&
                 (data.endDate == '' || data.endDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
+             (!('tasks' in data) || isValidList(data.tasks, 30)) &&
              isValidOptionalString(data, 'note', 0, 1000) &&
              isValidOptionalInt(data, 'createdAt', 0) &&
              isValidOptionalString(data, 'createdBy', 1, 128) &&
@@ -1027,6 +1057,7 @@ service cloud.firestore {
                'weekKey',
                'startDate',
                'endDate',
+               'tasks',
                'note',
                'createdAt',
                'createdBy',
@@ -1078,7 +1109,74 @@ service cloud.firestore {
                (data.endDate is string &&
                 data.endDate.size() <= 10 &&
                 (data.endDate == '' || data.endDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
+             (!('tasks' in data) || isValidList(data.tasks, 30)) &&
              isValidOptionalString(data, 'note', 0, 1000) &&
+             isValidOptionalInt(data, 'createdAt', 0) &&
+             isValidOptionalString(data, 'createdBy', 1, 128) &&
+             isValidOptionalInt(data, 'updatedAt', 0) &&
+             isNonEmptyString(data.updatedBy, 128) &&
+             data.updatedBy == request.auth.uid &&
+             isValidOptionalString(data, 'updatedByName', 0, 120);
+    }
+
+    function isValidStudy(data) {
+      return hasOnlyAllowedFields(data, [
+               'memberId',
+               'memberName',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'academy',
+               'sectionLabel',
+               'subjectKey',
+               'subjectLabel',
+               'date',
+               'monthKey',
+               'preacherId',
+               'preacherName',
+               'note',
+               'source',
+               'createdAt',
+               'createdBy',
+               'updatedAt',
+               'updatedBy',
+               'updatedByName'
+             ]) &&
+             hasRequiredFields(data, [
+               'memberId',
+               'memberName',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'academy',
+               'subjectKey',
+               'subjectLabel',
+               'date',
+               'monthKey',
+               'updatedBy'
+             ]) &&
+             isNonEmptyString(data.memberId, 128) &&
+             isNonEmptyString(data.memberName, 120) &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.groupId, 128) &&
+             isNonEmptyString(data.unitId, 128) &&
+             data.academy in ['elohim', 'preachingAcademy'] &&
+             isValidOptionalString(data, 'sectionLabel', 0, 120) &&
+             isNonEmptyString(data.subjectKey, 64) &&
+             isNonEmptyString(data.subjectLabel, 240) &&
+             data.date is string && data.date.matches("^\\d{4}-\\d{2}-\\d{2}$") &&
+             isValidMonthKey(data.monthKey) &&
+             isValidOptionalString(data, 'preacherId', 0, 128) &&
+             isValidOptionalString(data, 'preacherName', 0, 120) &&
+             isValidOptionalString(data, 'note', 0, 1000) &&
+             (!('source' in data) ||
+               (data.source is string && data.source in ['study', 'target'])) &&
              isValidOptionalInt(data, 'createdAt', 0) &&
              isValidOptionalString(data, 'createdBy', 1, 128) &&
              isValidOptionalInt(data, 'updatedAt', 0) &&
@@ -1366,7 +1464,19 @@ service cloud.firestore {
       allow delete: if isActiveStaff();
     }
 
-    // 10. Default Deny for All Other Paths
+    // 10. Study Records Collection (Shared Input -> Study & Target -> Study Tasks)
+    match /studies/{studyId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff() &&
+        isValidStudy(request.resource.data) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveStaff() &&
+        isValidStudy(request.resource.data) &&
+        areImmutableFieldsUnchanged(['memberId', 'createdAt', 'createdBy']);
+      allow delete: if isActiveStaff();
+    }
+
+    // 11. Default Deny for All Other Paths
     match /{document=**} {
       allow read, write: if false;
     }

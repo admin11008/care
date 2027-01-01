@@ -896,6 +896,7 @@ export async function saveAttendanceTarget(
     weekKey?: string;
     startDate?: string;
     endDate?: string;
+    tasks?: import('../types/care').TargetTaskItem[];
   },
   actor: CareUser,
   isNew: boolean
@@ -926,6 +927,7 @@ export async function saveAttendanceTarget(
   if (patch.weekKey !== undefined) payload.weekKey = patch.weekKey.slice(0, 10);
   if (patch.startDate !== undefined) payload.startDate = patch.startDate.slice(0, 10);
   if (patch.endDate !== undefined) payload.endDate = patch.endDate.slice(0, 10);
+  if (patch.tasks !== undefined) payload.tasks = patch.tasks.slice(0, 30);
   if (isNew) {
     payload.createdAt = now;
     payload.createdBy = actor.uid;
@@ -1018,6 +1020,7 @@ export async function saveCategoryTarget(
     weekKey?: string;
     startDate?: string;
     endDate?: string;
+    tasks?: import('../types/care').TargetTaskItem[];
   },
   actor: CareUser,
   isNew: boolean
@@ -1049,6 +1052,7 @@ export async function saveCategoryTarget(
   if (patch.weekKey !== undefined) payload.weekKey = patch.weekKey.slice(0, 10);
   if (patch.startDate !== undefined) payload.startDate = patch.startDate.slice(0, 10);
   if (patch.endDate !== undefined) payload.endDate = patch.endDate.slice(0, 10);
+  if (patch.tasks !== undefined) payload.tasks = patch.tasks.slice(0, 30);
   if (isNew) {
     payload.createdAt = now;
     payload.createdBy = actor.uid;
@@ -1133,4 +1137,86 @@ export async function removeCategoryTarget(
 ): Promise<void> {
   const id = `${category}_${monthKey}_${memberId}`;
   await deleteDoc(doc(db, 'categoryTargets', id));
+}
+
+export interface SaveStudyInput {
+  member: Member;
+  academy: 'elohim' | 'preachingAcademy';
+  sectionLabel?: string;
+  subjectKey: string;
+  subjectLabel: string;
+  date: string; // YYYY-MM-DD
+  preacherId?: string;
+  preacherName?: string;
+  note?: string;
+  source?: 'study' | 'target';
+}
+
+export async function createStudyEntry(
+  input: SaveStudyInput,
+  actor: CareUser
+): Promise<string> {
+  const now = Date.now();
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(input.date)
+    ? input.date
+    : new Date().toISOString().slice(0, 10);
+  const monthKey = safeDate.slice(0, 7);
+  const payload = {
+    memberId: input.member.id,
+    memberName: input.member.name,
+    projectId: input.member.projectId,
+    areaId: input.member.areaId,
+    ageId: input.member.ageId,
+    groupId: input.member.groupId,
+    unitId: input.member.unitId,
+    academy: input.academy,
+    sectionLabel: (input.sectionLabel || '').slice(0, 120),
+    subjectKey: input.subjectKey.slice(0, 64),
+    subjectLabel: input.subjectLabel.slice(0, 240),
+    date: safeDate,
+    monthKey,
+    preacherId: (input.preacherId || '').slice(0, 128),
+    preacherName: (input.preacherName || '').slice(0, 120),
+    note: (input.note || '').trim().slice(0, 1000),
+    source: input.source || 'study',
+    createdAt: now,
+    createdBy: actor.uid,
+    updatedAt: now,
+    updatedBy: actor.uid,
+    updatedByName: resolveActorName(actor),
+  };
+  const ref = await addDoc(collection(db, 'studies'), payload);
+  touchLastActive(actor.uid);
+  return ref.id;
+}
+
+export async function updateStudyEntry(
+  studyId: string,
+  patch: Partial<{
+    academy: 'elohim' | 'preachingAcademy';
+    sectionLabel: string;
+    subjectKey: string;
+    subjectLabel: string;
+    date: string;
+    preacherId: string;
+    preacherName: string;
+    note: string;
+  }>,
+  actor: CareUser
+): Promise<void> {
+  const next: Record<string, unknown> = {
+    ...patch,
+    updatedAt: Date.now(),
+    updatedBy: actor.uid,
+    updatedByName: resolveActorName(actor),
+  };
+  if (patch.date && /^\d{4}-\d{2}-\d{2}$/.test(patch.date)) {
+    next.monthKey = patch.date.slice(0, 7);
+  }
+  await updateDoc(doc(db, 'studies', studyId), next);
+  touchLastActive(actor.uid);
+}
+
+export async function deleteStudyEntry(studyId: string): Promise<void> {
+  await deleteDoc(doc(db, 'studies', studyId));
 }

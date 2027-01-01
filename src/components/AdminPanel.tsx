@@ -48,6 +48,7 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Crown,
   Edit3,
@@ -277,6 +278,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
 
   // Leader assignment inline cascading state (super fast & phone-friendly!)
   const [appointingUid, setAppointingUid] = useState<string | null>(null);
+  const [expandedUserUid, setExpandedUserUid] = useState<string | null>(null);
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'pending' | 'member' | 'staff'>('all');
+  const [userSearch, setUserSearch] = useState('');
   const [assignLevel, setAssignLevel] = useState<HierarchyLevel>('unit');
   const [assignProjId, setAssignProjId] = useState<string>('');
   const [assignAreaId, setAssignAreaId] = useState<string>('');
@@ -482,7 +486,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
     const next = (target.assignments || []).filter((_, i) => i !== idx);
     await updateUserAccess(target.uid, {
       assignments: next,
-      role: target.role === 'admin' ? 'admin' : next.length > 0 ? 'leader' : 'pending',
+      role:
+        target.role === 'admin'
+          ? 'admin'
+          : next.length > 0
+          ? 'leader'
+          : target.linkedMemberId
+          ? 'member'
+          : 'pending',
     });
   };
 
@@ -539,7 +550,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
             }`}
           >
             <Shield className="w-4 h-4" />
-            Leaders ({allUsers.length})
+            Users &amp; Leaders ({allUsers.length})
+            {allUsers.some((u) => u.role === 'pending') && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white tabular-nums">
+                {allUsers.filter((u) => u.role === 'pending').length}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1046,7 +1062,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
         </div>
       )}
 
-      {/* SUB-TAB 2: LEADERS & PERMISSIONS */}
+      {/* SUB-TAB 2: USERS, MEMBER CONFIRMATION & LEADERS */}
       {subTab === 'leaders' && (
         <div className="space-y-3">
           <GlobalInputWindowCard
@@ -1054,71 +1070,208 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
             leaderUsers={allUsers.filter((x) => x.role === 'leader')}
             adminUid={careUser.uid}
           />
-          {allUsers.map((u) => {
+
+          {/* Role Filter & Quick Search Bar */}
+          {(() => {
+            const pendingCount = allUsers.filter((x) => x.role === 'pending').length;
+            const memberCount = allUsers.filter((x) => x.role === 'member').length;
+            const staffCount = allUsers.filter(
+              (x) => x.role === 'leader' || x.role === 'admin'
+            ).length;
+            return (
+              <div className="care-card rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: `All (${allUsers.length})` },
+                      { id: 'pending', label: `Waiting Confirmation (${pendingCount})` },
+                      { id: 'member', label: `Confirmed Members (${memberCount})` },
+                      { id: 'staff', label: `Leaders & Admins (${staffCount})` },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setUserRoleFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition-all cursor-pointer ${
+                        userRoleFilter === tab.id
+                          ? tab.id === 'pending'
+                            ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                            : tab.id === 'member'
+                            ? 'bg-teal-600 text-white border-teal-700 shadow-xs'
+                            : 'bg-indigo-950 text-amber-200 border-amber-400 shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-purple-300'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Search user, email or member..."
+                  className="sm:w-60 px-3 py-1.5 rounded-xl bg-white border border-purple-200 focus:border-purple-500 outline-none text-xs font-semibold text-indigo-950"
+                />
+              </div>
+            );
+          })()}
+
+          {allUsers
+            .filter((u) => {
+              if (userRoleFilter === 'pending' && u.role !== 'pending') return false;
+              if (userRoleFilter === 'member' && u.role !== 'member') return false;
+              if (userRoleFilter === 'staff' && u.role !== 'leader' && u.role !== 'admin')
+                return false;
+              const q = userSearch.trim().toLowerCase();
+              if (!q) return true;
+              const linkedName =
+                (u.linkedMemberId
+                  ? activeMembers.find((m) => m.id === u.linkedMemberId)?.name
+                  : '') ||
+                u.linkedMemberName ||
+                '';
+              return (
+                (u.displayName || '').toLowerCase().includes(q) ||
+                (u.email || '').toLowerCase().includes(q) ||
+                linkedName.toLowerCase().includes(q)
+              );
+            })
+            .map((u) => {
             const isSelf = u.uid === careUser.uid;
             const isAppointing = appointingUid === u.uid;
+            const isExpanded = expandedUserUid === u.uid || isAppointing;
+            const isMemberConfirmed = Boolean(u.linkedMemberId);
+            const canAppointLeader =
+              u.role === 'admin' || u.role === 'leader' || isMemberConfirmed;
+            const linkedDisplayName =
+              (u.linkedMemberId
+                ? activeMembers.find((m) => m.id === u.linkedMemberId)?.name
+                : '') ||
+              u.linkedMemberName ||
+              '';
 
             return (
-              <div key={u.uid} className="care-card rounded-3xl p-4 sm:p-5 space-y-3.5">
-                {/* Row 1: Identity + Primary Actions */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+              <div
+                key={u.uid}
+                className={`care-card rounded-2xl transition-all overflow-hidden ${
+                  isExpanded ? 'border-amber-400 shadow-md' : 'hover:border-purple-300'
+                }`}
+              >
+                {/* Compact Name Row (Always visible — click to expand dropdown!) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isExpanded && isAppointing) setAppointingUid(null);
+                    setExpandedUserUid(isExpanded ? null : u.uid);
+                  }}
+                  className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors ${
+                    isExpanded ? 'bg-gradient-to-r from-indigo-950/5 via-purple-50/70 to-amber-50/60 border-b border-purple-200/80' : 'hover:bg-purple-50/40'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     {u.photoURL ? (
                       <img
                         src={u.photoURL}
                         alt={u.displayName}
-                        className="w-11 h-11 rounded-2xl object-cover border-2 border-amber-300 shadow-sm shrink-0"
+                        className="w-8 h-8 rounded-xl object-cover border border-amber-300 shrink-0"
                       />
                     ) : (
-                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-900 to-purple-700 border border-amber-400 text-amber-100 font-extrabold flex items-center justify-center shadow-sm shrink-0">
-                        {(u.displayName || 'U').slice(0, 2).toUpperCase()}
+                      <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-900 to-purple-700 border border-amber-400 text-amber-100 text-xs font-extrabold flex items-center justify-center shrink-0">
+                        {(linkedDisplayName || u.displayName || 'U').slice(0, 2).toUpperCase()}
                       </div>
                     )}
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="text-sm font-extrabold text-indigo-950 truncate">
-                          {u.displayName}
-                        </p>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
-                            u.role === 'admin'
-                              ? 'bg-violet-100 border-violet-400 text-violet-800'
-                              : u.role === 'leader'
-                              ? 'bg-emerald-100 border-emerald-500 text-emerald-800'
-                              : 'bg-amber-100 border-amber-400 text-amber-900'
-                          }`}
-                        >
-                          {u.role}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        <span className="text-sm font-extrabold text-indigo-950 truncate">
+                          {linkedDisplayName || u.displayName}
                         </span>
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                            u.status === 'active'
-                              ? 'bg-sky-50 border-sky-400 text-sky-800'
-                              : 'bg-rose-50 border-rose-400 text-rose-700'
-                          }`}
-                        >
-                          <Clock className="w-3 h-3" />
-                          {u.status === 'active' ? `Active · ${timeAgo(u.lastActiveAt)}` : 'Inactive'}
-                        </span>
+                        {linkedDisplayName && linkedDisplayName !== u.displayName && (
+                          <span className="text-[10px] font-semibold text-slate-400 truncate hidden sm:inline">
+                            ({u.displayName})
+                          </span>
+                        )}
                       </div>
-                      <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
-                        {u.email}
-                      </p>
                     </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase border ${
+                        u.role === 'admin'
+                          ? 'bg-violet-100 border-violet-400 text-violet-800'
+                          : u.role === 'leader'
+                          ? 'bg-emerald-100 border-emerald-500 text-emerald-800'
+                          : u.role === 'member'
+                          ? 'bg-teal-100 border-teal-500 text-teal-900'
+                          : 'bg-amber-100 border-amber-400 text-amber-900'
+                      }`}
+                    >
+                      {u.role === 'pending'
+                        ? 'Waiting'
+                        : u.role === 'member'
+                        ? 'Member'
+                        : u.role}
+                    </span>
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        u.status === 'active' ? 'bg-emerald-500' : 'bg-rose-400'
+                      }`}
+                      title={u.status === 'active' ? `Active · ${timeAgo(u.lastActiveAt)}` : 'Inactive'}
+                    />
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${
+                        isExpanded ? 'rotate-180 text-indigo-950' : ''
+                      }`}
+                    />
+                  </div>
+                </button>
+
+                {/* Expanded Dropdown Details */}
+                {isExpanded && (
+                <div className="p-4 sm:p-5 space-y-3.5 animate-pop">
+                {/* Row 1: Identity + Primary Actions */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <span className="text-[11px] font-semibold text-slate-500 truncate">
+                      {u.email}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                        u.status === 'active'
+                          ? 'bg-sky-50 border-sky-400 text-sky-800'
+                          : 'bg-rose-50 border-rose-400 text-rose-700'
+                      }`}
+                    >
+                      <Clock className="w-3 h-3" />
+                      {u.status === 'active' ? `Active · ${timeAgo(u.lastActiveAt)}` : 'Inactive'}
+                    </span>
                   </div>
 
                   {/* Clean Grouped Action Bar */}
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
                       type="button"
+                      disabled={!canAppointLeader}
+                      title={
+                        canAppointLeader
+                          ? 'Appoint as Leader'
+                          : 'First connect this user to their Member Name below to confirm them before appointing as Leader'
+                      }
                       onClick={() => {
+                        if (!canAppointLeader) return;
                         setAppointingUid(isAppointing ? null : u.uid);
                         setAssignLevel('unit');
                       }}
-                      className="care-btn-primary px-3 py-1.5 rounded-xl text-[11px] font-extrabold text-white flex items-center gap-1.5 cursor-pointer"
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 transition-all ${
+                        canAppointLeader
+                          ? 'care-btn-primary text-white cursor-pointer'
+                          : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                      }`}
                     >
                       <UserCheck className="w-3.5 h-3.5 text-amber-300" />
-                      Appoint Leader
+                      {canAppointLeader ? 'Appoint Leader' : 'Confirm Member First'}
                     </button>
 
                     {!isSelf && (
@@ -1140,11 +1293,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                             onClick={() =>
                               askConfirm(
                                 'Confirm?',
-                                `Remove Leader role from "${u.displayName}"?`,
+                                `Remove Leader role from "${u.displayName}"?${
+                                  u.linkedMemberId
+                                    ? ' They will remain a Confirmed Member with Academy status access.'
+                                    : ''
+                                }`,
                                 'Remove Leader',
                                 () =>
                                   updateUserAccess(u.uid, {
-                                    role: 'pending',
+                                    role: u.linkedMemberId ? 'member' : 'pending',
                                     assignments: [],
                                     canAddMembers: false,
                                     canSignTeacher: false,
@@ -1183,11 +1340,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
 
                 {/* Row 2: 3 Neat Equal-Height Control Tiles */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                  {/* Tile 1: Linked Member */}
-                  <div className="rounded-2xl bg-teal-50/60 border border-teal-300/80 p-3 space-y-1.5">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-teal-900 block">
-                      Linked Member
-                    </span>
+                  {/* Tile 1: Member Confirmation (Linked Member) */}
+                  <div
+                    className={`rounded-2xl p-3 space-y-1.5 border ${
+                      isMemberConfirmed
+                        ? 'bg-teal-50/70 border-teal-400/90'
+                        : 'bg-amber-50/70 border-amber-400/90'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-teal-950">
+                        Member Confirmation
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                          isMemberConfirmed
+                            ? 'bg-teal-600 text-white'
+                            : 'bg-amber-500 text-white'
+                        }`}
+                      >
+                        {isMemberConfirmed ? '✓ Confirmed' : 'Connect Name'}
+                      </span>
+                    </div>
                     <MemberSearchPicker
                       value={
                         (u.linkedMemberId
@@ -1199,14 +1373,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                       members={activeMembers}
                       hierarchy={fullHierarchy}
                       tone="teal"
-                      placeholder="Attach from Members list..."
+                      placeholder="Connect to Member Name..."
                       onSelect={async (picked) => {
-                        await updateUserAccess(u.uid, {
-                          linkedMemberId: picked ? picked.id : '',
-                          linkedMemberName: picked ? picked.name : '',
-                        });
+                        if (picked) {
+                          const nextRole =
+                            u.role === 'pending' ? 'member' : u.role;
+                          await updateUserAccess(u.uid, {
+                            linkedMemberId: picked.id,
+                            linkedMemberName: picked.name,
+                            role: nextRole,
+                            status: u.role === 'pending' ? 'active' : u.status,
+                          });
+                        } else {
+                          await updateUserAccess(u.uid, {
+                            linkedMemberId: '',
+                            linkedMemberName: '',
+                            ...(u.role === 'member' ? { role: 'pending' } : {}),
+                          });
+                        }
                       }}
                     />
+                    {u.role === 'pending' && (
+                      <p className="text-[10px] font-semibold text-amber-900/90 leading-snug">
+                        Connecting a name confirms this member &amp; opens their Elohim &amp; Preaching Academy status.
+                      </p>
+                    )}
+                    {u.role === 'member' && (
+                      <p className="text-[10px] font-semibold text-teal-900/90 leading-snug">
+                        Member can view only their Elohim &amp; Preaching Academy status. Click <strong>Appoint Leader</strong> above to promote.
+                      </p>
+                    )}
                   </div>
 
                   {/* Tile 2: Input Access */}
@@ -1220,16 +1416,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                           Full Access (All Dates)
                         </span>
                       </div>
-                    ) : (
+                    ) : u.role === 'leader' ? (
                       <LeaderInputWindowRow user={u} globalRule={globalInputRule} />
+                    ) : (
+                      <div className="space-y-1.5">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-violet-900 block">
+                          Input Access
+                        </span>
+                        <p className="text-[11px] font-semibold text-slate-500">
+                          Read-only member view. Available after appointing as Leader.
+                        </p>
+                      </div>
                     )}
                   </div>
 
                   {/* Tile 3: Permissions */}
                   <div className="rounded-2xl bg-amber-50/55 border border-amber-300/80 p-3 space-y-1.5">
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 block">
-                      Permissions
+                      Leader Permissions
                     </span>
+                    {u.role === 'admin' || u.role === 'leader' ? (
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
@@ -1375,6 +1581,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                         );
                       })()}
                     </div>
+                    ) : (
+                      <p className="text-[11px] font-semibold text-slate-500">
+                        Available after appointing as Leader.
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1630,6 +1841,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                       </div>
                     </div>
                   </div>
+                )}
+                </div>
                 )}
               </div>
             );

@@ -201,7 +201,7 @@ export const MemberSearchPicker: React.FC<MemberSearchPickerProps> = ({
               left: `${pos.left}px`,
               width: `${pos.width}px`,
             }}
-            className="z-[10150] rounded-2xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop"
+            className="z-[10260] rounded-2xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop"
           >
             <div className="px-2.5 py-1.5 bg-indigo-950 text-amber-100 text-[10px] font-extrabold flex items-center justify-between gap-2">
               <span className="truncate">Select Member ({members.length})</span>

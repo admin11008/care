@@ -1101,7 +1101,7 @@ export const TargetStudyModal: React.FC<{
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10170] bg-indigo-950/75 backdrop-blur-xs flex items-center justify-center p-3"
+      className="fixed inset-0 z-[10175] bg-indigo-950/75 backdrop-blur-xs flex items-center justify-center p-3"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

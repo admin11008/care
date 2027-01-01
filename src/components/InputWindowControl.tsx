@@ -12,6 +12,7 @@ import {
   INPUT_WINDOW_OPTIONS,
 } from '../utils/inputWindow';
 import { CuteSelect } from './CuteSelect';
+import { RoyalDatePicker, RoyalMonthPicker } from './RoyalDatePicker';
 import { CalendarClock, Check, Lock, RotateCcw, Users } from 'lucide-react';
 
 interface GlobalInputWindowCardProps {
@@ -132,23 +133,28 @@ export const GlobalInputWindowCard: React.FC<GlobalInputWindowCardProps> = ({
       {mode === 'selected_dates' && (
         <div className="flex flex-wrap items-end gap-2.5 pt-1">
           <div>
-            <label className="text-[10px] font-extrabold uppercase text-indigo-900">From Date</label>
-            <input
-              type="date"
+            <label className="text-[10px] font-extrabold uppercase text-indigo-900 block mb-0.5">
+              From Date
+            </label>
+            <RoyalDatePicker
+              size="md"
+              clearable={false}
               max={getTodayIsoLocal()}
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="mt-0.5 block px-3 py-1.5 rounded-xl bg-white border-2 border-purple-200 text-xs font-bold text-slate-800 outline-none focus:border-amber-500"
+              onChange={setStartDate}
             />
           </div>
           <div>
-            <label className="text-[10px] font-extrabold uppercase text-indigo-900">To Date</label>
-            <input
-              type="date"
+            <label className="text-[10px] font-extrabold uppercase text-indigo-900 block mb-0.5">
+              To Date
+            </label>
+            <RoyalDatePicker
+              size="md"
+              clearable={false}
+              min={startDate || undefined}
               max={getTodayIsoLocal()}
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="mt-0.5 block px-3 py-1.5 rounded-xl bg-white border-2 border-purple-200 text-xs font-bold text-slate-800 outline-none focus:border-amber-500"
+              onChange={setEndDate}
             />
           </div>
         </div>
@@ -157,14 +163,10 @@ export const GlobalInputWindowCard: React.FC<GlobalInputWindowCardProps> = ({
       {mode === 'selected_month' && (
         <div className="flex flex-wrap items-end gap-2.5 pt-1">
           <div>
-            <label className="text-[10px] font-extrabold uppercase text-indigo-900">Select Month</label>
-            <input
-              type="month"
-              max={getCurrentMonthKeyLocal()}
-              value={monthKey}
-              onChange={(e) => setMonthKey(e.target.value)}
-              className="mt-0.5 block px-3 py-1.5 rounded-xl bg-white border-2 border-purple-200 text-xs font-bold text-slate-800 outline-none focus:border-amber-500"
-            />
+            <label className="text-[10px] font-extrabold uppercase text-indigo-900 block mb-0.5">
+              Select Month
+            </label>
+            <RoyalMonthPicker value={monthKey} onChange={setMonthKey} />
           </div>
         </div>
       )}
@@ -313,19 +315,22 @@ export const LeaderInputWindowRow: React.FC<LeaderInputWindowRowProps> = ({
 
       {choice === 'selected_dates' && (
         <div className="flex flex-wrap items-center gap-1">
-          <input
-            type="date"
+          <RoyalDatePicker
+            size="xs"
+            clearable={false}
             max={getTodayIsoLocal()}
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="flex-1 min-w-[108px] px-1.5 py-1 rounded-lg bg-white border border-purple-300 text-[10px] font-bold outline-none focus:border-amber-500"
+            onChange={setStartDate}
+            className="flex-1 min-w-[108px]"
           />
-          <input
-            type="date"
+          <RoyalDatePicker
+            size="xs"
+            clearable={false}
+            min={startDate || undefined}
             max={getTodayIsoLocal()}
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="flex-1 min-w-[108px] px-1.5 py-1 rounded-lg bg-white border border-purple-300 text-[10px] font-bold outline-none focus:border-amber-500"
+            onChange={setEndDate}
+            className="flex-1 min-w-[108px]"
           />
           <button
             type="button"
@@ -340,12 +345,10 @@ export const LeaderInputWindowRow: React.FC<LeaderInputWindowRowProps> = ({
 
       {choice === 'selected_month' && (
         <div className="flex items-center gap-1.5">
-          <input
-            type="month"
-            max={getCurrentMonthKeyLocal()}
+          <RoyalMonthPicker
             value={monthKey}
-            onChange={(e) => setMonthKey(e.target.value)}
-            className="flex-1 px-2 py-1 rounded-lg bg-white border border-purple-300 text-[10px] font-bold outline-none focus:border-amber-500"
+            onChange={setMonthKey}
+            className="flex-1"
           />
           <button
             type="button"

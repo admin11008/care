@@ -2,6 +2,7 @@ import React from 'react';
 import type { TargetPeriod } from '../types/care';
 import { getMonthWeeks } from '../utils/calendar';
 import { CalendarDays, CalendarRange, CheckCircle2 } from 'lucide-react';
+import { RoyalDatePicker } from './RoyalDatePicker';
 
 export type TargetFilterValue = 'all' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'selected_days';
 
@@ -127,37 +128,36 @@ export const TargetPeriodSelector: React.FC<TargetPeriodSelectorProps> = ({
 
       {period === 'selected_days' && (
         <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold text-indigo-950">
-          <label className="inline-flex items-center gap-1">
+          <div className="inline-flex items-center gap-1">
             <span className="text-slate-500 uppercase">From:</span>
-            <input
-              type="date"
+            <RoyalDatePicker
+              size="xs"
+              clearable={false}
               disabled={disabled}
               value={startDate || ''}
-              onChange={(e) => {
-                const nextStart = e.target.value;
+              onChange={(nextStart) => {
                 const nextEnd = endDate && endDate >= nextStart ? endDate : nextStart;
                 onChange({ period: 'selected_days', startDate: nextStart, endDate: nextEnd });
               }}
-              className="px-1.5 py-0.5 rounded-md bg-white border border-amber-400 text-[10px] font-bold outline-none"
             />
-          </label>
-          <label className="inline-flex items-center gap-1">
+          </div>
+          <div className="inline-flex items-center gap-1">
             <span className="text-slate-500 uppercase">To:</span>
-            <input
-              type="date"
+            <RoyalDatePicker
+              size="xs"
+              clearable={false}
               disabled={disabled}
               min={startDate || undefined}
               value={endDate || ''}
-              onChange={(e) => {
+              onChange={(nextEnd) => {
                 onChange({
                   period: 'selected_days',
-                  startDate: startDate || e.target.value,
-                  endDate: e.target.value,
+                  startDate: startDate || nextEnd,
+                  endDate: nextEnd,
                 });
               }}
-              className="px-1.5 py-0.5 rounded-md bg-white border border-amber-400 text-[10px] font-bold outline-none"
             />
-          </label>
+          </div>
         </div>
       )}
     </div>

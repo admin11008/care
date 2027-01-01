@@ -12,6 +12,7 @@ import { findStudySubject } from '../utils/studySubjects';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import { StudySubjectPicker } from './StudyAndVisitModals';
+import { RoyalDatePicker } from './RoyalDatePicker';
 import {
   AlertCircle,
   BookOpen,
@@ -347,12 +348,12 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
               <label className="text-[10px] font-extrabold uppercase text-amber-800 block mb-1">
                 Date *
               </label>
-              <input
-                type="date"
-                required
+              <RoyalDatePicker
+                size="md"
+                clearable={false}
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-white border border-purple-300 text-xs font-bold outline-none focus:border-amber-500"
+                onChange={(iso) => iso && setDate(iso)}
+                className="w-full"
               />
             </div>
           </div>

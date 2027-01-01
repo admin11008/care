@@ -23,6 +23,7 @@ import {
 } from '../utils/studySubjects';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import { TargetPeriodSelector } from './TargetPeriodControls';
+import { RoyalDatePicker } from './RoyalDatePicker';
 import {
   BookOpen,
   Calendar,
@@ -682,11 +683,12 @@ export const TargetStudyModal: React.FC<{
               <label className="text-[10px] font-extrabold uppercase text-indigo-900 block mb-1">
                 Date
               </label>
-              <input
-                type="date"
+              <RoyalDatePicker
+                size="md"
+                clearable={false}
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-white border border-purple-300 text-xs font-bold outline-none focus:border-amber-500"
+                onChange={setDate}
+                className="w-full"
               />
             </div>
 
@@ -878,11 +880,12 @@ export const TargetTasksSection: React.FC<{
 
           <div className="flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <input
-              type="date"
+            <RoyalDatePicker
+              size="xs"
               value={newDate}
-              onChange={(e) => setNewDate(e.target.value)}
-              className="flex-1 px-2 py-1 rounded-lg bg-white border border-purple-200 text-[11px] font-bold outline-none"
+              onChange={setNewDate}
+              placeholder="Optional date"
+              className="flex-1"
             />
             <span className="text-[9px] font-bold text-slate-400 shrink-0">(Optional Date)</span>
           </div>

@@ -40,6 +40,7 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope, requestedSubView })
     scopedHierarchy,
     fullHierarchy,
     recordsByMember,
+    prevRecordsByMember,
     globalInputRule,
     effectiveInputRule,
   } = useCare();
@@ -164,13 +165,16 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope, requestedSubView })
     () =>
       scopedMembers.map((member) => {
         const stats = computeMemberStats(recordsByMember[member.id], weeks, daysInMonth);
+        const prevStats = computeMemberStats(prevRecordsByMember[member.id], weeks, daysInMonth);
         return {
           member,
           value: stats.titheWeeksPaid,
+          lastValue: prevStats.titheWeeksPaid,
+          lastDisplay: `Last: ${prevStats.titheWeeksPaid}W`,
           displayBadge: `${stats.titheWeeksPaid}W`,
         };
       }),
-    [scopedMembers, recordsByMember, weeks, daysInMonth]
+    [scopedMembers, recordsByMember, prevRecordsByMember, weeks, daysInMonth]
   );
 
   const scopedTargetCount = useMemo(

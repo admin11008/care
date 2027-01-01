@@ -55,11 +55,55 @@ import {
 
 export interface CategoryFocusMemberRow {
   member: Member;
-  value: number; // weeks (SS/Tithe/Visit), days (Preaching), or % (Academies)
+  value: number; // weeks (SS/Tithe/Visit), days (Preaching), or % (Academies/Study)
   unityCount?: number; // Visit only
   displayBadge: string; // e.g. "2W", "5d", "42%", "1 Visit"
+  lastValue?: number; // Previous month value (for Last-Month strip & trend pills)
   lastDisplay?: string; // e.g. "Last: 1W"
+  twoValue?: number; // 2 months ago value
+  threeValue?: number; // 3 months ago value
+  trendSuffix?: string; // optional override e.g. "W", "d", " logs", "%"
 }
+
+const CatTrendPills: React.FC<{
+  row: CategoryFocusMemberRow;
+  suffix: string;
+}> = ({ row, suffix }) => {
+  const sfx = row.trendSuffix ?? suffix;
+  if (
+    row.lastValue === undefined &&
+    row.twoValue === undefined &&
+    row.threeValue === undefined
+  ) {
+    return null;
+  }
+  return (
+    <div className="inline-flex items-center gap-1 flex-wrap">
+      <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-300 text-violet-900 text-[9px] font-black tabular-nums">
+        T:{row.value}
+        {sfx}
+      </span>
+      {row.lastValue !== undefined && (
+        <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[9px] font-black tabular-nums">
+          L:{row.lastValue}
+          {sfx}
+        </span>
+      )}
+      {row.twoValue !== undefined && (
+        <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[9px] font-black tabular-nums">
+          2M:{row.twoValue}
+          {sfx}
+        </span>
+      )}
+      {row.threeValue !== undefined && (
+        <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 text-[9px] font-black tabular-nums">
+          3M:{row.threeValue}
+          {sfx}
+        </span>
+      )}
+    </div>
+  );
+};
 
 export interface CategoryFocusBucketDef {
   id: string;
@@ -990,16 +1034,22 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0 justify-end">
                     <span
                       className={`px-2 py-1 rounded-lg border text-[11px] font-black tabular-nums ${activeMeta.badgeCls}`}
                     >
                       {row.displayBadge}
                     </span>
-                    {row.lastDisplay && (
-                      <span className="px-1.5 py-1 rounded-lg border bg-slate-50 border-slate-200 text-slate-600 text-[10px] font-extrabold tabular-nums">
-                        {row.lastDisplay}
-                      </span>
+                    {row.lastValue !== undefined ||
+                    row.twoValue !== undefined ||
+                    row.threeValue !== undefined ? (
+                      <CatTrendPills row={row} suffix={cfg.unitSuffix} />
+                    ) : (
+                      row.lastDisplay && (
+                        <span className="px-1.5 py-1 rounded-lg border bg-slate-50 border-slate-200 text-slate-600 text-[10px] font-extrabold tabular-nums">
+                          {row.lastDisplay}
+                        </span>
+                      )
                     )}
                     {member.phone && (
                       <a
@@ -1077,9 +1127,19 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
 }) => {
   const { recordsByMember } = useCare();
   const cfg = CATEGORY_FOCUS_CONFIGS[category];
-  const isAcademy = category === 'elohim' || category === 'preaching_academy';
+  const isAcademy =
+    category === 'elohim' || category === 'preaching_academy' || category === 'study';
   const [search, setSearch] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [quickBucket, setQuickBucket] = useState<string | null>(null);
+  const [quickAddPopup, setQuickAddPopup] = useState<{
+    mode: 'single' | 'bulk';
+    member?: Member;
+    members?: Member[];
+    defaultGoal: number;
+    title: string;
+  } | null>(null);
+  const [quickBusy, setQuickBusy] = useState(false);
   const [noteFilter, setNoteFilter] = useState<'all' | 'has_note' | 'no_note'>('all');
   const [periodFilter, setPeriodFilter] = useState<TargetFilterValue>('all');
   const [goalFilter, setGoalFilter] = useState<number | 'all'>('all');
@@ -1145,6 +1205,92 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
     });
     return c;
   }, [allTargetEntries, cfg.defaultGoal]);
+
+  // Quick-pick strip (based on Last Month value when available, else current value)
+  const hasLastMonthData = useMemo(
+    () => rows.some((r) => r.lastValue !== undefined),
+    [rows]
+  );
+
+  const quickPickRows = useMemo(() => {
+    return rows.map((r) => ({
+      ...r,
+      matchVal: hasLastMonthData && r.lastValue !== undefined ? r.lastValue : r.value,
+    }));
+  }, [rows, hasLastMonthData]);
+
+  const quickCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    cfg.buckets.forEach((b) => {
+      counts[b.id] = 0;
+    });
+    quickPickRows.forEach((r) => {
+      const synthetic: CategoryFocusMemberRow = { ...r, value: r.matchVal };
+      cfg.buckets.forEach((b) => {
+        if (b.match(synthetic)) counts[b.id] += 1;
+      });
+    });
+    return counts;
+  }, [cfg.buckets, quickPickRows]);
+
+  const activeQuickMeta = quickBucket
+    ? cfg.buckets.find((b) => b.id === quickBucket) || null
+    : null;
+
+  const activeQuickMembers = useMemo(() => {
+    if (!activeQuickMeta) return [];
+    return quickPickRows.filter((r) =>
+      activeQuickMeta.match({ ...r, value: r.matchVal })
+    );
+  }, [activeQuickMeta, quickPickRows]);
+
+  const handleConfirmQuickAdd = async (payload: {
+    period: TargetPeriod;
+    weekKey: string;
+    startDate: string;
+    endDate: string;
+    goal: number;
+    note: string;
+  }) => {
+    if (!careUser || !quickAddPopup) return;
+    setErrorMsg(null);
+    setQuickBusy(true);
+    try {
+      const periodSpec = {
+        period: payload.period,
+        weekKey: payload.weekKey,
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+      };
+      if (quickAddPopup.mode === 'single' && quickAddPopup.member) {
+        await saveCategoryTarget(
+          category,
+          monthKey,
+          quickAddPopup.member,
+          { note: payload.note, goalValue: payload.goal, ...periodSpec },
+          careUser,
+          true
+        );
+      } else if (quickAddPopup.members && quickAddPopup.members.length > 0) {
+        const existingIds = new Set(Object.values(targetsByMember).map((t) => t.id));
+        await batchAddCategoryTargets(
+          category,
+          monthKey,
+          quickAddPopup.members,
+          payload.note,
+          payload.goal,
+          careUser,
+          existingIds,
+          periodSpec
+        );
+      }
+      setQuickAddPopup(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to add to Target.');
+    } finally {
+      setQuickBusy(false);
+    }
+  };
 
   const summaryProgress = useMemo(() => {
     const total = allTargetEntries.length;
@@ -1463,6 +1609,123 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
           goalFilter={goalFilter}
           onGoalFilterChange={setGoalFilter}
         />
+
+        {/* Cute Tiny Quick-Pick Strip (Last Month basis when available!) */}
+        <div className="pt-1.5 border-t border-purple-100 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[9px] font-black uppercase text-violet-800 mr-0.5">
+              {hasLastMonthData ? 'Last Month:' : 'Quick Pick:'}
+            </span>
+            {cfg.buckets.map((b) => {
+              const cnt = quickCounts[b.id] || 0;
+              const isOpen = quickBucket === b.id;
+              return (
+                <button
+                  key={`qp-${b.id}`}
+                  type="button"
+                  onClick={() => setQuickBucket(isOpen ? null : b.id)}
+                  className={`px-2 py-1 rounded-xl border text-[10px] font-black inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                    isOpen
+                      ? `bg-gradient-to-r ${b.activeCls} shadow-xs`
+                      : `bg-white hover:bg-amber-50 border-purple-200 border-l-[3px] ${b.borderCls} text-indigo-950`
+                  }`}
+                >
+                  <span>{b.short}</span>
+                  <span
+                    className={`px-1 rounded text-[9px] tabular-nums ${
+                      isOpen ? 'bg-white/25 text-white' : 'bg-purple-100 text-indigo-900'
+                    }`}
+                  >
+                    {cnt}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeQuickMeta && (
+            <div className="rounded-2xl bg-amber-50/70 border border-amber-300 p-2 space-y-1.5 animate-pop">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <span className="text-[10px] font-black text-indigo-950">
+                  {activeQuickMeta.label} ({activeQuickMembers.length}) ·{' '}
+                  <span className="text-slate-500 font-bold">
+                    {hasLastMonthData ? 'Last Month' : 'Current'}: {activeQuickMeta.sublabel}
+                  </span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {activeQuickMembers.some((m) => !targetsByMember[m.member.id]) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const toAdd = activeQuickMembers
+                          .filter((m) => !targetsByMember[m.member.id])
+                          .map((m) => m.member);
+                        setQuickAddPopup({
+                          mode: 'bulk',
+                          members: toAdd,
+                          defaultGoal: cfg.suggestedGoalForBucket(activeQuickMeta.id),
+                          title: `Add ${toAdd.length} Member(s) to ${cfg.title} Target`,
+                        });
+                      }}
+                      className="px-2 py-0.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-indigo-950 text-[10px] font-black cursor-pointer"
+                    >
+                      Add All
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setQuickBucket(null)}
+                    className="p-0.5 text-slate-500 hover:text-indigo-950 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="max-h-40 overflow-y-auto care-scroll flex flex-wrap gap-1">
+                {activeQuickMembers.length === 0 ? (
+                  <p className="text-[10px] font-bold text-slate-500 px-1 py-1">
+                    No members in this group.
+                  </p>
+                ) : (
+                  activeQuickMembers.slice(0, 80).map((r) => {
+                    const inT = Boolean(targetsByMember[r.member.id]);
+                    return (
+                      <button
+                        key={`qpm-${r.member.id}`}
+                        type="button"
+                        disabled={inT}
+                        onClick={() =>
+                          setQuickAddPopup({
+                            mode: 'single',
+                            member: r.member,
+                            defaultGoal: cfg.suggestedGoalForBucket(activeQuickMeta.id),
+                            title: `Add ${r.member.name} to ${cfg.title} Target`,
+                          })
+                        }
+                        className={`px-2 py-1 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 ${
+                          inT
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800 cursor-default'
+                            : 'bg-white hover:bg-amber-100 border-purple-200 hover:border-amber-400 text-indigo-950 cursor-pointer'
+                        }`}
+                      >
+                        <span className="truncate max-w-[130px]">{r.member.name}</span>
+                        <span className="text-[9px] text-slate-500 tabular-nums">
+                          {r.matchVal}
+                          {cfg.unitSuffix}
+                        </span>
+                        {inT ? (
+                          <Check className="w-2.5 h-2.5 text-emerald-600" />
+                        ) : (
+                          <Plus className="w-2.5 h-2.5 text-violet-700" />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {errorMsg && (
@@ -1585,9 +1848,12 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-purple-100">
-                    <span className="text-[10px] font-extrabold text-slate-600">
-                      Overall: <strong className="text-indigo-950">{row.displayBadge}</strong>
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-extrabold text-slate-600">
+                        Overall: <strong className="text-indigo-950">{row.displayBadge}</strong>
+                      </span>
+                      <CatTrendPills row={row} suffix={cfg.unitSuffix} />
+                    </div>
 
                     <div className="flex items-center gap-1">
                       <span className="text-[10px] font-extrabold uppercase text-slate-500">
@@ -1905,6 +2171,20 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
           </div>,
           document.body
         )}
+      {quickAddPopup && (
+        <AddToTargetModal
+          key={`q-${quickAddPopup.mode}-${quickAddPopup.member?.id || 'bulk'}`}
+          open={true}
+          title={quickAddPopup.title}
+          monthKey={monthKey}
+          goalLabel={cfg.goalLabel}
+          goalOptions={cfg.goalOptions}
+          defaultGoal={quickAddPopup.defaultGoal}
+          saving={quickBusy}
+          onConfirm={handleConfirmQuickAdd}
+          onClose={() => setQuickAddPopup(null)}
+        />
+      )}
     </div>
   );
 };

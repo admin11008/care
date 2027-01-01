@@ -407,6 +407,7 @@ export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope, req
         member: r.member,
         value: r.total,
         displayBadge: `${r.total}W`,
+        lastValue: r.lastTotal,
         lastDisplay: `Last: ${r.lastTotal}W`,
       })),
     [rows]

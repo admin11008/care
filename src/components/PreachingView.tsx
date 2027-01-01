@@ -74,6 +74,7 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope, requestedSu
     scopedHierarchy,
     fullHierarchy,
     recordsByMember,
+    prevRecordsByMember,
     globalInputRule,
     effectiveInputRule,
   } = useCare();
@@ -270,13 +271,16 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope, requestedSu
     () =>
       scopedMembers.map((member) => {
         const stats = computeMemberStats(recordsByMember[member.id], weeks, daysInMonth);
+        const prevStats = computeMemberStats(prevRecordsByMember[member.id], weeks, daysInMonth);
         return {
           member,
           value: stats.preachingTotalDays,
+          lastValue: prevStats.preachingTotalDays,
+          lastDisplay: `Last: ${prevStats.preachingTotalDays}d`,
           displayBadge: `${stats.preachingTotalDays}d`,
         };
       }),
-    [scopedMembers, recordsByMember, weeks, daysInMonth]
+    [scopedMembers, recordsByMember, prevRecordsByMember, weeks, daysInMonth]
   );
 
   const scopedTargetCount = useMemo(
@@ -650,6 +654,47 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope, requestedSu
                   })
                 )}
               </tbody>
+              <tfoot>
+                <tr className="bg-indigo-950 text-amber-200 font-black text-[10px]">
+                  <td
+                    style={{ left: 0 }}
+                    className="sticky z-20 px-2.5 py-2 bg-indigo-950 border-t-2 border-amber-400 border-r border-amber-400/50"
+                  >
+                    TOTAL ({rows.length} members)
+                  </td>
+                  <td
+                    className={`${
+                      pinSession ? 'sticky left-[124px] z-20 sticky-col-shadow' : ''
+                    } px-1.5 py-2 text-center bg-purple-950 border-t-2 border-amber-400 border-r border-amber-400/50`}
+                  >
+                    M/A/E
+                  </td>
+                  {dayColumns.map((col) => {
+                    let daySum = 0;
+                    rows.forEach((r) => {
+                      const entry = r.record?.preaching?.[String(col.day)];
+                      if (!entry) return;
+                      if (entry.M) daySum += 1;
+                      if (entry.A) daySum += 1;
+                      if (entry.E) daySum += 1;
+                    });
+                    return (
+                      <td
+                        key={`pft-${col.day}`}
+                        className="px-1 py-2 text-center border-t-2 border-amber-400 border-l border-purple-700/60 tabular-nums"
+                      >
+                        {daySum}
+                      </td>
+                    );
+                  })}
+                  <td className="px-2 py-2 text-center border-t-2 border-amber-400 border-l border-purple-700/60 tabular-nums">
+                    {totals.m + totals.a + totals.e}
+                  </td>
+                  <td className="px-2 py-2 text-center border-t-2 border-amber-400 border-l border-purple-700/60 tabular-nums bg-purple-950">
+                    {totals.days}d
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </StickyTableScroll>
         </div>

@@ -23,7 +23,7 @@ import {
   deleteStudyCategory,
   deleteStudyEntry,
 } from '../services/careService';
-import { formatMonthTitle } from '../utils/calendar';
+import { formatMonthTitle, shiftMonthKey } from '../utils/calendar';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
 import { emitOpenMemberProfile } from '../utils/careEvents';
@@ -697,15 +697,33 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope, requestedSubView })
       ? `${getCategoryShortLabel(effectiveFilter)} (${visibleSubjects.length})`
       : `All (${totalCount})`;
 
-  const focusRows = useMemo<CategoryFocusMemberRow[]>(
-    () =>
-      allMemberRows.map((r) => ({
+  const focusRows = useMemo<CategoryFocusMemberRow[]>(() => {
+    const prevKey = shiftMonthKey(monthKey, -1);
+    const twoKey = shiftMonthKey(monthKey, -2);
+    const threeKey = shiftMonthKey(monthKey, -3);
+    const pctAtOrBefore = (entries: StudyEntry[], cutoffMonth: string, total: number) => {
+      if (total <= 0) return 0;
+      const done = new Set<string>();
+      entries.forEach((e) => {
+        if (e.monthKey <= cutoffMonth) done.add(e.subjectKey);
+      });
+      return Math.round((done.size / total) * 100);
+    };
+    return allMemberRows.map((r) => {
+      const lastPct = pctAtOrBefore(r.allEntries, prevKey, r.overallTotal);
+      const twoPct = pctAtOrBefore(r.allEntries, twoKey, r.overallTotal);
+      const threePct = pctAtOrBefore(r.allEntries, threeKey, r.overallTotal);
+      return {
         member: r.member,
         value: r.overallPct,
+        lastValue: lastPct,
+        twoValue: twoPct,
+        threeValue: threePct,
+        lastDisplay: `Last: ${lastPct}%`,
         displayBadge: `${r.overallDone}/${r.overallTotal} (${r.overallPct}%)`,
-      })),
-    [allMemberRows]
-  );
+      };
+    });
+  }, [allMemberRows, monthKey]);
 
   const scopedTargetCount = useMemo(
     () => scopedMembers.reduce((sum, m) => sum + (targetsByMember[m.id] ? 1 : 0), 0),

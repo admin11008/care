@@ -58,6 +58,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
     scopedHierarchy,
     fullHierarchy,
     recordsByMember,
+    prevRecordsByMember,
     globalInputRule,
     effectiveInputRule,
   } = useCare();
@@ -199,9 +200,12 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
     () =>
       scopedMembers.map((member) => {
         const stats = computeMemberStats(recordsByMember[member.id], weeks, daysInMonth);
+        const prevStats = computeMemberStats(prevRecordsByMember[member.id], weeks, daysInMonth);
         return {
           member,
           value: stats.visitsCount,
+          lastValue: prevStats.visitsCount,
+          lastDisplay: `Last: ${prevStats.visitsCount}W`,
           unityCount: stats.unityVisitsCount,
           displayBadge:
             stats.unityVisitsCount > 0
@@ -209,7 +213,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
               : `${stats.visitsCount}W`,
         };
       }),
-    [scopedMembers, recordsByMember, weeks, daysInMonth]
+    [scopedMembers, recordsByMember, prevRecordsByMember, weeks, daysInMonth]
   );
 
   const scopedTargetCount = useMemo(

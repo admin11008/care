@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { canViewLifeNumber, formatLifeNumber } from '../utils/lifeNumber';
 import { useCare } from '../context/CareContext';
 import type { Member, MemberLocation, MemberPhoto, PositionRecommendation, UnitNode } from '../types/care';
 import { RecommendationReviewModal } from './RecommendationReviewModal';
@@ -553,7 +554,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
         const ordStr = String(displayOrderById[m.id] ?? '');
         if (colFilters.lifeNumber.trim()) {
           const lf = colFilters.lifeNumber.trim().toLowerCase();
-          const cur = (m.lifeNumber || '').toLowerCase();
+          const cur = formatLifeNumber(m.lifeNumber, careUser, m.id).toLowerCase();
           if (!cur.includes(lf) && !cur.replace(/[^a-z0-9]/g, '').includes(lf.replace(/[^a-z0-9]/g, ''))) {
             return false;
           }
@@ -596,7 +597,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
         const fb = getMemberHierarchyFields(b, fullHierarchy);
         let cmp = 0;
         if (colSort.key === 'lifeNumber') {
-          cmp = NATURAL_COLLATOR.compare(a.lifeNumber || 'zzz', b.lifeNumber || 'zzz');
+          cmp = NATURAL_COLLATOR.compare(
+            formatLifeNumber(a.lifeNumber, careUser, a.id) || 'zzz',
+            formatLifeNumber(b.lifeNumber, careUser, b.id) || 'zzz'
+          );
         } else if (colSort.key === 'position') {
           cmp = NATURAL_COLLATOR.compare(a.position || 'zzz', b.position || 'zzz');
         } else if (colSort.key === 'title') {
@@ -979,9 +983,11 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
       fullHierarchy.units.find((u) => u.id === m.unitId);
     const patch: Partial<Member> = {
       name: editName.trim(),
-      lifeNumber: editLifeNumber.trim(),
       phone: editPhone.trim(),
     };
+    if (canViewLifeNumber(careUser, m.id) || !m.lifeNumber) {
+      patch.lifeNumber = editLifeNumber.trim();
+    }
     if (Number.isFinite(parsedOrder) && parsedOrder > 0) {
       patch.order = parsedOrder;
     }
@@ -1959,7 +1965,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
 
                           let content: React.ReactNode = null;
                           if (col.key === 'lifeNumber') {
-                            content = isEditing ? (
+                            const canSeeLife = canViewLifeNumber(careUser, m.id);
+                            const displayLife = formatLifeNumber(m.lifeNumber, careUser, m.id);
+                            content = isEditing && (canSeeLife || !m.lifeNumber) ? (
                               <input
                                 type="text"
                                 maxLength={64}
@@ -1968,9 +1976,9 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                                 placeholder="Life No..."
                                 className="w-full px-1.5 py-1 rounded-lg border border-teal-400 text-[11px] font-extrabold text-teal-900 text-center outline-none"
                               />
-                            ) : canManage ? (
+                            ) : canManage && (isAdmin || !m.lifeNumber || canSeeLife) ? (
                               <InlineLifeNumberInput
-                                value={m.lifeNumber || ''}
+                                value={canSeeLife ? m.lifeNumber || '' : ''}
                                 rowIdx={rowIdx}
                                 onSave={async (nextVal) => {
                                   if (nextVal === (m.lifeNumber || '')) return;
@@ -1985,10 +1993,10 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                             ) : m.lifeNumber ? (
                               <span
                                 className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-teal-50 border border-teal-400 text-teal-900 font-extrabold text-[10px] max-w-full truncate"
-                                title={`Life Number: ${m.lifeNumber}`}
+                                title={`Life Number: ${displayLife}`}
                               >
                                 <IdCard className="w-2.5 h-2.5 shrink-0" />
-                                <span className="truncate">{m.lifeNumber}</span>
+                                <span className="truncate">{displayLife}</span>
                               </span>
                             ) : (
                               <span className="text-slate-400 font-bold">—</span>
@@ -2481,12 +2489,18 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                           onChange={(e) => setEditName(e.target.value)}
                           className="w-full px-2.5 py-1 rounded-lg border border-pink-300 text-xs font-bold outline-none"
                         />
-                        <input
-                          value={editLifeNumber}
-                          onChange={(e) => setEditLifeNumber(e.target.value)}
-                          placeholder="Life Number"
-                          className="w-full px-2.5 py-1 rounded-lg border border-teal-300 text-xs font-bold outline-none"
-                        />
+                        {canViewLifeNumber(careUser, m.id) || !m.lifeNumber ? (
+                          <input
+                            value={editLifeNumber}
+                            onChange={(e) => setEditLifeNumber(e.target.value)}
+                            placeholder="Life Number"
+                            className="w-full px-2.5 py-1 rounded-lg border border-teal-300 text-xs font-bold outline-none"
+                          />
+                        ) : (
+                          <div className="w-full px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-xs font-bold text-slate-600">
+                            {formatLifeNumber(m.lifeNumber, careUser, m.id)} (Protected)
+                          </div>
+                        )}
                         <input
                           value={editPhone}
                           onChange={(e) => setEditPhone(e.target.value)}
@@ -2522,7 +2536,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                         {m.lifeNumber && (
                           <p className="text-[10px] font-extrabold text-teal-800 inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-teal-50 border border-teal-300">
                             <IdCard className="w-2.5 h-2.5" />
-                            {m.lifeNumber}
+                            {formatLifeNumber(m.lifeNumber, careUser, m.id)}
                           </p>
                         )}
                         <MemberHierarchyBadges member={m} hierarchy={fullHierarchy} compact />
@@ -2653,7 +2667,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
                       )}
                       {m.lifeNumber && (
                         <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-300 text-teal-800 text-[10px] font-extrabold shrink-0">
-                          {m.lifeNumber}
+                          {formatLifeNumber(m.lifeNumber, careUser, m.id)}
                         </span>
                       )}
                     </p>
@@ -2837,7 +2851,7 @@ export const MembersView: React.FC<MembersViewProps> = ({ scope, requestedViewMo
         <MemoEditorModal
           open={true}
           memberName={memoTarget.name}
-          lifeNumber={memoTarget.lifeNumber}
+          lifeNumber={formatLifeNumber(memoTarget.lifeNumber, careUser, memoTarget.id)}
           initialMemo={memoTarget.memo || ''}
           canEdit={canManage}
           onSave={async (nextMemo) => {

@@ -461,6 +461,7 @@ export async function updateUserAccess(
     canAddMembers?: boolean;
     canSignSJ?: boolean;
     assignments?: LeaderAssignment[];
+    lifeNumberViewMemberIds?: string[];
     linkedMemberId?: string;
     linkedMemberName?: string;
     inputRule?: InputWindowRule | null;

@@ -50,6 +50,7 @@ rules_version = '2';
 //   - linkedMemberId: string (optional, 0..128) - links account to corresponding record in members
 //   - linkedMemberName: string (optional, 0..120) - cached display name of linked member
 //   - inputRule: map | null (optional, validated by isValidInputWindow; admin-managed only)
+//   - lifeNumberViewMemberIds: list of strings (optional, max 1000 items) - specific member IDs (within leader's appointed scope) whose full Life Number the leader may view; admin-managed only
 //
 // Collection: projects
 // Document ID: {projectId}
@@ -608,7 +609,8 @@ service cloud.firestore {
                'createdAt',
                'linkedMemberId',
                'linkedMemberName',
-               'inputRule'
+               'inputRule',
+               'lifeNumberViewMemberIds'
              ]) &&
              hasRequiredFields(data, [
                'uid',
@@ -638,7 +640,9 @@ service cloud.firestore {
              isValidOptionalString(data, 'linkedMemberName', 0, 120) &&
              (!('inputRule' in data) ||
                data.inputRule == null ||
-               isValidInputWindow(data.inputRule));
+               isValidInputWindow(data.inputRule)) &&
+             (!('lifeNumberViewMemberIds' in data) ||
+               isValidList(data.lifeNumberViewMemberIds, 1000));
     }
 
     function isValidProject(data) {
@@ -1315,7 +1319,8 @@ service cloud.firestore {
            (!('canSignSJ' in request.resource.data) || request.resource.data.canSignSJ == false) &&
            (!('linkedMemberId' in request.resource.data) || request.resource.data.linkedMemberId == '') &&
            (!('linkedMemberName' in request.resource.data) || request.resource.data.linkedMemberName == '') &&
-           !('inputRule' in request.resource.data)) ||
+           !('inputRule' in request.resource.data) &&
+           (!('lifeNumberViewMemberIds' in request.resource.data) || request.resource.data.lifeNumberViewMemberIds.size() == 0)) ||
           (!appConfigExists() &&
            request.resource.data.role == 'admin' &&
            request.resource.data.canAddMembers == true)

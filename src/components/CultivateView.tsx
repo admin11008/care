@@ -3,6 +3,7 @@ import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { createPortal } from 'react-dom';
 import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
+import { formatLifeNumber } from '../utils/lifeNumber';
 import {
   createRecommendation,
   deleteRecommendation,
@@ -169,7 +170,8 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       if (positionFilter !== 'all' && r.appliedPosition !== positionFilter) return false;
       if (q) {
-        const hay = `${r.memberName} ${r.lifeNumber || ''} ${r.appliedPosition} ${r.appliedTitle || ''} ${r.recommendedByName} ${r.targetAreaName || ''}`.toLowerCase();
+        const visibleLife = formatLifeNumber(r.lifeNumber, careUser, r.memberId);
+        const hay = `${r.memberName} ${visibleLife} ${r.appliedPosition} ${r.appliedTitle || ''} ${r.recommendedByName} ${r.targetAreaName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -501,7 +503,7 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
                             </button>
                             {rec.lifeNumber && (
                               <span className="text-[10px] font-bold text-teal-700">
-                                {rec.lifeNumber}
+                                {formatLifeNumber(rec.lifeNumber, careUser, rec.memberId)}
                               </span>
                             )}
                           </div>
@@ -697,7 +699,7 @@ export const CultivateView: React.FC<CultivateViewProps> = ({ scope }) => {
                   {editingRec ? (
                     <div className="px-3 py-2 rounded-xl bg-purple-50 border border-purple-200 text-xs font-extrabold text-indigo-950">
                       {editingRec.memberName}
-                      {editingRec.lifeNumber ? ` (${editingRec.lifeNumber})` : ''}
+                      {editingRec.lifeNumber ? ` (${formatLifeNumber(editingRec.lifeNumber, careUser, editingRec.memberId)})` : ''}
                     </div>
                   ) : (
                     <MemberSearchPicker

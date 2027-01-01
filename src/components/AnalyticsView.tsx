@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
+import { formatLifeNumber } from '../utils/lifeNumber';
 import type { InputSubTab, Member, MemberAcademyRecord, MemberMonthRecord } from '../types/care';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks, shiftMonthKey } from '../utils/calendar';
 import { isPreachingPresent } from '../utils/preachingCodes';
@@ -1026,7 +1027,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     const q = modalSearch.trim().toLowerCase();
     if (!q) return list;
     return list.filter((m) => {
-      const hay = `${m.name} ${m.lifeNumber || ''} ${m.phone || ''}`.toLowerCase();
+      const hay = `${m.name} ${formatLifeNumber(m.lifeNumber, careUser, m.id)} ${m.phone || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }, [modal, modalTab, modalSearch]);
@@ -1931,7 +1932,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                             </button>
                             <p className="text-[10px] font-bold text-slate-500 truncate">
                               {f.area} · {f.age} · G{stripPrefixNum(f.group)} · U{stripPrefixNum(f.unit)}
-                              {m.lifeNumber ? ` · ${m.lifeNumber}` : ''}
+                              {m.lifeNumber ? ` · ${formatLifeNumber(m.lifeNumber, careUser, m.id)}` : ''}
                             </p>
                           </div>
                         </div>

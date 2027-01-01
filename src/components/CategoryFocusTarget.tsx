@@ -33,6 +33,7 @@ import { formatMonthTitle } from '../utils/calendar';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { stripPrefixNum } from '../utils/ordering';
 import { emitOpenMemberProfile } from '../utils/careEvents';
+import { formatLifeNumber } from '../utils/lifeNumber';
 import {
   AlertCircle,
   Check,
@@ -1029,7 +1030,7 @@ export const CategoryFocusPanel: React.FC<CategoryFocusPanelProps> = ({
                       </button>
                       <p className="text-[10px] font-bold text-slate-500 truncate">
                         {f.area} · {f.age} · G{stripPrefixNum(f.group)} · U{stripPrefixNum(f.unit)}
-                        {member.lifeNumber ? ` · ${member.lifeNumber}` : ''}
+                        {member.lifeNumber ? ` · ${formatLifeNumber(member.lifeNumber, careUser, member.id)}` : ''}
                       </p>
                     </div>
                   </div>
@@ -1794,7 +1795,7 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
                       </button>
                       <p className="text-[10px] font-bold text-slate-500 truncate">
                         {f.area} · {f.age} · G{stripPrefixNum(f.group)} · U{stripPrefixNum(f.unit)}
-                        {member.lifeNumber ? ` · ${member.lifeNumber}` : ''}
+                        {member.lifeNumber ? ` · ${formatLifeNumber(member.lifeNumber, careUser, member.id)}` : ''}
                       </p>
                     </div>
                   </div>
@@ -2135,7 +2136,7 @@ export const CategoryTargetPanel: React.FC<CategoryTargetPanelProps> = ({
                             <p className="text-[10px] font-bold text-slate-500 truncate">
                               {f.area} · {f.age} · G{stripPrefixNum(f.group)} · U
                               {stripPrefixNum(f.unit)}
-                              {member.lifeNumber ? ` · ${member.lifeNumber}` : ''}
+                              {member.lifeNumber ? ` · ${formatLifeNumber(member.lifeNumber, careUser, member.id)}` : ''}
                             </p>
                           </div>
                         </div>

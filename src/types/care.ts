@@ -179,6 +179,7 @@ export interface CareUser {
   canAddMembers: boolean;
   canSignSJ?: boolean;
   assignments: LeaderAssignment[];
+  lifeNumberViewMemberIds?: string[]; // Admin-granted specific member IDs (within assignments) for unmasked Life Number view
   linkedMemberId?: string; // Attached member record ID in `members` collection
   linkedMemberName?: string; // Cached display name from the attached member record
   inputRule?: InputWindowRule; // Optional per-leader override (inherits global config/inputWindow)

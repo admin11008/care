@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { CareUser, HierarchyState, Member, StudyEntry } from '../types/care';
 import { createStudyEntry, deleteStudyEntry } from '../services/careService';
 import { useStudyCatalog, type StudySubjectOption } from '../utils/studySubjects';
+import { formatLifeNumber } from '../utils/lifeNumber';
 import { MemberAvatar } from './MemberAvatar';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
 import { MemberSearchPicker } from './MemberSearchPicker';
@@ -235,7 +236,7 @@ export const MemberStudyChecklistModal: React.FC<MemberStudyChecklistModalProps>
                 </h3>
                 {member.lifeNumber && (
                   <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/60 text-amber-200 text-[10px] font-black">
-                    {member.lifeNumber}
+                    {formatLifeNumber(member.lifeNumber, careUser, member.id)}
                   </span>
                 )}
               </div>

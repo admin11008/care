@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useCare } from '../context/CareContext';
+import { formatLifeNumber } from '../utils/lifeNumber';
 import type { Member, MemberPhoto } from '../types/care';
 import {
   deleteFromCareDrive,
@@ -44,6 +46,7 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [driveReady, setDriveReady] = useState<boolean | null>(null);
+  const { careUser } = useCare();
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -154,7 +157,7 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
             </h3>
             {member.lifeNumber ? (
               <span className="mt-1 inline-block px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/70 text-amber-100 text-[10px] font-extrabold">
-                {member.lifeNumber}
+                {formatLifeNumber(member.lifeNumber, careUser, member.id)}
               </span>
             ) : null}
           </div>

@@ -1,3 +1,4 @@
+import { formatLifeNumber } from './lifeNumber';
 import type {
   AgeNode,
   AreaNode,
@@ -375,17 +376,24 @@ function normalizeLifeKey(value: string): string {
 export function memberMatchesSearch(
   member: Member,
   rawQuery: string,
-  state?: HierarchyState
+  state?: HierarchyState,
+  viewer?: CareUser | null
 ): boolean {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
   if (member.name.toLowerCase().includes(q)) return true;
 
-  const life = (member.lifeNumber || '').trim();
-  if (life) {
+  // Never allow guessing masked Life Number digits via search!
+  const life = viewer
+    ? formatLifeNumber(member.lifeNumber, viewer, member.id).trim()
+    : '';
+  if (life && !life.includes('******')) {
     if (life.toLowerCase().includes(q)) return true;
     const qNorm = normalizeLifeKey(q);
     if (qNorm && normalizeLifeKey(life).includes(qNorm)) return true;
+  } else if (life && !q.replace(/[^0-9]/g, '').length) {
+    // Allow prefix search (e.g. "V02") when masked, never numeric guessing
+    if (life.toLowerCase().includes(q)) return true;
   }
 
   if ((member.phone || '').toLowerCase().includes(q)) return true;

@@ -5,6 +5,7 @@ import { DriveSettingsPanel } from './DriveSettingsPanel';
 import { RecommendationReviewModal } from './RecommendationReviewModal';
 import { GlobalInputWindowCard, LeaderInputWindowRow } from './InputWindowControl';
 import { MemberSearchPicker } from './MemberSearchPicker';
+import { LifeNumberAccessModal } from './LifeNumberAccessModal';
 import {
   createHierarchyNode,
   createMember,
@@ -83,6 +84,7 @@ interface AdminPanelProps {
 export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
   const { careUser, fullHierarchy, allUsers, pendingRecs, globalInputRule } = useCare();
   const [reviewingRec, setReviewingRec] = useState<PositionRecommendation | null>(null);
+  const [lifeAccessTarget, setLifeAccessTarget] = useState<CareUser | null>(null);
   const [subTab, setSubTabState] = useState<AdminSubTab>(() => {
     try {
       const saved = localStorage.getItem('care_admin_subtab');
@@ -1259,6 +1261,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                           ? '✓ Saengdo / Jibsanim'
                           : '+ Appoint S/J'}
                       </button>
+                      {u.role !== 'admin' && (() => {
+                        const grantedCnt = (u.lifeNumberViewMemberIds || []).length;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setLifeAccessTarget(u)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer ${
+                              grantedCnt > 0
+                                ? 'bg-teal-100 border-teal-500 text-teal-950'
+                                : 'bg-white border-slate-300 text-slate-600 hover:border-teal-400'
+                            }`}
+                            title="Choose specific members (within appointed Group/Unit) whose full Life Number this leader may view"
+                          >
+                            {grantedCnt > 0
+                              ? `✓ Life No View (${grantedCnt})`
+                              : 'Life No: Masked'}
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -1698,6 +1719,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
         onConfirm={confirmState.onConfirm}
         onCancel={() => setConfirmState((prev) => ({ ...prev, open: false }))}
       />
+      {lifeAccessTarget && (
+        <LifeNumberAccessModal
+          open={true}
+          targetUser={lifeAccessTarget}
+          fullHierarchy={fullHierarchy}
+          onClose={() => setLifeAccessTarget(null)}
+        />
+      )}
     </div>
   );
 };

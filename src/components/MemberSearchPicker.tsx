@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useCare } from '../context/CareContext';
 import type { HierarchyState, Member } from '../types/care';
+import { formatLifeNumber } from '../utils/lifeNumber';
 import { getMemberHierarchyFields } from '../utils/scope';
 import { Search, UserCheck, X } from 'lucide-react';
 
@@ -43,6 +45,7 @@ export const MemberSearchPicker: React.FC<MemberSearchPickerProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const { careUser } = useCare();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value);
   const [pos, setPos] = useState<{ top: number; left: number; width: number; up: boolean }>({
@@ -106,7 +109,7 @@ export const MemberSearchPicker: React.FC<MemberSearchPickerProps> = ({
       if (!raw) {
         list.push(m);
       } else {
-        const life = (m.lifeNumber || '').toLowerCase();
+        const life = formatLifeNumber(m.lifeNumber, careUser, m.id).toLowerCase();
         const lifeMatch =
           Boolean(life) &&
           (life.includes(raw) || (qNorm.length > 0 && life.replace(/[^a-z0-9]/g, '').includes(qNorm)));
@@ -230,7 +233,7 @@ export const MemberSearchPicker: React.FC<MemberSearchPickerProps> = ({
                           <span className="truncate">{m.name}</span>
                           {m.lifeNumber && (
                             <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-400 text-teal-900 text-[9px] font-extrabold shrink-0">
-                              {m.lifeNumber}
+                              {formatLifeNumber(m.lifeNumber, careUser, m.id)}
                             </span>
                           )}
                         </p>

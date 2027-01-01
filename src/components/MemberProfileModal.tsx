@@ -5,6 +5,7 @@ import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
 import type { Member, MemberLocation, StudyEntry } from '../types/care';
 import { useStudyCatalog } from '../utils/studySubjects';
+import { formatLifeNumber } from '../utils/lifeNumber';
 import {
   computeAcademySummary,
   ELOHIM_SECTIONS,
@@ -53,7 +54,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
   onOpenLocation,
   onClose,
 }) => {
-  const { monthKey, fullHierarchy, recordsByMember, academiesByMember, allUsers } = useCare();
+  const { careUser, monthKey, fullHierarchy, recordsByMember, academiesByMember, allUsers } = useCare();
   const { categories, totalCount: totalStudySubjects, getCategoryShortLabel } = useStudyCatalog(open);
   const [memberStudies, setMemberStudies] = useState<StudyEntry[]>([]);
 
@@ -199,7 +200,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 {member.lifeNumber && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-400/25 border border-teal-200/80 text-teal-100 text-[11px] font-extrabold">
                     <IdCard className="w-3 h-3" />
-                    {member.lifeNumber}
+                    {formatLifeNumber(member.lifeNumber, careUser, member.id)}
                   </span>
                 )}
                 <span className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${worshipColor}`}>

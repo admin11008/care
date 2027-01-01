@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   Layers,
-  PanelLeftClose,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -91,6 +90,15 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
       localStorage.setItem(ASSISTIVE_POS_KEY, JSON.stringify(orbPos));
     } catch {}
   }, [orbPos]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
 
   const handleOrbPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -364,14 +372,16 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
                 touchAction: 'none',
               }
         }
-        className={`fixed z-[60] rounded-full flex items-center justify-center border-2 shadow-xl cursor-grab active:cursor-grabbing select-none backdrop-blur-md ${
-          draggingXY ? 'transition-none scale-110 opacity-100' : 'transition-all duration-300 ease-out opacity-80 hover:opacity-100 hover:scale-105'
+        className={`fixed z-[60] rounded-full flex items-center justify-center border-2 select-none backdrop-blur-md cursor-grab active:cursor-grabbing ${
+          draggingXY
+            ? 'transition-none scale-115 opacity-100 shadow-2xl'
+            : 'transition-all duration-300 ease-[cubic-bezier(0.22,1.35,0.36,1)] opacity-85 hover:opacity-100 hover:scale-110 assistive-orb-glow'
         } ${
           drawerOpen
-            ? 'scale-75 opacity-0 pointer-events-none'
+            ? 'scale-50 opacity-0 pointer-events-none'
             : hasFilter
-            ? 'bg-gradient-to-br from-indigo-950/90 via-purple-900/90 to-amber-700/90 border-amber-300 text-amber-100 ring-4 ring-amber-300/25'
-            : 'bg-indigo-950/75 hover:bg-indigo-950/90 border-amber-300/80 text-white ring-4 ring-white/25'
+            ? 'bg-gradient-to-br from-indigo-950/92 via-purple-900/92 to-amber-700/92 border-amber-300 text-amber-100 ring-4 ring-amber-300/30'
+            : 'bg-indigo-950/80 hover:bg-indigo-950/95 border-amber-300/85 text-white ring-4 ring-white/25'
         }`}
         title="Scope Filters (Tap to open · Drag anywhere to move)"
         aria-label="Open Scope Filters"
@@ -387,153 +397,179 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
         )}
       </button>
 
-      {/* Smooth Slide-Over Side Drawer (GPU translate-x + backdrop fade!) */}
+      {/* Floating iOS-Style AssistiveTouch Glass Bubble Panel (Spring morphs right from the orb!) */}
       {createPortal(
         <div
-          className={`fixed inset-0 z-[9900] flex justify-start transition-opacity duration-300 ease-out ${
+          className={`fixed inset-0 z-[9900] flex items-center justify-center p-3 sm:p-5 transition-opacity duration-300 ease-out ${
             drawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
           aria-hidden={!drawerOpen}
         >
-          {/* Backdrop */}
+          {/* Soft frosted backdrop */}
           <div
             onClick={() => setDrawerOpen(false)}
-            className="absolute inset-0 bg-indigo-950/50 backdrop-blur-[1px]"
+            className="absolute inset-0 bg-indigo-950/45 backdrop-blur-[3px]"
           />
 
-          {/* Sliding Panel */}
+          {/* Morphing AssistiveTouch Glass Menu */}
           <aside
-            className={`relative w-[310px] max-w-[90vw] h-full bg-[#faf6ee] border-r-2 border-amber-400 shadow-2xl flex flex-col transform transition-transform duration-300 ease-out ${
-              drawerOpen ? 'translate-x-0' : '-translate-x-full'
+            style={{
+              transformOrigin: `${orbPos.side === 'left' ? 'left' : 'right'} ${orbPos.topPct}%`,
+              transitionTimingFunction: drawerOpen
+                ? 'cubic-bezier(0.22, 1.35, 0.36, 1)'
+                : 'cubic-bezier(0.4, 0, 0.8, 0.6)',
+            }}
+            className={`relative w-[348px] max-w-[94vw] max-h-[82dvh] rounded-[32px] bg-white/92 backdrop-blur-2xl border-2 border-amber-300/90 shadow-[0_24px_70px_rgba(30,27,75,0.45)] flex flex-col overflow-hidden transition-all duration-350 ${
+              drawerOpen
+                ? 'scale-100 opacity-100 translate-y-0'
+                : 'scale-[0.28] opacity-0 translate-y-2 pointer-events-none'
             }`}
           >
-            <div className="px-4 py-3.5 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 border-b-2 border-amber-400 flex items-center justify-between shrink-0">
-              <div>
-                <h3 style={{ color: '#FFFFFF' }} className="text-sm font-extrabold flex items-center gap-2">
+            {/* Header with glowing orb emblem */}
+            <div className="px-4 py-3 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 border-b border-amber-300/60 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-full bg-white/15 border border-amber-300/80 flex items-center justify-center shrink-0 shadow-inner">
                   <SlidersHorizontal className="w-4 h-4 text-amber-300" />
-                  Scope Filters
-                </h3>
-                <p className="text-[10px] font-bold text-amber-200">
-                  Showing {filteredCount} member(s)
-                </p>
-              </div>
-              <div className="flex items-center gap-1">
-                {hasFilter && (
-                  <button
-                    type="button"
-                    onClick={() => onChange(INITIAL_SCOPE)}
-                    className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-amber-100 text-[10px] font-extrabold cursor-pointer"
-                  >
-                    Reset
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-                  aria-label="Hide Filters"
-                >
-                  <PanelLeftClose className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto care-scroll p-3.5 space-y-4">
-              {/* Active filter summary + Tags Show/Hide toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-amber-300/60">
-                <div className="flex flex-wrap items-center gap-1">
-                  {activeChips.length === 0 ? (
-                    <span className="px-2 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-[10px] font-extrabold text-indigo-900 inline-flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-amber-500" />
-                      All ({filteredCount})
-                    </span>
-                  ) : (
-                    activeChips.map((c) => (
-                      <span
-                        key={c.label}
-                        className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${c.cls}`}
-                      >
-                        {c.value}
-                      </span>
-                    ))
-                  )}
+                </span>
+                <div className="min-w-0">
+                  <h3 style={{ color: '#FFFFFF' }} className="text-sm font-black leading-tight truncate">
+                    Scope Filters
+                  </h3>
+                  <p className="text-[10px] font-bold text-amber-200/95 tabular-nums">
+                    {filteredCount} member(s)
+                  </p>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setHierarchyTagsVisible(!tagsVisible)}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 border cursor-pointer transition-all shrink-0 ${
+                  className={`h-8 px-2.5 rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 border cursor-pointer transition-all hover:scale-105 ${
                     tagsVisible
-                      ? 'bg-violet-100 border-violet-400 text-violet-900'
-                      : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
+                      ? 'bg-amber-400 border-amber-200 text-indigo-950 shadow-xs'
+                      : 'bg-white/15 border-white/30 text-white hover:bg-white/25'
                   }`}
                   title={tagsVisible ? 'Hide Zion/Age/Group/Unit tags' : 'Show Zion/Age/Group/Unit tags'}
                 >
                   {tagsVisible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                   <span>{tagsVisible ? 'Tags On' : 'Tags Off'}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white/15 hover:bg-rose-500/80 border border-white/25 text-white flex items-center justify-center cursor-pointer transition-all hover:rotate-90 hover:scale-105"
+                  aria-label="Close Filters"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
+            </div>
 
+            {/* Active Breadcrumb Chips */}
+            <div className="px-4 py-2 bg-gradient-to-r from-amber-50/90 via-purple-50/70 to-amber-50/90 border-b border-amber-200/80 flex flex-wrap items-center gap-1.5 shrink-0">
+              <span className="px-2.5 py-0.5 rounded-full bg-white border border-purple-200 text-[10px] font-extrabold text-indigo-950 inline-flex items-center gap-1 shadow-xs">
+                <Sparkles className="w-3 h-3 text-amber-500" />
+                All ({filteredCount})
+              </span>
+              {activeChips.map((c) => (
+                <span
+                  key={c.label}
+                  className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold shadow-xs ${c.cls}`}
+                >
+                  {c.value}
+                </span>
+              ))}
+            </div>
+
+            {/* Cute Circular / Pill Orb Filter Grid */}
+            <div className="flex-1 overflow-y-auto care-scroll p-3.5 space-y-3.5">
               {rows.length === 0 ? (
                 <p className="text-xs font-bold text-slate-500 text-center py-6">
                   No sub-scope filters available for your account.
                 </p>
               ) : (
-                rows.map((row) => (
+                rows.map((row, rowIdx) => (
                   <div key={row.label} className="space-y-2">
                     <p
-                      className={`text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${row.color}`}
+                      className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 pl-1 ${row.color}`}
                     >
-                      <Layers className="w-3.5 h-3.5" />
+                      <span className="w-4 h-4 rounded-full bg-purple-100 flex items-center justify-center">
+                        <Layers className="w-2.5 h-2.5" />
+                      </span>
                       {row.label}
                     </p>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
+                        style={
+                          drawerOpen
+                            ? { animationDelay: `${Math.min(rowIdx * 40, 120)}ms` }
+                            : undefined
+                        }
                         onClick={() => row.onSelect('all')}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                        className={`${
+                          drawerOpen ? 'assistive-chip' : ''
+                        } px-3 py-1.5 rounded-full text-[11px] font-extrabold cursor-pointer flex items-center gap-1.5 transition-transform duration-150 hover:scale-105 active:scale-95 ${
                           row.selected === 'all'
-                            ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border border-amber-400 shadow-xs'
-                            : 'bg-white text-indigo-950/80 border border-purple-200 hover:border-amber-400'
+                            ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-900 text-amber-50 border-2 border-amber-300 shadow-md ring-2 ring-amber-300/35'
+                            : 'bg-white/95 text-indigo-950/85 border border-purple-200 hover:border-amber-400 shadow-xs'
                         }`}
                       >
                         <Sparkles className="w-3 h-3 text-amber-400" />
-                        All
+                        <span>All</span>
                       </button>
-                      {row.items.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => row.onSelect(item.id)}
-                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                            row.selected === item.id
-                              ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border border-amber-400 shadow-xs'
-                              : 'bg-white text-indigo-950/80 border border-purple-200 hover:border-amber-400'
-                          }`}
-                        >
-                          <span>{item.name}</span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border tabular-nums ${
-                              row.selected === item.id
-                                ? 'bg-amber-400/25 border-amber-300/70 text-amber-100'
-                                : 'bg-amber-100/80 border-amber-400/80 text-amber-900'
+                      {row.items.map((item, idx) => {
+                        const selected = row.selected === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            style={
+                              drawerOpen
+                                ? {
+                                    animationDelay: `${Math.min(
+                                      rowIdx * 40 + (idx + 1) * 24,
+                                      340
+                                    )}ms`,
+                                  }
+                                : undefined
+                            }
+                            onClick={() => row.onSelect(item.id)}
+                            className={`${
+                              drawerOpen ? 'assistive-chip' : ''
+                            } pl-3 pr-1.5 py-1 rounded-full text-[11px] font-extrabold cursor-pointer flex items-center gap-1.5 transition-transform duration-150 hover:scale-105 active:scale-95 ${
+                              selected
+                                ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-amber-800 text-amber-50 border-2 border-amber-300 shadow-md ring-2 ring-amber-300/35'
+                                : 'bg-white/95 text-indigo-950/90 border border-purple-200 hover:border-amber-400 shadow-xs'
                             }`}
                           >
-                            {item.count}
-                          </span>
-                        </button>
-                      ))}
+                            <span>{item.name}</span>
+                            <span
+                              className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[9.5px] font-black flex items-center justify-center tabular-nums border ${
+                                selected
+                                  ? 'bg-amber-400 border-amber-200 text-indigo-950 shadow-inner'
+                                  : 'bg-amber-100/90 border-amber-300/80 text-amber-900'
+                              }`}
+                            >
+                              {item.count}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 ))
               )}
             </div>
 
-            <div className="p-3 bg-white border-t-2 border-amber-400/60 flex items-center gap-2 shrink-0">
+            {/* Rounded Pill Footer Actions */}
+            <div className="px-3.5 py-2.5 bg-white/85 backdrop-blur-md border-t border-amber-200/80 flex items-center gap-2 shrink-0">
               {hasFilter && (
                 <button
                   type="button"
                   onClick={() => onChange(INITIAL_SCOPE)}
-                  className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3.5 py-2 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-transform hover:scale-105 active:scale-95"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Reset
@@ -542,10 +578,10 @@ export const ScopeTabsBar: React.FC<ScopeTabsBarProps> = React.memo(({ scope, on
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="flex-1 care-btn-primary py-2 rounded-xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 care-btn-primary py-2 rounded-full text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer transition-transform hover:scale-[1.02] active:scale-95 shadow-md"
               >
-                <X className="w-3.5 h-3.5" />
-                Done ({filteredCount})
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                Done · {filteredCount}
               </button>
             </div>
           </aside>

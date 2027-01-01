@@ -16,6 +16,7 @@ import {
   shiftMembersToUnit,
   softDeleteHierarchyNode,
   softDeleteMembers,
+  syncMemberInAcademyRoster,
   updateMember,
   updateUserAccess,
 } from '../services/careService';
@@ -1146,7 +1147,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                                     role: 'pending',
                                     assignments: [],
                                     canAddMembers: false,
+                                    canSignTeacher: false,
+                                    canSignLeader: false,
                                     canSignSJ: false,
+                                    canSignOV: false,
                                   })
                               )
                             }
@@ -1247,9 +1251,72 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                       <button
                         type="button"
                         disabled={u.role === 'admin'}
-                        onClick={() =>
-                          updateUserAccess(u.uid, { canSignSJ: !u.canSignSJ })
-                        }
+                        onClick={async () => {
+                          const next = !u.canSignTeacher;
+                          await updateUserAccess(u.uid, { canSignTeacher: next });
+                          if (u.linkedMemberId && careUser) {
+                            await syncMemberInAcademyRoster(
+                              'teacherMemberIds',
+                              u.linkedMemberId,
+                              next,
+                              careUser
+                            );
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer disabled:opacity-70 ${
+                          u.canSignTeacher || u.role === 'admin'
+                            ? 'bg-cyan-200/80 border-cyan-500 text-cyan-950'
+                            : 'bg-white border-slate-300 text-slate-600 hover:border-cyan-400'
+                        }`}
+                        title="Appoint as Academy Teacher (syncs Members-list name to Elohim & Preaching Academy)"
+                      >
+                        {u.canSignTeacher || u.role === 'admin'
+                          ? '✓ Teacher'
+                          : '+ Appoint Teacher'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={u.role === 'admin'}
+                        onClick={async () => {
+                          const next = !u.canSignLeader;
+                          await updateUserAccess(u.uid, { canSignLeader: next });
+                          if (u.linkedMemberId && careUser) {
+                            await syncMemberInAcademyRoster(
+                              'leaderMemberIds',
+                              u.linkedMemberId,
+                              next,
+                              careUser
+                            );
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer disabled:opacity-70 ${
+                          u.canSignLeader || u.role === 'admin'
+                            ? 'bg-indigo-200/80 border-indigo-500 text-indigo-950'
+                            : 'bg-white border-slate-300 text-slate-600 hover:border-indigo-400'
+                        }`}
+                        title="Appoint as Academy Leader (syncs Members-list name to Elohim & Preaching Academy)"
+                      >
+                        {u.canSignLeader || u.role === 'admin'
+                          ? '✓ Leader'
+                          : '+ Appoint Leader'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={u.role === 'admin'}
+                        onClick={async () => {
+                          const next = !u.canSignSJ;
+                          await updateUserAccess(u.uid, { canSignSJ: next });
+                          if (u.linkedMemberId && careUser) {
+                            await syncMemberInAcademyRoster(
+                              'sjMemberIds',
+                              u.linkedMemberId,
+                              next,
+                              careUser
+                            );
+                          }
+                        }}
                         className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer disabled:opacity-70 ${
                           u.canSignSJ || u.role === 'admin'
                             ? 'bg-amber-200/80 border-amber-500 text-amber-950'
@@ -1260,6 +1327,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ requestedSubTab }) => {
                         {u.canSignSJ || u.role === 'admin'
                           ? '✓ Saengdo / Jibsanim'
                           : '+ Appoint S/J'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={u.role === 'admin'}
+                        onClick={async () => {
+                          const next = !u.canSignOV;
+                          await updateUserAccess(u.uid, { canSignOV: next });
+                          if (u.linkedMemberId && careUser) {
+                            await syncMemberInAcademyRoster(
+                              'ovMemberIds',
+                              u.linkedMemberId,
+                              next,
+                              careUser
+                            );
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer disabled:opacity-70 ${
+                          u.canSignOV || u.role === 'admin'
+                            ? 'bg-emerald-200/80 border-emerald-500 text-emerald-950'
+                            : 'bg-white border-slate-300 text-slate-600 hover:border-emerald-400'
+                        }`}
+                        title="Appoint as Academy Overseer (syncs Members-list name to Elohim & Preaching Academy)"
+                      >
+                        {u.canSignOV || u.role === 'admin'
+                          ? '✓ Overseer'
+                          : '+ Appoint OV'}
                       </button>
                       {u.role !== 'admin' && (() => {
                         const grantedCnt = (u.lifeNumberViewMemberIds || []).length;

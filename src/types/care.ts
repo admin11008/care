@@ -178,6 +178,9 @@ export interface CareUser {
   role: UserRole;
   canAddMembers: boolean;
   canSignSJ?: boolean;
+  canSignTeacher?: boolean;
+  canSignLeader?: boolean;
+  canSignOV?: boolean;
   assignments: LeaderAssignment[];
   lifeNumberViewMemberIds?: string[]; // Admin-granted specific member IDs (within assignments) for unmasked Life Number view
   linkedMemberId?: string; // Attached member record ID in `members` collection
@@ -263,7 +266,23 @@ export interface MemberMonthRecord {
   updatedByName?: string;
 }
 
-export type AcademySlotKey = 'm1' | 'm2' | 'm3' | 'sj' | 'ov';
+export type AcademySlotKey =
+  | 'm1'
+  | 'm2'
+  | 'm3'
+  | 'teacher'
+  | 'leader'
+  | 'sj'
+  | 'ov';
+
+export interface AcademyRoleRoster {
+  teacherMemberIds: string[];
+  leaderMemberIds: string[];
+  sjMemberIds: string[];
+  ovMemberIds: string[];
+  updatedAt?: number;
+  updatedBy?: string;
+}
 
 export interface AcademySlotData {
   name: string;

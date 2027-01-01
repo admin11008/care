@@ -41,6 +41,12 @@ import {
   computeListenerStats,
 } from './AcademyListenersPanel';
 import { AcademySignersPanel } from './AcademySignersPanel';
+import {
+  ACADEMY_ROLE_DEFS,
+  AcademyRolesModal,
+  resolveRosterMembers,
+  useAcademyRoleRoster,
+} from './AcademyRolesModal';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
@@ -89,6 +95,8 @@ const SLOTS: { key: AcademySlotKey; label: string; short: string; accent: string
   { key: 'm1', label: 'Member 1', short: 'M1', accent: 'border-pink-200 bg-pink-50/40', checkBg: 'bg-pink-500 border-pink-500' },
   { key: 'm2', label: 'Member 2', short: 'M2', accent: 'border-violet-200 bg-violet-50/40', checkBg: 'bg-violet-500 border-violet-500' },
   { key: 'm3', label: 'Member 3', short: 'M3', accent: 'border-sky-200 bg-sky-50/40', checkBg: 'bg-sky-500 border-sky-500' },
+  { key: 'teacher', label: 'Teacher', short: 'TCH', accent: 'border-cyan-200 bg-cyan-50/40', checkBg: 'bg-cyan-600 border-cyan-600' },
+  { key: 'leader', label: 'Leader', short: 'LDR', accent: 'border-indigo-200 bg-indigo-50/40', checkBg: 'bg-indigo-600 border-indigo-600' },
   { key: 'sj', label: 'Saengdonim / Jibsanim', short: 'S/J', accent: 'border-amber-200 bg-amber-50/40', checkBg: 'bg-amber-500 border-amber-500' },
   { key: 'ov', label: 'Overseer', short: 'OV', accent: 'border-emerald-200 bg-emerald-50/40', checkBg: 'bg-emerald-500 border-emerald-500' },
 ];
@@ -223,6 +231,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
   });
   const [logsRange, setLogsRange] = useState<'month' | 'all'>('month');
   const [logsMode, setLogsMode] = useState<'by_signer' | 'list'>('by_signer');
+  const [rolesModalOpen, setRolesModalOpen] = useState(false);
   const [showSubjectMgr, setShowSubjectMgr] = useState(false);
   const [newSubSection, setNewSubSection] = useState('');
   const [newSubLabel, setNewSubLabel] = useState('');
@@ -470,7 +479,33 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
 
   const isElohim = mode === 'elohim';
   const isAdmin = careUser?.role === 'admin';
-  const canEditSJ = Boolean(isAdmin || careUser?.canSignSJ);
+  const academyRoster = useAcademyRoleRoster(Boolean(careUser));
+  const myMemberId = careUser?.linkedMemberId || '';
+  const canEditTeacher = Boolean(
+    isAdmin ||
+      careUser?.canSignTeacher ||
+      (myMemberId && academyRoster.teacherMemberIds.includes(myMemberId))
+  );
+  const canEditLeader = Boolean(
+    isAdmin ||
+      careUser?.canSignLeader ||
+      (myMemberId && academyRoster.leaderMemberIds.includes(myMemberId))
+  );
+  const canEditSJ = Boolean(
+    isAdmin ||
+      careUser?.canSignSJ ||
+      (myMemberId && academyRoster.sjMemberIds.includes(myMemberId))
+  );
+  const canEditOV = Boolean(
+    isAdmin ||
+      careUser?.canSignOV ||
+      (myMemberId && academyRoster.ovMemberIds.includes(myMemberId))
+  );
+  const rosterTotalAppointed =
+    academyRoster.teacherMemberIds.length +
+    academyRoster.leaderMemberIds.length +
+    academyRoster.sjMemberIds.length +
+    academyRoster.ovMemberIds.length;
   const title = isElohim ? 'Elohim Academy' : 'Preaching Academy';
   const gradClass = isElohim
     ? 'from-indigo-950 via-purple-900 to-amber-800'
@@ -730,6 +765,16 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
                 Signed Logs ({filteredSignedLogs.length})
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setRolesModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl border bg-cyan-50 hover:bg-cyan-100 border-cyan-400 text-cyan-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              title="View or appoint Teacher, Leader, Saengdonim / Jibsanim & Overseer (Members List names)"
+            >
+              <User className="w-4 h-4 text-cyan-700" />
+              Team ({rosterTotalAppointed})
+            </button>
 
             <button
               type="button"
@@ -1921,6 +1966,49 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
                   </div>
                 </div>
 
+                {/* Appointed Team Strip (Always shows real Members List names, NOT Gmail names!) */}
+                <div className="rounded-2xl bg-gradient-to-r from-cyan-50/80 via-indigo-50/70 to-emerald-50/80 border border-indigo-200/80 px-2.5 py-1.5 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRolesModalOpen(true)}
+                    className="px-2 py-0.5 rounded-lg bg-indigo-950 text-amber-200 text-[10px] font-black inline-flex items-center gap-1 cursor-pointer shrink-0 hover:bg-indigo-900"
+                    title="Click to view full Appointed Team list or appoint members"
+                  >
+                    <User className="w-3 h-3" />
+                    Team
+                  </button>
+                  {ACADEMY_ROLE_DEFS.map((r) => {
+                    const list = resolveRosterMembers(
+                      academyRoster[r.key] || [],
+                      fullHierarchy.members
+                    );
+                    return (
+                      <button
+                        key={r.key}
+                        type="button"
+                        onClick={() => setRolesModalOpen(true)}
+                        className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 max-w-full cursor-pointer hover:ring-1 hover:ring-amber-400 ${r.badgeCls}`}
+                        title={
+                          list.length > 0
+                            ? `${r.label}: ${list.map((m) => m.name).join(', ')}`
+                            : `No ${r.label} appointed yet — click to view/appoint`
+                        }
+                      >
+                        <span className="font-black uppercase text-[9px] opacity-80 shrink-0">
+                          {r.short}:
+                        </span>
+                        <span className="truncate max-w-[140px]">
+                          {list.length > 0
+                            ? list.length <= 2
+                              ? list.map((m) => m.name).join(', ')
+                              : `${list[0].name}, +${list.length - 1}`
+                            : '—'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {/* Member Status Bar */}
                 <div className="h-3 w-full rounded-full bg-purple-100 overflow-hidden">
                   <div
@@ -1963,7 +2051,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
                 )}
               </div>
 
-              {/* Subjects / Books List — Compact Cute & Smart 5-Slot Cards */}
+              {/* Subjects / Books List — Compact Cute & Smart 7-Slot Cards */}
               <div className="space-y-1.5">
                 {activeSection.items.map((item) => {
                   const itemSlots = selectedRow.map?.[item.key] || {};
@@ -2028,16 +2116,24 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
                         </div>
                       </div>
 
-                      {/* 5 Compact Smart Verification Slots */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-1.5">
+                      {/* 7 Compact Smart Verification Slots (M1, M2, M3, Teacher, Leader, S/J, OV) */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-1.5">
                         {SLOTS.map((slot) => {
                           const lockedReason =
-                            slot.key === 'ov' && !isAdmin
-                              ? 'Admin Only'
+                            slot.key === 'teacher' && !canEditTeacher
+                              ? 'Appointed Teacher Only'
+                              : slot.key === 'leader' && !canEditLeader
+                              ? 'Appointed Leader Only'
                               : slot.key === 'sj' && !canEditSJ
                               ? 'Appointed S/J Only'
+                              : slot.key === 'ov' && !canEditOV
+                              ? 'Appointed OV Only'
                               : null;
-                          const isConfirmSlot = slot.key === 'sj' || slot.key === 'ov';
+                          const isConfirmSlot =
+                            slot.key === 'teacher' ||
+                            slot.key === 'leader' ||
+                            slot.key === 'sj' ||
+                            slot.key === 'ov';
                           const actorName = careUser
                             ? resolveActorName(careUser, fullHierarchy.members)
                             : '';
@@ -2083,6 +2179,14 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
       )}
         </>
       )}
+      <AcademyRolesModal
+        open={rolesModalOpen}
+        onClose={() => setRolesModalOpen(false)}
+        roster={academyRoster}
+        fullHierarchy={fullHierarchy}
+        careUser={careUser}
+        title={title}
+      />
       {studyModalTarget && careUser && (
         <TargetStudyModal
           open={true}

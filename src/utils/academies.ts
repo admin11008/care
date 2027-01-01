@@ -1,6 +1,14 @@
 import type { AcademySlotKey, MemberAcademyRecord } from '../types/care';
 
-export const ACADEMY_SLOT_KEYS: AcademySlotKey[] = ['m1', 'm2', 'm3', 'sj', 'ov'];
+export const ACADEMY_SLOT_KEYS: AcademySlotKey[] = [
+  'm1',
+  'm2',
+  'm3',
+  'teacher',
+  'leader',
+  'sj',
+  'ov',
+];
 
 export interface AcademySectionDef {
   id: string;

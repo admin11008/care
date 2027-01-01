@@ -33,6 +33,8 @@ interface SignerRow {
   m1Count: number;
   m2Count: number;
   m3Count: number;
+  teacherCount: number;
+  leaderCount: number;
   sjCount: number;
   ovCount: number;
   uniqueMembers: number;
@@ -48,6 +50,8 @@ const SLOT_BADGES: Record<AcademySlotKey, { short: string; cls: string }> = {
   m1: { short: 'M1', cls: 'bg-pink-100 border-pink-300 text-pink-900' },
   m2: { short: 'M2', cls: 'bg-violet-100 border-violet-300 text-violet-900' },
   m3: { short: 'M3', cls: 'bg-sky-100 border-sky-300 text-sky-900' },
+  teacher: { short: 'TCH', cls: 'bg-cyan-100 border-cyan-400 text-cyan-950' },
+  leader: { short: 'LDR', cls: 'bg-indigo-100 border-indigo-400 text-indigo-950' },
   sj: { short: 'S/J', cls: 'bg-amber-100 border-amber-400 text-amber-950' },
   ov: { short: 'OV', cls: 'bg-emerald-100 border-emerald-400 text-emerald-900' },
 };
@@ -128,6 +132,8 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
       let m1Count = 0;
       let m2Count = 0;
       let m3Count = 0;
+      let teacherCount = 0;
+      let leaderCount = 0;
       let sjCount = 0;
       let ovCount = 0;
       const memberIds = new Set<string>();
@@ -138,6 +144,8 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
         if (l.slotKey === 'm1') m1Count += 1;
         else if (l.slotKey === 'm2') m2Count += 1;
         else if (l.slotKey === 'm3') m3Count += 1;
+        else if (l.slotKey === 'teacher') teacherCount += 1;
+        else if (l.slotKey === 'leader') leaderCount += 1;
         else if (l.slotKey === 'sj') sjCount += 1;
         else if (l.slotKey === 'ov') ovCount += 1;
         memberIds.add(l.member.id);
@@ -154,6 +162,8 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
         m1Count,
         m2Count,
         m3Count,
+        teacherCount,
+        leaderCount,
         sjCount,
         ovCount,
         uniqueMembers: memberIds.size,
@@ -193,6 +203,8 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
     let m1 = 0;
     let m2 = 0;
     let m3 = 0;
+    let tch = 0;
+    let ldr = 0;
     let sj = 0;
     let ov = 0;
     const perSec: Record<string, number> = {};
@@ -201,6 +213,8 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
       m1 += r.m1Count;
       m2 += r.m2Count;
       m3 += r.m3Count;
+      tch += r.teacherCount;
+      ldr += r.leaderCount;
       sj += r.sjCount;
       ov += r.ovCount;
       sections.forEach((s) => {
@@ -211,7 +225,7 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
       (best, cur) => (!best || cur.totalSigned > best.totalSigned ? cur : best),
       null
     );
-    return { count: rows.length, totalSigned, m1, m2, m3, sj, ov, perSec, top };
+    return { count: rows.length, totalSigned, m1, m2, m3, tch, ldr, sj, ov, perSec, top };
   }, [rows, sections]);
 
   const resetKey = `${slotFilter}|${secFilter}|${search}|${sortBy}|${logs.length}`;
@@ -281,7 +295,7 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
           />
 
           <div className="flex flex-wrap items-center gap-1">
-            {(['all', 'm1', 'm2', 'm3', 'sj', 'ov'] as const).map((sk) => (
+            {(['all', 'm1', 'm2', 'm3', 'teacher', 'leader', 'sj', 'ov'] as const).map((sk) => (
               <button
                 key={sk}
                 type="button"
@@ -369,6 +383,8 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
                 <th className="px-2 py-2.5 text-center font-extrabold min-w-[44px] border-l border-white/20">M1</th>
                 <th className="px-2 py-2.5 text-center font-extrabold min-w-[44px] border-l border-white/20">M2</th>
                 <th className="px-2 py-2.5 text-center font-extrabold min-w-[44px] border-l border-white/20">M3</th>
+                <th className="px-2 py-2.5 text-center font-extrabold min-w-[44px] border-l border-white/20">TCH</th>
+                <th className="px-2 py-2.5 text-center font-extrabold min-w-[44px] border-l border-white/20">LDR</th>
                 <th className="px-2 py-2.5 text-center font-extrabold min-w-[44px] border-l border-white/20">S/J</th>
                 <th className="px-2 py-2.5 text-center font-extrabold min-w-[44px] border-l border-white/20">OV</th>
                 <th className="px-2.5 py-2.5 text-center font-extrabold min-w-[110px] border-l border-white/20">
@@ -389,7 +405,7 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
               {pagination.pageItems.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={10 + sections.length}
+                    colSpan={12 + sections.length}
                     className="py-10 text-center text-slate-400 font-bold"
                   >
                     No signed records match the current filter.
@@ -455,6 +471,8 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
                     <td className="px-2 py-2 text-center border-l border-purple-100 font-extrabold text-pink-700 tabular-nums">{row.m1Count || '—'}</td>
                     <td className="px-2 py-2 text-center border-l border-purple-100 font-extrabold text-violet-700 tabular-nums">{row.m2Count || '—'}</td>
                     <td className="px-2 py-2 text-center border-l border-purple-100 font-extrabold text-sky-700 tabular-nums">{row.m3Count || '—'}</td>
+                    <td className="px-2 py-2 text-center border-l border-purple-100 font-extrabold text-cyan-800 tabular-nums">{row.teacherCount || '—'}</td>
+                    <td className="px-2 py-2 text-center border-l border-purple-100 font-extrabold text-indigo-800 tabular-nums">{row.leaderCount || '—'}</td>
                     <td className="px-2 py-2 text-center border-l border-purple-100 font-extrabold text-amber-700 tabular-nums">{row.sjCount || '—'}</td>
                     <td className="px-2 py-2 text-center border-l border-purple-100 font-extrabold text-emerald-700 tabular-nums">{row.ovCount || '—'}</td>
                     <td className="px-2.5 py-2 text-center border-l border-purple-100 text-[10px] font-bold text-slate-600 whitespace-nowrap">
@@ -491,6 +509,8 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
                   <td className="px-2 py-2.5 text-center border-l border-indigo-200 text-pink-800 tabular-nums">{summary.m1}</td>
                   <td className="px-2 py-2.5 text-center border-l border-indigo-200 text-violet-800 tabular-nums">{summary.m2}</td>
                   <td className="px-2 py-2.5 text-center border-l border-indigo-200 text-sky-800 tabular-nums">{summary.m3}</td>
+                  <td className="px-2 py-2.5 text-center border-l border-indigo-200 text-cyan-900 tabular-nums">{summary.tch}</td>
+                  <td className="px-2 py-2.5 text-center border-l border-indigo-200 text-indigo-900 tabular-nums">{summary.ldr}</td>
                   <td className="px-2 py-2.5 text-center border-l border-indigo-200 text-amber-800 tabular-nums">{summary.sj}</td>
                   <td className="px-2 py-2.5 text-center border-l border-indigo-200 text-emerald-800 tabular-nums">{summary.ov}</td>
                   <td className="px-2.5 py-2.5 text-center border-l border-indigo-200 text-slate-500">—</td>
@@ -556,7 +576,7 @@ export const AcademySignersPanel: React.FC<AcademySignersPanelProps> = ({
                   placeholder="Search member or subject..."
                   focusRingClass="focus:border-violet-400"
                 />
-                {(['all', 'm1', 'm2', 'm3', 'sj', 'ov'] as const).map((sk) => (
+                {(['all', 'm1', 'm2', 'm3', 'teacher', 'leader', 'sj', 'ov'] as const).map((sk) => (
                   <button
                     key={sk}
                     type="button"

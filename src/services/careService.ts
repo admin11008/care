@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type {
+  AcademyRoleRoster,
   AcademySlotData,
   AcademySlotKey,
   AttendanceSlot,
@@ -462,6 +463,9 @@ export async function updateUserAccess(
     role?: CareUser['role'];
     canAddMembers?: boolean;
     canSignSJ?: boolean;
+    canSignTeacher?: boolean;
+    canSignLeader?: boolean;
+    canSignOV?: boolean;
     assignments?: LeaderAssignment[];
     lifeNumberViewMemberIds?: string[];
     linkedMemberId?: string;
@@ -757,6 +761,61 @@ export async function saveVisitWeek(
     ? entry.entries
     : [{ id: 'legacy_0', ...entry }];
   await saveVisitWeekItems(monthKey, member, weekKey, items, actor);
+}
+
+export const EMPTY_ACADEMY_ROSTER: AcademyRoleRoster = {
+  teacherMemberIds: [],
+  leaderMemberIds: [],
+  sjMemberIds: [],
+  ovMemberIds: [],
+};
+
+export async function saveAcademyRoleRoster(
+  roster: AcademyRoleRoster,
+  actor: CareUser
+): Promise<void> {
+  const uniq = (arr?: string[]) =>
+    Array.from(new Set((arr || []).map((x) => String(x || '').trim()).filter(Boolean))).slice(0, 500);
+  await setDoc(doc(db, 'config', 'academyRoles'), {
+    teacherMemberIds: uniq(roster.teacherMemberIds),
+    leaderMemberIds: uniq(roster.leaderMemberIds),
+    sjMemberIds: uniq(roster.sjMemberIds),
+    ovMemberIds: uniq(roster.ovMemberIds),
+    updatedAt: Date.now(),
+    updatedBy: actor.uid,
+  });
+  touchLastActive(actor.uid);
+}
+
+/**
+ * Syncs a user's linkedMemberId into/out of config/academyRoles for one role key
+ * so appointing a user in Admin Panel immediately updates the Academy header roster.
+ */
+export async function syncMemberInAcademyRoster(
+  roleKey: 'teacherMemberIds' | 'leaderMemberIds' | 'sjMemberIds' | 'ovMemberIds',
+  memberId: string,
+  present: boolean,
+  actor: CareUser
+): Promise<void> {
+  const cleanId = (memberId || '').trim();
+  if (!cleanId) return;
+  const ref = doc(db, 'config', 'academyRoles');
+  const snap = await getDoc(ref);
+  const existing = (snap.exists() ? (snap.data() as Partial<AcademyRoleRoster>) : {}) || {};
+  const currentList = Array.isArray(existing[roleKey]) ? existing[roleKey]! : [];
+  const nextList = present
+    ? Array.from(new Set([...currentList, cleanId]))
+    : currentList.filter((id) => id !== cleanId);
+  await saveAcademyRoleRoster(
+    {
+      teacherMemberIds: existing.teacherMemberIds || [],
+      leaderMemberIds: existing.leaderMemberIds || [],
+      sjMemberIds: existing.sjMemberIds || [],
+      ovMemberIds: existing.ovMemberIds || [],
+      [roleKey]: nextList,
+    },
+    actor
+  );
 }
 
 export async function saveAcademySlot(

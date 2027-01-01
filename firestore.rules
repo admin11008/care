@@ -33,6 +33,15 @@ rules_version = '2';
 //   - updatedAt: int (optional, >= 0)
 //   - updatedBy: string (optional, 0..128)
 //
+// Document ID: academyRoles (singleton)
+// Fields: (member IDs appointed to academy signing roles)
+//   - teacherMemberIds: list (optional, max 500 items)
+//   - leaderMemberIds: list (optional, max 500 items)
+//   - sjMemberIds: list (optional, max 500 items)
+//   - ovMemberIds: list (optional, max 500 items)
+//   - updatedAt: int (optional, >= 0)
+//   - updatedBy: string (optional, 0..128)
+//
 // Collection: users
 // Document ID: {uid} (Firebase Auth UID)
 // Fields:
@@ -43,6 +52,9 @@ rules_version = '2';
 //   - role: string (required, enum: 'admin' | 'leader' | 'pending')
 //   - canAddMembers: bool (required)
 //   - canSignSJ: bool (optional)
+//   - canSignTeacher: bool (optional)
+//   - canSignLeader: bool (optional)
+//   - canSignOV: bool (optional)
 //   - assignments: list (required, max 50 items)
 //   - status: string (required, enum: 'active' | 'inactive')
 //   - lastActiveAt: int (optional, >= 0)
@@ -594,6 +606,23 @@ service cloud.firestore {
              isValidOptionalString(data, 'updatedBy', 0, 128);
     }
 
+    function isValidAcademyRoles(data) {
+      return hasOnlyAllowedFields(data, [
+               'teacherMemberIds',
+               'leaderMemberIds',
+               'sjMemberIds',
+               'ovMemberIds',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             (!('teacherMemberIds' in data) || isValidList(data.teacherMemberIds, 500)) &&
+             (!('leaderMemberIds' in data) || isValidList(data.leaderMemberIds, 500)) &&
+             (!('sjMemberIds' in data) || isValidList(data.sjMemberIds, 500)) &&
+             (!('ovMemberIds' in data) || isValidList(data.ovMemberIds, 500)) &&
+             isValidOptionalInt(data, 'updatedAt', 0) &&
+             isValidOptionalString(data, 'updatedBy', 0, 128);
+    }
+
     function isValidUser(data, uid) {
       return hasOnlyAllowedFields(data, [
                'uid',
@@ -603,6 +632,9 @@ service cloud.firestore {
                'role',
                'canAddMembers',
                'canSignSJ',
+               'canSignTeacher',
+               'canSignLeader',
+               'canSignOV',
                'assignments',
                'status',
                'lastActiveAt',
@@ -632,6 +664,9 @@ service cloud.firestore {
              data.role in ['admin', 'leader', 'pending'] &&
              data.canAddMembers is bool &&
              isValidOptionalBool(data, 'canSignSJ') &&
+             isValidOptionalBool(data, 'canSignTeacher') &&
+             isValidOptionalBool(data, 'canSignLeader') &&
+             isValidOptionalBool(data, 'canSignOV') &&
              isValidList(data.assignments, 50) &&
              data.status in ['active', 'inactive'] &&
              isValidOptionalInt(data, 'lastActiveAt', 0) &&
@@ -1298,6 +1333,14 @@ service cloud.firestore {
       allow delete: if isActiveAdmin();
     }
 
+    // 1d. Singleton Academy Signing Roles Configuration
+    match /config/academyRoles {
+      allow read: if isActiveStaff();
+      allow create, update: if isActiveAdmin() &&
+        isValidAcademyRoles(request.resource.data);
+      allow delete: if isActiveAdmin();
+    }
+
     // 2. Users Collection (Contains PII: email)
     match /users/{uid} {
       // Strict PII protection: only the user themselves or an active admin may read.
@@ -1317,6 +1360,9 @@ service cloud.firestore {
           (request.resource.data.role == 'pending' &&
            request.resource.data.canAddMembers == false &&
            (!('canSignSJ' in request.resource.data) || request.resource.data.canSignSJ == false) &&
+           (!('canSignTeacher' in request.resource.data) || request.resource.data.canSignTeacher == false) &&
+           (!('canSignLeader' in request.resource.data) || request.resource.data.canSignLeader == false) &&
+           (!('canSignOV' in request.resource.data) || request.resource.data.canSignOV == false) &&
            (!('linkedMemberId' in request.resource.data) || request.resource.data.linkedMemberId == '') &&
            (!('linkedMemberName' in request.resource.data) || request.resource.data.linkedMemberName == '') &&
            !('inputRule' in request.resource.data) &&

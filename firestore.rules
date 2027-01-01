@@ -49,7 +49,7 @@ rules_version = '2';
 //   - email: string (required, 0..254, valid email or empty string)
 //   - displayName: string (required, 1..120)
 //   - photoURL: string (optional, 0..2048, empty string or http(s) URL)
-//   - role: string (required, enum: 'admin' | 'leader' | 'pending')
+//   - role: string (required, enum: 'admin' | 'leader' | 'member' | 'pending')
 //   - canAddMembers: bool (required)
 //   - canSignSJ: bool (optional)
 //   - canSignTeacher: bool (optional)
@@ -379,6 +379,15 @@ service cloud.firestore {
         currentUserData().status != 'inactive';
     }
 
+    function isConfirmedMember() {
+      return currentUserExists() &&
+        currentUserData().role == 'member' &&
+        currentUserData().status != 'inactive' &&
+        'linkedMemberId' in currentUserData() &&
+        currentUserData().linkedMemberId is string &&
+        currentUserData().linkedMemberId.size() > 0;
+    }
+
     function canManageMembers() {
       return isActiveAdmin() ||
         (isActiveLeader() && currentUserData().canAddMembers == true);
@@ -661,7 +670,7 @@ service cloud.firestore {
                (data.photoURL is string &&
                 data.photoURL.size() <= 2048 &&
                 (data.photoURL == '' || isValidUrl(data.photoURL)))) &&
-             data.role in ['admin', 'leader', 'pending'] &&
+             data.role in ['admin', 'leader', 'member', 'pending'] &&
              data.canAddMembers is bool &&
              isValidOptionalBool(data, 'canSignSJ') &&
              isValidOptionalBool(data, 'canSignTeacher') &&
@@ -1461,7 +1470,9 @@ service cloud.firestore {
 
     // 4. Members Collection
     match /members/{memberId} {
-      allow read: if isActiveStaff();
+      allow get: if isActiveStaff() ||
+        (isConfirmedMember() && currentUserData().linkedMemberId == memberId);
+      allow list: if isActiveStaff();
       allow create: if canManageMembers() &&
         isValidMember(request.resource.data) &&
         createdByMatchesAuthOnCreate(request.resource.data) &&
@@ -1508,7 +1519,9 @@ service cloud.firestore {
 
     // 6. Member Academies Collection (Elohim Academy & Preaching Academy)
     match /academies/{memberId} {
-      allow read: if isActiveStaff();
+      allow get: if isActiveStaff() ||
+        (isConfirmedMember() && currentUserData().linkedMemberId == memberId);
+      allow list: if isActiveStaff();
       allow create: if isActiveStaff() &&
         isValidAcademy(request.resource.data, memberId);
       allow update: if isActiveStaff() &&
@@ -1611,7 +1624,7 @@ service cloud.firestore {
 
     // 12. Custom Study Subjects Collection
     match /studySubjects/{subjectId} {
-      allow read: if isActiveStaff();
+      allow read: if isActiveStaff() || isConfirmedMember();
       allow create: if isActiveStaff() &&
         isValidStudySubject(request.resource.data) &&
         createdByMatchesAuthOnCreate(request.resource.data);

@@ -60,6 +60,9 @@ const AdminPanel = lazyWithRetry(() =>
 const MemberProfileModal = lazyWithRetry(() =>
   import('./components/MemberProfileModal').then((m) => ({ default: m.MemberProfileModal }))
 );
+const MemberAcademyPortal = lazyWithRetry(() =>
+  import('./components/MemberAcademyPortal').then((m) => ({ default: m.MemberAcademyPortal }))
+);
 
 class ViewErrorBoundary extends React.Component<
   { children: React.ReactNode; resetKey: string },
@@ -466,8 +469,12 @@ export function App() {
     );
   }
 
-  // Pending or Inactive user view
-  if (careUser.role === 'pending' || careUser.status === 'inactive') {
+  // Pending, unlinked member, or Inactive user view
+  if (
+    careUser.role === 'pending' ||
+    careUser.status === 'inactive' ||
+    (careUser.role === 'member' && !careUser.linkedMemberId)
+  ) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="max-w-md w-full care-card rounded-3xl p-8 text-center space-y-4 animate-pop">
@@ -476,15 +483,26 @@ export function App() {
           </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-extrabold">
             <Clock className="w-3.5 h-3.5" />
-            {careUser.status === 'inactive' ? 'Account Inactive' : 'Waiting for Leader Appointment'}
+            {careUser.status === 'inactive' ? 'Account Inactive' : 'Waiting for Confirmation'}
           </div>
           <h2 className="text-xl font-extrabold text-slate-800">
             Welcome, {careUser.displayName}!
           </h2>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Your account (<span className="font-bold text-slate-700">{careUser.email}</span>) is
-            signed in. Only Admin-appointed Leaders can access member records and input attendance.
-            Please ask your Admin to appoint you from the <strong>Admin</strong> tab.
+            {careUser.status === 'inactive' ? (
+              <>
+                Your account (<span className="font-bold text-slate-700">{careUser.email}</span>) is
+                currently inactive. Please contact your Admin to reactivate access.
+              </>
+            ) : (
+              <>
+                Your account (<span className="font-bold text-slate-700">{careUser.email}</span>) is
+                signed in and waiting for Admin confirmation. Once your Admin connects your account
+                to your name in the <strong>Members</strong> list, your{' '}
+                <strong>Elohim Academy</strong> &amp; <strong>Preaching Academy</strong> status will
+                open automatically.
+              </>
+            )}
           </p>
           <button
             type="button"
@@ -496,6 +514,31 @@ export function App() {
           </button>
         </div>
       </div>
+    );
+  }
+
+  // Confirmed Member view (ONLY their own Elohim Academy & Preaching Academy status)
+  if (careUser.role === 'member') {
+    return (
+      <>
+        {showSplash && <CinematicSplash key={splashKey} onDone={handleSplashDone} />}
+        <Suspense fallback={<TabFallback />}>
+          <MemberAcademyPortal
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onInstallClick={pwa.canInstall ? pwa.triggerInstall : undefined}
+          />
+        </Suspense>
+        <PrivacyShield enabled={Boolean(careUser)} isAdmin={false} userEmail={careUser.email} />
+        <InstallPopup
+          open={pwa.showPopup}
+          ios={pwa.ios}
+          hasNativePrompt={pwa.hasNativePrompt}
+          showManualGuide={pwa.showManualGuide}
+          onInstall={pwa.triggerInstall}
+          onDismiss={pwa.dismissPopup}
+        />
+      </>
     );
   }
 

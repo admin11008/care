@@ -238,11 +238,20 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (careUser.role === 'admin' || careUser.role === 'leader')
   );
 
+  const isConfirmedMember = Boolean(
+    careUser &&
+      careUser.status !== 'inactive' &&
+      careUser.role === 'member' &&
+      Boolean(careUser.linkedMemberId)
+  );
+  const linkedMemberId = isConfirmedMember ? careUser?.linkedMemberId || '' : '';
+
   // Primitive session flags so `careUser` object updates (e.g. lastActiveAt)
   // NEVER tear down and recreate Firestore listeners!
   const hasSession = Boolean(firebaseUser || careUser);
   const hasFirebaseAuth = Boolean(firebaseUser);
   const canSyncFirestore = hasFirebaseAuth && isAuthorized;
+  const canSyncMemberOnly = hasFirebaseAuth && isConfirmedMember && Boolean(linkedMemberId);
 
   // On-demand / stale-refresh fetcher for huge Groups & Units collections (with automatic retry!)
   const fetchBigHierarchy = useCallback(async (attempt = 0) => {
@@ -474,6 +483,63 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
     return () => unsub();
   }, [canSyncFirestore]);
+
+  // 3c. Member-Only Real-Time Listeners (strictly own member doc + own academy doc)
+  useEffect(() => {
+    if (!canSyncMemberOnly || !linkedMemberId) return;
+
+    // Ensure no staff-only collections remain in memory for a member session
+    setProjects([]);
+    setAreas([]);
+    setAges([]);
+    setBigHierarchy({ groups: [], units: [] });
+    setRecordsByMember({});
+    setPrevRecordsByMember({});
+    setAllUsers([]);
+    setPendingRecs([]);
+    setDataLoading(true);
+
+    const unsubMember = onSnapshot(
+      doc(db, 'members', linkedMemberId),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Omit<Member, 'id'>;
+          setMembers(data.deleted ? [] : [{ id: snap.id, ...data }]);
+        } else {
+          setMembers([]);
+        }
+        setDataLoading(false);
+      },
+      (err) => {
+        console.error('own member listener error:', err);
+        setMembers([]);
+        setDataLoading(false);
+      }
+    );
+
+    const unsubAcademy = onSnapshot(
+      doc(db, 'academies', linkedMemberId),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as MemberAcademyRecord;
+          setAcademiesByMember({
+            [linkedMemberId]: { ...data, memberId: linkedMemberId },
+          });
+        } else {
+          setAcademiesByMember({});
+        }
+      },
+      (err) => {
+        console.error('own academy listener error:', err);
+        setAcademiesByMember({});
+      }
+    );
+
+    return () => {
+      unsubMember();
+      unsubAcademy();
+    };
+  }, [canSyncMemberOnly, linkedMemberId]);
 
   // 4. All Users Listener (Admin only)
   useEffect(() => {

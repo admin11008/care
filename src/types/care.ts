@@ -150,7 +150,7 @@ export interface LeaderAssignment {
   groupId?: string;
 }
 
-export type UserRole = 'admin' | 'leader' | 'pending';
+export type UserRole = 'admin' | 'leader' | 'member' | 'pending';
 
 export type InputWindowMode =
   | 'full_past'

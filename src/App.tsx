@@ -1037,6 +1037,7 @@ export function App() {
                 setDashboardMode('category');
                 setActiveTab('dashboard');
               }}
+              onJumpToMission={handleJumpToMission}
             />
           )}
 

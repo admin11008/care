@@ -115,14 +115,12 @@ const TabFallback = () => (
 import type {
   AttendanceFocusBucket,
   AttendanceSubView,
-  CategorySubView,
   CategorySubViewRequest,
   CategoryTargetKey,
   InputSubTab,
   MainTab,
   Member,
 } from './types/care';
-import { CATEGORY_FOCUS_CONFIGS } from './components/CategoryFocusTarget';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
   BarChart3,
@@ -136,7 +134,6 @@ import {
   Coins,
   Compass,
   Clock,
-  Crosshair,
   Crown,
   Download,
   FolderTree,
@@ -152,7 +149,6 @@ import {
   Sprout,
   Sun,
   Table2,
-  Target,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -563,237 +559,97 @@ export function App() {
         setActiveTab('dashboard');
         setRequestedDashView({ view, ts: now });
       };
-      const openCategory = (cat: InputSubTab) => {
-        setAnalyticsCategory(cat);
-        setDashboardMode('category');
-        setActiveTab('dashboard');
-      };
       return [
         {
-          id: 'all_status',
-          label: 'All Status',
-          sublabel: 'Overview, Charts, Compare & Units',
+          id: 'overview',
+          label: 'Overview',
+          sublabel: 'KPI summary & rings',
           icon: <LayoutDashboard className="w-4 h-4" />,
-          active: activeTab === 'dashboard' && dashboardMode === 'all_status',
-          defaultExpanded: activeTab === 'dashboard' && dashboardMode === 'all_status',
-          onSelect: () => openAllStatus(requestedDashView?.view || 'overview'),
-          children: [
-            {
-              id: 'overview',
-              label: 'Overview & KPIs',
-              sublabel: 'Full dashboard summary',
-              icon: <LayoutDashboard className="w-4 h-4" />,
-              active:
-                activeTab === 'dashboard' &&
-                dashboardMode === 'all_status' &&
-                (!requestedDashView || requestedDashView.view === 'overview'),
-              onSelect: () => openAllStatus('overview'),
-            },
-            {
-              id: 'charts',
-              label: 'Charts & Graphs',
-              sublabel: 'Trends & breakdowns',
-              icon: <BarChart3 className="w-4 h-4" />,
-              active:
-                activeTab === 'dashboard' &&
-                dashboardMode === 'all_status' &&
-                requestedDashView?.view === 'charts',
-              onSelect: () => openAllStatus('charts'),
-            },
-            {
-              id: 'compare',
-              label: 'Month Compare',
-              sublabel: 'Last vs This month',
-              icon: <Clock className="w-4 h-4" />,
-              active:
-                activeTab === 'dashboard' &&
-                dashboardMode === 'all_status' &&
-                requestedDashView?.view === 'compare',
-              onSelect: () => openAllStatus('compare'),
-            },
-            {
-              id: 'table',
-              label: 'Units Table',
-              sublabel: 'Row-by-row breakdown',
-              icon: <Table2 className="w-4 h-4" />,
-              active:
-                activeTab === 'dashboard' &&
-                dashboardMode === 'all_status' &&
-                requestedDashView?.view === 'table',
-              onSelect: () => openAllStatus('table'),
-            },
-            {
-              id: 'cards',
-              label: 'Unit Cards',
-              sublabel: 'Visual cards grid',
-              icon: <LayoutGrid className="w-4 h-4" />,
-              active:
-                activeTab === 'dashboard' &&
-                dashboardMode === 'all_status' &&
-                requestedDashView?.view === 'cards',
-              onSelect: () => openAllStatus('cards'),
-            },
-          ],
+          active:
+            activeTab === 'dashboard' &&
+            dashboardMode === 'all_status' &&
+            (!requestedDashView || requestedDashView.view === 'overview'),
+          onSelect: () => openAllStatus('overview'),
+        },
+        {
+          id: 'charts',
+          label: 'Charts',
+          sublabel: 'Trends & graphs',
+          icon: <BarChart3 className="w-4 h-4" />,
+          active:
+            activeTab === 'dashboard' &&
+            dashboardMode === 'all_status' &&
+            requestedDashView?.view === 'charts',
+          onSelect: () => openAllStatus('charts'),
+        },
+        {
+          id: 'compare',
+          label: 'Compare',
+          sublabel: 'Last vs This month',
+          icon: <Clock className="w-4 h-4" />,
+          active:
+            activeTab === 'dashboard' &&
+            dashboardMode === 'all_status' &&
+            requestedDashView?.view === 'compare',
+          onSelect: () => openAllStatus('compare'),
+        },
+        {
+          id: 'table',
+          label: 'Units Table',
+          sublabel: 'Row breakdown',
+          icon: <Table2 className="w-4 h-4" />,
+          active:
+            activeTab === 'dashboard' &&
+            dashboardMode === 'all_status' &&
+            requestedDashView?.view === 'table',
+          onSelect: () => openAllStatus('table'),
+        },
+        {
+          id: 'cards',
+          label: 'Unit Cards',
+          sublabel: 'Visual cards grid',
+          icon: <LayoutGrid className="w-4 h-4" />,
+          active:
+            activeTab === 'dashboard' &&
+            dashboardMode === 'all_status' &&
+            requestedDashView?.view === 'cards',
+          onSelect: () => openAllStatus('cards'),
         },
         {
           id: 'category',
-          label: 'Category',
-          sublabel: '7 Category Analytics & Trends',
+          label: 'By Category',
+          sublabel: '7 category analytics',
           icon: <BarChart3 className="w-4 h-4" />,
           active: activeTab === 'dashboard' && dashboardMode === 'category',
-          defaultExpanded: activeTab === 'dashboard' && dashboardMode === 'category',
-          onSelect: () => openCategory(analyticsCategory),
-          children: inputSectionMeta
-            .filter((s) => s.id !== 'study')
-            .map((s) => ({
-            id: `cat_${s.id}`,
-            label: s.label,
-            sublabel: s.sublabel,
-            icon: s.icon,
-            active:
-              activeTab === 'dashboard' &&
-              dashboardMode === 'category' &&
-              analyticsCategory === s.id,
-            onSelect: () => openCategory(s.id),
-          })),
+          onSelect: () => {
+            setDashboardMode('category');
+            setActiveTab('dashboard');
+          },
         },
       ];
     }
     if (tab === 'input') {
-      const jumpToAttendance = (view: AttendanceSubView, focusBucket?: AttendanceFocusBucket) => {
-        setInputSubTab('attendance');
-        setActiveTab('input');
-        setRequestedAttView({ view, focusBucket, ts: Date.now() });
-      };
-      const curAttView: AttendanceSubView = requestedAttView?.view || 'input';
-      const curFocusBucket: AttendanceFocusBucket = requestedAttView?.focusBucket || '1w';
-      return inputSectionMeta.map((s) => {
-        if (s.id === 'attendance') {
-          return {
-            id: s.id,
-            label: s.label,
-            sublabel: s.sublabel,
-            icon: s.icon,
-            active: activeTab === 'input' && inputSubTab === 'attendance',
-            defaultExpanded: activeTab === 'input' && inputSubTab === 'attendance',
-            onSelect: () => jumpToAttendance('input'),
-            children: [
-              {
-                id: 'att_input',
-                label: 'Input Table',
-                sublabel: 'Tuesday & Saturday grid',
-                icon: <Table2 className="w-3.5 h-3.5" />,
-                active:
-                  activeTab === 'input' &&
-                  inputSubTab === 'attendance' &&
-                  curAttView === 'input',
-                onSelect: () => jumpToAttendance('input'),
-              },
-              {
-                id: 'att_focus',
-                label: 'Focus',
-                sublabel: 'Auto from this month Total',
-                icon: <Crosshair className="w-3.5 h-3.5" />,
-                active:
-                  activeTab === 'input' &&
-                  inputSubTab === 'attendance' &&
-                  curAttView === 'focus',
-                defaultExpanded: true,
-                onSelect: () => jumpToAttendance('focus', curFocusBucket),
-                children: (
-                  [
-                    ['1w', 'For 1 Worship : 0 Worship', '0 Worship list'],
-                    ['2w', 'For 2 Worship : 1 Worship', '1 Worship list'],
-                    ['3w', 'For 3 Worship : 2 Worship', '2 Worship list'],
-                    ['4w', 'For 4 Worship : 3 Worship', '3 Worship list'],
-                  ] as [AttendanceFocusBucket, string, string][]
-                ).map(([fb, lbl, sub]) => ({
-                  id: `att_focus_${fb}`,
-                  label: lbl,
-                  sublabel: sub,
-                  active:
-                    activeTab === 'input' &&
-                    inputSubTab === 'attendance' &&
-                    curAttView === 'focus' &&
-                    curFocusBucket === fb,
-                  onSelect: () => jumpToAttendance('focus', fb),
-                })),
-              },
-              {
-                id: 'att_target',
-                label: 'Target',
-                sublabel: 'Select Members & Note',
-                icon: <Target className="w-3.5 h-3.5" />,
-                active:
-                  activeTab === 'input' &&
-                  inputSubTab === 'attendance' &&
-                  curAttView === 'target',
-                onSelect: () => jumpToAttendance('target'),
-              },
-            ],
-          };
-        }
-        const catKey = s.id as CategoryTargetKey;
-        const cfg = CATEGORY_FOCUS_CONFIGS[catKey];
-        const curReq = requestedCatViews[catKey];
-        const curView: CategorySubView = curReq?.view || 'input';
-        const curBucket = curReq?.focusBucket || cfg.buckets[0].id;
-        const jumpCat = (view: CategorySubView, focusBucket?: string) => {
+      // Flat, beginner-friendly 1-click list (Input Table | Focus | Target lives clearly inside each page!)
+      return inputSectionMeta.map((s) => ({
+        id: s.id,
+        label: s.label,
+        sublabel: s.sublabel,
+        icon: s.icon,
+        active: activeTab === 'input' && inputSubTab === s.id,
+        onSelect: () => {
           setInputSubTab(s.id);
           setActiveTab('input');
-          setRequestedCatViews((prev) => ({
-            ...prev,
-            [catKey]: { view, focusBucket, ts: Date.now() },
-          }));
-        };
-        return {
-          id: s.id,
-          label: s.label,
-          sublabel: s.sublabel,
-          icon: s.icon,
-          active: activeTab === 'input' && inputSubTab === s.id,
-          defaultExpanded: activeTab === 'input' && inputSubTab === s.id,
-          onSelect: () => jumpCat('input'),
-          children: [
-            {
-              id: `${catKey}_input`,
-              label: 'Input Table',
-              sublabel: s.sublabel,
-              icon: <Table2 className="w-3.5 h-3.5" />,
-              active: activeTab === 'input' && inputSubTab === s.id && curView === 'input',
-              onSelect: () => jumpCat('input'),
-            },
-            {
-              id: `${catKey}_focus`,
-              label: 'Focus',
-              sublabel: cfg.autoSubtitle,
-              icon: <Crosshair className="w-3.5 h-3.5" />,
-              active: activeTab === 'input' && inputSubTab === s.id && curView === 'focus',
-              defaultExpanded: activeTab === 'input' && inputSubTab === s.id && curView === 'focus',
-              onSelect: () => jumpCat('focus', curBucket),
-              children: cfg.buckets.map((b) => ({
-                id: `${catKey}_focus_${b.id}`,
-                label: b.label,
-                sublabel: b.sublabel,
-                active:
-                  activeTab === 'input' &&
-                  inputSubTab === s.id &&
-                  curView === 'focus' &&
-                  curBucket === b.id,
-                onSelect: () => jumpCat('focus', b.id),
-              })),
-            },
-            {
-              id: `${catKey}_target`,
-              label: 'Target',
-              sublabel: 'Select Members & Note',
-              icon: <Target className="w-3.5 h-3.5" />,
-              active: activeTab === 'input' && inputSubTab === s.id && curView === 'target',
-              onSelect: () => jumpCat('target'),
-            },
-          ],
-        };
-      });
+          if (s.id === 'attendance') {
+            setRequestedAttView({ view: 'input', ts: Date.now() });
+          } else {
+            const catKey = s.id as CategoryTargetKey;
+            setRequestedCatViews((prev) => ({
+              ...prev,
+              [catKey]: { view: 'input', ts: Date.now() },
+            }));
+          }
+        },
+      }));
     }
     if (tab === 'mission') {
       const buckets = [
@@ -1009,15 +865,11 @@ export function App() {
                     setOpenDesktopMenu({ tab: item.id, rect });
                   }}
                   onMouseLeave={scheduleHoverClose}
-                  onClick={(e) => {
+                  onClick={() => {
                     cancelHoverClose();
                     setOpenDesktopSubMenu(null);
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const justHovered = Date.now() - hoverOpenedAtRef.current < 450;
-                    // Never close a menu the user just hovered onto and immediately clicked!
-                    setOpenDesktopMenu((prev) =>
-                      prev?.tab === item.id && !justHovered ? null : { tab: item.id, rect }
-                    );
+                    setOpenDesktopMenu(null);
+                    setActiveTab(item.id);
                   }}
                   className={`px-3 xl:px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 xl:gap-2 whitespace-nowrap transition-all cursor-pointer ${
                     active || menuOpen
@@ -1109,6 +961,42 @@ export function App() {
 
       {/* Main Content Container */}
       <main className="w-full px-3 sm:px-6 lg:px-8 pt-2.5 space-y-2.5">
+        {/* Mobile 1-Tap Quick-Switch Strip (Always shows current page + easy horizontal sub-pills!) */}
+        {(() => {
+          const curTab: MainTab = activeTab === 'analytics' ? 'dashboard' : activeTab;
+          const mobileItems = getTabMenuItems(curTab);
+          if (!mobileItems || mobileItems.length <= 1) return null;
+          return (
+            <div className="lg:hidden -mx-1 px-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <span className="px-2 py-1 rounded-lg bg-indigo-950 text-amber-300 text-[9.5px] font-black uppercase tracking-wider shrink-0">
+                {navItems.find((n) => n.id === curTab)?.label || curTab}
+              </span>
+              {mobileItems.map((sub) => (
+                <button
+                  key={`msh-${curTab}-${sub.id}`}
+                  type="button"
+                  onClick={() => {
+                    setOpenMobileMenu(null);
+                    sub.onSelect();
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                    sub.active
+                      ? 'bg-gradient-to-r from-amber-400 to-amber-300 border-amber-500 text-indigo-950 shadow-xs'
+                      : 'bg-white border-purple-200 text-indigo-950'
+                  }`}
+                >
+                  {sub.icon && (
+                    <span className={sub.active ? 'text-indigo-950' : 'text-violet-700'}>
+                      {sub.icon}
+                    </span>
+                  )}
+                  <span>{sub.label}</span>
+                </button>
+              ))}
+            </div>
+          );
+        })()}
+
         {/* Scope Drill-Down Tabs (shown on all tracking/dashboard tabs, hidden on Admin tab) */}
         {activeTab !== 'admin' && <ScopeTabsBar scope={scope} onChange={setScope} />}
 

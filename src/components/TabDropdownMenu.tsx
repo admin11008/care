@@ -291,14 +291,19 @@ export const MobileTabSheet: React.FC<MobileTabSheetProps> = ({ open, title, ite
       }}
     >
       <div className="w-full max-w-md rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop">
-        <div className="px-4 py-3 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 border-b-2 border-amber-400 flex items-center justify-between">
-          <span style={{ color: '#FFFFFF' }} className="text-sm font-extrabold tracking-wide">
-            {title}
-          </span>
+        <div className="px-4 py-3 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 border-b-2 border-amber-400 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span style={{ color: '#FFFFFF' }} className="text-sm font-extrabold tracking-wide block truncate">
+              {title}
+            </span>
+            <span className="text-[10px] font-semibold text-amber-200/85">
+              Tap any option to open
+            </span>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/15 text-white cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/15 text-white cursor-pointer shrink-0"
             aria-label="Close menu"
           >
             <X className="w-4 h-4" />
@@ -306,7 +311,7 @@ export const MobileTabSheet: React.FC<MobileTabSheetProps> = ({ open, title, ite
         </div>
         <div
           className={`p-2.5 max-h-[64dvh] overflow-y-auto care-scroll ${
-            hasNested ? 'space-y-1.5' : 'grid grid-cols-2 gap-1.5'
+            hasNested ? 'space-y-1.5' : 'grid grid-cols-2 gap-2'
           }`}
         >
           {items.map((item) => {
@@ -325,7 +330,7 @@ export const MobileTabSheet: React.FC<MobileTabSheetProps> = ({ open, title, ite
                   className={`w-full px-3 py-2.5 rounded-2xl text-left flex items-center gap-2 border transition-all cursor-pointer ${
                     item.active
                       ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border-amber-400 shadow-sm'
-                      : 'bg-purple-50/40 text-indigo-950 border-purple-200 hover:bg-amber-50'
+                      : 'bg-purple-50/45 text-indigo-950 border-purple-200 hover:bg-amber-50'
                   }`}
                 >
                   {item.icon && (
@@ -333,7 +338,18 @@ export const MobileTabSheet: React.FC<MobileTabSheetProps> = ({ open, title, ite
                       {item.icon}
                     </span>
                   )}
-                  <span className="text-xs font-extrabold truncate">{item.label}</span>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-extrabold truncate block">{item.label}</span>
+                    {item.sublabel && (
+                      <span
+                        className={`text-[9.5px] font-semibold truncate block ${
+                          item.active ? 'text-amber-200/85' : 'text-slate-500'
+                        }`}
+                      >
+                        {item.sublabel}
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             }

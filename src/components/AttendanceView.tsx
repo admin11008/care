@@ -492,61 +492,93 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope, requested
 
   return (
     <div className="space-y-2">
-      {/* Attendance Mode Switcher: Input Table | Focus (1-4 Worship) | Target (Members & Note) */}
-      <div className="care-card rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Attendance Mode Switcher: Input Table | Focus (1-4 Worship) | Target (Plan & Notes) */}
+      <div className="care-card rounded-2xl p-1.5 space-y-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => setAttSubView('input')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition-all cursor-pointer ${
+            className={`px-2 py-2 sm:px-3 rounded-xl border transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 min-w-0 ${
               attSubView === 'input'
                 ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-50 border-amber-400 shadow-xs'
                 : 'bg-white text-indigo-950 border-purple-200 hover:border-amber-400'
             }`}
           >
-            <Table2 className="w-3.5 h-3.5" />
-            Input Table
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-black truncate">
+              <Table2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Input Table</span>
+            </span>
+            <span
+              className={`text-[9px] font-bold leading-none ${
+                attSubView === 'input' ? 'text-amber-200/90' : 'text-slate-500'
+              }`}
+            >
+              Enter data
+            </span>
           </button>
+
           <button
             type="button"
             onClick={() => setAttSubView('focus')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition-all cursor-pointer ${
+            className={`px-2 py-2 sm:px-3 rounded-xl border transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 min-w-0 ${
               attSubView === 'focus'
                 ? 'bg-gradient-to-r from-violet-700 to-purple-800 text-amber-50 border-amber-300 shadow-xs'
                 : 'bg-white text-indigo-950 border-purple-200 hover:border-violet-400'
             }`}
           >
-            <Crosshair className="w-3.5 h-3.5" />
-            Focus
-            <span className="px-1.5 py-0.5 rounded-full bg-amber-300/90 text-indigo-950 text-[9px] font-black leading-none">
-              For 1–4W
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-black truncate">
+              <Crosshair className="w-3.5 h-3.5 shrink-0" />
+              <span>Focus</span>
+              <span className="hidden sm:inline px-1.5 py-0.5 rounded-full bg-amber-300/90 text-indigo-950 text-[9px] font-black leading-none">
+                For 1–4W
+              </span>
+            </span>
+            <span
+              className={`text-[9px] font-bold leading-none ${
+                attSubView === 'focus' ? 'text-amber-200/90' : 'text-slate-500'
+              }`}
+            >
+              Auto list
             </span>
           </button>
+
           <button
             type="button"
             onClick={() => setAttSubView('target')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition-all cursor-pointer ${
+            className={`px-2 py-2 sm:px-3 rounded-xl border transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 min-w-0 ${
               attSubView === 'target'
                 ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white border-amber-200 shadow-xs'
                 : 'bg-white text-indigo-950 border-purple-200 hover:border-amber-400'
             }`}
           >
-            <Target className="w-3.5 h-3.5" />
-            Target
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-black truncate">
+              <Target className="w-3.5 h-3.5 shrink-0" />
+              <span>Target</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none tabular-nums ${
+                  attSubView === 'target'
+                    ? 'bg-white/25 text-white'
+                    : 'bg-amber-100 text-amber-900 border border-amber-400'
+                }`}
+              >
+                {scopedTargetCount}
+              </span>
+            </span>
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none tabular-nums ${
-                attSubView === 'target'
-                  ? 'bg-white/25 text-white'
-                  : 'bg-amber-100 text-amber-900 border border-amber-400'
+              className={`text-[9px] font-bold leading-none ${
+                attSubView === 'target' ? 'text-amber-100/95' : 'text-slate-500'
               }`}
             >
-              {scopedTargetCount}
+              Plan &amp; notes
             </span>
           </button>
         </div>
 
         {attSubView === 'focus' && (
-          <div className="flex items-center gap-1 flex-wrap">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-purple-100">
+            <span className="text-[9px] font-black uppercase text-slate-400 shrink-0 px-1">
+              Filter:
+            </span>
             {(
               [
                 ['1w', 'For 1W'],
@@ -559,7 +591,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope, requested
                 key={fb}
                 type="button"
                 onClick={() => setFocusBucket(fb)}
-                className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-black border whitespace-nowrap shrink-0 cursor-pointer ${
                   focusBucket === fb
                     ? 'bg-indigo-950 border-amber-400 text-amber-200'
                     : 'bg-purple-50 border-purple-200 text-indigo-950 hover:border-amber-400'

@@ -19,6 +19,7 @@ import {
   TargetPeriodSelector,
   TargetProgressBar,
   TargetSummaryBar,
+  type TargetFilterValue,
 } from './TargetPeriodControls';
 import { formatMonthTitle } from '../utils/calendar';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
@@ -516,7 +517,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   const [search, setSearch] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteFilter, setNoteFilter] = useState<'all' | 'has_note' | 'no_note'>('all');
-  const [periodFilter, setPeriodFilter] = useState<'all' | TargetPeriod>('all');
+  const [periodFilter, setPeriodFilter] = useState<TargetFilterValue>('all');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -530,7 +531,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   const [pickerWorshipFilter, setPickerWorshipFilter] = useState<'all' | '0w' | '1w' | '2w' | '3w' | '4w'>('all');
   const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set());
   const [pickerGoal, setPickerGoal] = useState<number>(4);
-  const [pickerPeriod, setPickerPeriod] = useState<TargetPeriod>('monthly');
+  const [pickerPeriod, setPickerPeriod] = useState<TargetPeriod>('weekly');
   const [pickerWeekKey, setPickerWeekKey] = useState<string>('W1');
   const [pickerStartDate, setPickerStartDate] = useState<string>(`${monthKey}-01`);
   const [pickerEndDate, setPickerEndDate] = useState<string>(`${monthKey}-01`);
@@ -561,11 +562,17 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   }, [rows, targetsByMember, recordsByMember, monthKey]);
 
   const periodCounts = useMemo(() => {
-    const c = { monthly: 0, weekly: 0, selected_days: 0 };
-    allTargetEntries.forEach(({ progress }) => {
-      c[progress.periodType] += 1;
+    const weekCounts: Record<string, number> = { W1: 0, W2: 0, W3: 0, W4: 0, W5: 0 };
+    let selectedDays = 0;
+    allTargetEntries.forEach(({ target, progress }) => {
+      if (progress.periodType === 'selected_days') {
+        selectedDays += 1;
+      } else if (progress.periodType === 'weekly') {
+        const wk = target.weekKey || 'W1';
+        weekCounts[wk] = (weekCounts[wk] || 0) + 1;
+      }
     });
-    return c;
+    return { weekCounts, selectedDays };
   }, [allTargetEntries]);
 
   const summaryProgress = useMemo(() => {
@@ -582,8 +589,13 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
 
   const targetRows = useMemo(() => {
     let list = allTargetEntries;
-    if (periodFilter !== 'all') {
-      list = list.filter(({ progress }) => progress.periodType === periodFilter);
+    if (periodFilter === 'selected_days') {
+      list = list.filter(({ progress }) => progress.periodType === 'selected_days');
+    } else if (periodFilter !== 'all') {
+      list = list.filter(
+        ({ target, progress }) =>
+          progress.periodType === 'weekly' && (target.weekKey || 'W1') === periodFilter
+      );
     }
     if (search.trim()) {
       list = list.filter(
@@ -641,7 +653,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
         await saveAttendanceTarget(
           monthKey,
           row.member,
-          { note: '', goalWorship: goalNum, period: 'monthly' },
+          { note: '', goalWorship: goalNum, period: 'weekly', weekKey: 'W1' },
           careUser,
           true
         );
@@ -670,7 +682,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
         goalNum,
         careUser,
         existingIds,
-        { period: 'monthly' }
+        { period: 'weekly', weekKey: 'W1' }
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to add members to target.');
@@ -862,7 +874,8 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
             onClick={() => {
               setPickerSelected(new Set());
               setPickerNote('');
-              setPickerPeriod('monthly');
+              setPickerPeriod('weekly');
+              setPickerWeekKey('W1');
               setPickerStartDate(`${monthKey}-01`);
               setPickerEndDate(`${monthKey}-01`);
               setPickerOpen(true);
@@ -1067,10 +1080,12 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
         </div>
 
         <TargetSummaryBar
+          monthKey={monthKey}
           total={summaryProgress.total}
           reached={summaryProgress.reached}
           avgPct={summaryProgress.avgPct}
-          counts={periodCounts}
+          weekCounts={periodCounts.weekCounts}
+          selectedDaysCount={periodCounts.selectedDays}
           periodFilter={periodFilter}
           onPeriodFilterChange={setPeriodFilter}
         />
@@ -1334,7 +1349,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
 
                 <div className="bg-white/80 border border-purple-200 rounded-xl p-2 space-y-1">
                   <label className="text-[10px] font-extrabold uppercase text-indigo-900 block">
-                    Target Period (Monthly / Weekly / Selected Days)
+                    Target Period (W1–W5 / Selected Days)
                   </label>
                   <TargetPeriodSelector
                     monthKey={monthKey}

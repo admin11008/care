@@ -1,7 +1,9 @@
 import React from 'react';
 import type { TargetPeriod } from '../types/care';
 import { getMonthWeeks } from '../utils/calendar';
-import { Calendar, CalendarDays, CalendarRange, CheckCircle2 } from 'lucide-react';
+import { CalendarDays, CalendarRange, CheckCircle2 } from 'lucide-react';
+
+export type TargetFilterValue = 'all' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'selected_days';
 
 export const TargetProgressBar: React.FC<{
   achieved: number;
@@ -71,70 +73,57 @@ export const TargetPeriodSelector: React.FC<TargetPeriodSelectorProps> = ({
 }) => {
   const weeks = getMonthWeeks(monthKey);
   const firstIso = `${monthKey}-01`;
-  const curWeek = weekKey || weeks[0]?.weekKey || 'W1';
-
-  const opts: { id: TargetPeriod; label: string; icon: React.ReactNode }[] = [
-    { id: 'monthly', label: 'Monthly', icon: <Calendar className="w-3 h-3" /> },
-    { id: 'weekly', label: 'Weekly', icon: <CalendarDays className="w-3 h-3" /> },
-    { id: 'selected_days', label: 'Selected Days', icon: <CalendarRange className="w-3 h-3" /> },
-  ];
+  const activeWeekKey = period === 'weekly' ? weekKey || weeks[0]?.weekKey || 'W1' : '';
 
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-1">
-        {opts.map((opt) => (
-          <button
-            key={opt.id}
-            type="button"
-            disabled={disabled}
-            onClick={() => {
-              if (opt.id === 'weekly') {
-                onChange({ period: 'weekly', weekKey: curWeek });
-              } else if (opt.id === 'selected_days') {
-                onChange({
-                  period: 'selected_days',
-                  startDate: startDate || firstIso,
-                  endDate: endDate || startDate || firstIso,
-                });
-              } else {
-                onChange({ period: 'monthly' });
-              }
-            }}
-            className={`${
-              compact ? 'px-2 py-1 text-[10px]' : 'px-2.5 py-1.5 text-[11px]'
-            } rounded-lg border font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all disabled:opacity-50 ${
-              period === opt.id
-                ? 'bg-indigo-950 border-amber-400 text-amber-200 shadow-xs'
-                : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
-            }`}
-          >
-            {opt.icon}
-            {opt.label}
-          </button>
-        ))}
-      </div>
-
-      {period === 'weekly' && (
-        <div className="flex flex-wrap items-center gap-1">
-          {weeks.map((w) => (
+        {weeks.map((w) => {
+          const active = activeWeekKey === w.weekKey;
+          return (
             <button
               key={w.weekKey}
               type="button"
               disabled={disabled}
-              onClick={() => onChange({ period: 'weekly', weekKey: w.weekKey })}
               title={`${w.label}: ${w.rangeLabel}`}
-              className={`px-2 py-0.5 rounded-md border text-[10px] font-black cursor-pointer disabled:opacity-50 ${
-                curWeek === w.weekKey
-                  ? 'bg-amber-400 border-amber-500 text-indigo-950'
-                  : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
+              onClick={() => onChange({ period: 'weekly', weekKey: w.weekKey })}
+              className={`${
+                compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
+              } rounded-lg border font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all disabled:opacity-50 ${
+                active
+                  ? 'bg-indigo-950 border-amber-400 text-amber-200 shadow-xs'
+                  : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
               }`}
             >
+              <CalendarDays className="w-3 h-3 shrink-0" />
               {w.shortLabel}
-              {!compact && <span className="ml-1 font-bold opacity-80">{w.rangeLabel}</span>}
+              {!compact && <span className="font-bold opacity-75">({w.rangeLabel})</span>}
             </button>
-          ))}
-        </div>
-      )}
+          );
+        })}
+
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() =>
+            onChange({
+              period: 'selected_days',
+              startDate: startDate || firstIso,
+              endDate: endDate || startDate || firstIso,
+            })
+          }
+          className={`${
+            compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
+          } rounded-lg border font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all disabled:opacity-50 ${
+            period === 'selected_days'
+              ? 'bg-indigo-950 border-amber-400 text-amber-200 shadow-xs'
+              : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
+          }`}
+        >
+          <CalendarRange className="w-3 h-3 shrink-0" />
+          Selected Days
+        </button>
+      </div>
 
       {period === 'selected_days' && (
         <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold text-indigo-950">
@@ -176,27 +165,36 @@ export const TargetPeriodSelector: React.FC<TargetPeriodSelectorProps> = ({
 };
 
 interface TargetSummaryBarProps {
+  monthKey: string;
   total: number;
   reached: number;
   avgPct: number;
-  counts: { monthly: number; weekly: number; selected_days: number };
-  periodFilter: 'all' | TargetPeriod;
-  onPeriodFilterChange: (next: 'all' | TargetPeriod) => void;
+  weekCounts: Record<string, number>;
+  selectedDaysCount: number;
+  periodFilter: TargetFilterValue;
+  onPeriodFilterChange: (next: TargetFilterValue) => void;
 }
 
 export const TargetSummaryBar: React.FC<TargetSummaryBarProps> = ({
+  monthKey,
   total,
   reached,
   avgPct,
-  counts,
+  weekCounts,
+  selectedDaysCount,
   periodFilter,
   onPeriodFilterChange,
 }) => {
-  const filters: { id: 'all' | TargetPeriod; label: string; count: number }[] = [
+  const weeks = getMonthWeeks(monthKey);
+  const filters: { id: TargetFilterValue; label: string; count: number; title?: string }[] = [
     { id: 'all', label: 'All', count: total },
-    { id: 'monthly', label: 'Monthly', count: counts.monthly },
-    { id: 'weekly', label: 'Weekly', count: counts.weekly },
-    { id: 'selected_days', label: 'Selected Days', count: counts.selected_days },
+    ...weeks.map((w) => ({
+      id: w.weekKey as TargetFilterValue,
+      label: w.shortLabel,
+      count: weekCounts[w.weekKey] || 0,
+      title: `${w.label} (${w.rangeLabel})`,
+    })),
+    { id: 'selected_days', label: 'Selected Days', count: selectedDaysCount },
   ];
 
   return (
@@ -222,6 +220,7 @@ export const TargetSummaryBar: React.FC<TargetSummaryBarProps> = ({
           <button
             key={f.id}
             type="button"
+            title={f.title}
             onClick={() => onPeriodFilterChange(f.id)}
             className={`px-2.5 py-1 rounded-xl border text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all ${
               periodFilter === f.id
@@ -232,7 +231,9 @@ export const TargetSummaryBar: React.FC<TargetSummaryBarProps> = ({
             <span>{f.label}</span>
             <span
               className={`px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none tabular-nums ${
-                periodFilter === f.id ? 'bg-amber-400 text-indigo-950' : 'bg-purple-100 text-violet-800'
+                periodFilter === f.id
+                  ? 'bg-amber-400 text-indigo-950'
+                  : 'bg-purple-100 text-violet-800'
               }`}
             >
               {f.count}

@@ -36,6 +36,10 @@ import {
 } from './HierarchyFilterBar';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import { TargetStudyModal } from './StudyAndVisitModals';
+import {
+  AcademyListenersPanel,
+  computeListenerStats,
+} from './AcademyListenersPanel';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
@@ -60,6 +64,7 @@ import {
   Filter,
   FolderPlus,
   GraduationCap,
+  Headphones,
   LayoutGrid,
   ListChecks,
   Lock,
@@ -207,10 +212,11 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
   }, [requestedSubView?.ts, requestedSubView?.view, requestedSubView?.focusBucket]);
 
-  const [view, setViewState] = useState<'input' | 'summary' | 'logs'>(() => {
+  const [view, setViewState] = useState<'input' | 'summary' | 'listeners' | 'logs'>(() => {
     try {
       const saved = localStorage.getItem(`care_academy_view_v2_${mode}`);
-      if (saved === 'input' || saved === 'summary' || saved === 'logs') return saved;
+      if (saved === 'input' || saved === 'summary' || saved === 'listeners' || saved === 'logs')
+        return saved;
     } catch {}
     return 'summary';
   });
@@ -251,7 +257,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     return sections[0].id;
   });
 
-  const setView = (next: 'input' | 'summary' | 'logs') => {
+  const setView = (next: 'input' | 'summary' | 'listeners' | 'logs') => {
     setViewState(next);
     try {
       localStorage.setItem(`care_academy_view_v2_${mode}`, next);
@@ -277,7 +283,10 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     try {
       const savedView = localStorage.getItem(`care_academy_view_v2_${mode}`);
       setViewState(
-        savedView === 'input' || savedView === 'summary' || savedView === 'logs'
+        savedView === 'input' ||
+          savedView === 'summary' ||
+          savedView === 'listeners' ||
+          savedView === 'logs'
           ? savedView
           : 'summary'
       );
@@ -485,6 +494,19 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     [scopedMembers, targetsByMember]
   );
 
+  // Live Listeners progress computed from all M1 / M2 / M3 slots across every presenter!
+  const listenerStats = useMemo(
+    () =>
+      computeListenerStats(
+        mode,
+        scopedMembers,
+        fullHierarchy.members,
+        academiesByMember,
+        sections
+      ),
+    [mode, scopedMembers, fullHierarchy.members, academiesByMember, sections]
+  );
+
   // Build signed slot logs (This Month vs All Time) matching Study Tracker's Logs view!
   const signedLogsData = useMemo(() => {
     const { year, monthIndex } = parseMonthKey(monthKey);
@@ -683,6 +705,18 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
               </button>
               <button
                 type="button"
+                onClick={() => setView('listeners')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer ${
+                  view === 'listeners'
+                    ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-200 shadow-xs'
+                    : 'text-indigo-950 hover:bg-white/70'
+                }`}
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                Listeners ({listenerStats.activeListeners})
+              </button>
+              <button
+                type="button"
                 onClick={() => setView('logs')}
                 className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer ${
                   view === 'logs'
@@ -731,6 +765,15 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
           <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-sky-600 text-[11px] font-black text-indigo-950 tabular-nums">
             This Month: <span className="text-sky-700">{signedLogsData.monthLogs.length}</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setView('listeners')}
+            className="px-2.5 py-1 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-300 border-l-[3px] border-l-teal-600 text-[11px] font-black text-teal-950 tabular-nums inline-flex items-center gap-1 cursor-pointer"
+            title="View Listeners Status, Progress & Percentage"
+          >
+            <Headphones className="w-3 h-3 text-teal-700" />
+            Listeners: {listenerStats.activeListeners}/{listenerStats.rows.length} ({listenerStats.avgPct}%)
+          </button>
           <div className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-300 border-l-[3px] border-l-amber-500 text-[11px] font-black text-amber-950 tabular-nums inline-flex items-center gap-1">
             <Target className="w-3 h-3 text-amber-600" />
             Target: {scopedTargetCount}
@@ -864,7 +907,17 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
         </div>
       )}
 
-      {view === 'logs' ? (
+      {view === 'listeners' ? (
+        <AcademyListenersPanel
+          title={title}
+          gradClass={gradClass}
+          isElohim={isElohim}
+          sections={sections}
+          activeSectionId={tableSectionFilter}
+          fullHierarchy={fullHierarchy}
+          stats={listenerStats}
+        />
+      ) : view === 'logs' ? (
         /* SIGNED LOGS VIEW (Matching Study Tracker's Study Logs!) */
         <div className="space-y-2.5">
           <div className="care-card rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">

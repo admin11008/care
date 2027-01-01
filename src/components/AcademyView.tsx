@@ -40,6 +40,7 @@ import {
   AcademyListenersPanel,
   computeListenerStats,
 } from './AcademyListenersPanel';
+import { AcademySignersPanel } from './AcademySignersPanel';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
@@ -221,6 +222,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     return 'summary';
   });
   const [logsRange, setLogsRange] = useState<'month' | 'all'>('month');
+  const [logsMode, setLogsMode] = useState<'by_signer' | 'list'>('by_signer');
   const [showSubjectMgr, setShowSubjectMgr] = useState(false);
   const [newSubSection, setNewSubSection] = useState('');
   const [newSubLabel, setNewSubLabel] = useState('');
@@ -918,19 +920,46 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
           stats={listenerStats}
         />
       ) : view === 'logs' ? (
-        /* SIGNED LOGS VIEW (Matching Study Tracker's Study Logs!) */
+        /* SIGNED LOGS VIEW (Grouped "By Signer" table like Listeners + flat Log List!) */
         <div className="space-y-2.5">
           <div className="care-card rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search member, signer, subject, slot..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold outline-none focus:border-amber-500"
-              />
+            <div className="inline-flex p-0.5 rounded-xl bg-amber-50 border border-amber-300">
+              <button
+                type="button"
+                onClick={() => setLogsMode('by_signer')}
+                className={`px-3 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
+                  logsMode === 'by_signer'
+                    ? 'bg-gradient-to-r from-indigo-950 to-teal-900 text-amber-200 shadow-xs'
+                    : 'text-indigo-950 hover:bg-white/70'
+                }`}
+              >
+                By Signer (Table)
+              </button>
+              <button
+                type="button"
+                onClick={() => setLogsMode('list')}
+                className={`px-3 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
+                  logsMode === 'list'
+                    ? 'bg-gradient-to-r from-indigo-950 to-teal-900 text-amber-200 shadow-xs'
+                    : 'text-indigo-950 hover:bg-white/70'
+                }`}
+              >
+                All Logs ({filteredSignedLogs.length})
+              </button>
             </div>
+
+            {logsMode === 'list' && (
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search member, signer, subject, slot..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold outline-none focus:border-amber-500"
+                />
+              </div>
+            )}
 
             <div className="inline-flex p-0.5 rounded-xl bg-purple-50 border border-purple-200">
               <button
@@ -954,7 +983,21 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
             </div>
           </div>
 
-          <div className="care-card rounded-3xl overflow-hidden">
+          {logsMode === 'by_signer' ? (
+            <AcademySignersPanel
+              title={title}
+              gradClass={gradClass}
+              logs={logsRange === 'month' ? signedLogsData.monthLogs : signedLogsData.all}
+              sections={sections}
+              fullHierarchy={fullHierarchy}
+              onOpenMemberCard={(memberId, secId) => {
+                setSelectedMemberId(memberId);
+                setActiveSectionId(secId);
+                setView('input');
+              }}
+            />
+          ) : (
+            <div className="care-card rounded-3xl overflow-hidden">
             <div className="px-4 py-2.5 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 border-b-2 border-amber-400/70 flex items-center justify-between">
               <span style={{ color: '#FFFFFF' }} className="text-xs sm:text-sm font-black">
                 Signed Stamp Records ({filteredSignedLogs.length})
@@ -1020,6 +1063,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
               </div>
             )}
           </div>
+          )}
         </div>
       ) : view === 'summary' ? (
         /* ROYAL ALL-MEMBERS PROGRESS TABLE (Matches Study Tracker Table!) */

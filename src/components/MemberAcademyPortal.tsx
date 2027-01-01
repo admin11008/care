@@ -1,11 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
+import { saveAcademySlot } from '../services/careService';
 import type {
+  AcademySlotData,
   AcademySlotKey,
   AcademySubjectSlots,
   CustomStudySubjectDef,
+  Member,
 } from '../types/care';
 import {
   ELOHIM_SECTIONS,
@@ -20,13 +24,18 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Edit3,
   GraduationCap,
+  Lock,
   LogOut,
   Moon,
+  Plus,
+  Save,
   Search,
-  Sparkles,
   Sun,
+  Trash2,
   UserCheck,
+  X,
 } from 'lucide-react';
 
 interface MemberAcademyPortalProps {
@@ -35,63 +44,75 @@ interface MemberAcademyPortalProps {
   onInstallClick?: () => void;
 }
 
-const SLOTS: {
-  key: AcademySlotKey;
+type EditableMemberSlotKey = 'm1' | 'm2' | 'm3';
+
+const MEMBER_SLOTS: {
+  key: EditableMemberSlotKey;
   label: string;
   short: string;
   checkedCls: string;
-  uncheckedCls: string;
+  emptyCls: string;
+  badgeCls: string;
 }[] = [
   {
     key: 'm1',
     label: 'Member 1',
     short: 'M1',
-    checkedCls: 'bg-pink-50 border-pink-400 text-pink-900',
-    uncheckedCls: 'bg-white/70 border-slate-200 text-slate-400',
+    checkedCls: 'bg-pink-50/90 border-pink-400 text-pink-950',
+    emptyCls: 'bg-white border-dashed border-pink-300 text-pink-800 hover:bg-pink-50/50',
+    badgeCls: 'bg-pink-600 text-white',
   },
   {
     key: 'm2',
     label: 'Member 2',
     short: 'M2',
-    checkedCls: 'bg-violet-50 border-violet-400 text-violet-900',
-    uncheckedCls: 'bg-white/70 border-slate-200 text-slate-400',
+    checkedCls: 'bg-violet-50/90 border-violet-400 text-violet-950',
+    emptyCls: 'bg-white border-dashed border-violet-300 text-violet-800 hover:bg-violet-50/50',
+    badgeCls: 'bg-violet-600 text-white',
   },
   {
     key: 'm3',
     label: 'Member 3',
     short: 'M3',
-    checkedCls: 'bg-sky-50 border-sky-400 text-sky-900',
-    uncheckedCls: 'bg-white/70 border-slate-200 text-slate-400',
+    checkedCls: 'bg-sky-50/90 border-sky-400 text-sky-950',
+    emptyCls: 'bg-white border-dashed border-sky-300 text-sky-800 hover:bg-sky-50/50',
+    badgeCls: 'bg-sky-600 text-white',
   },
+];
+
+const SIGNER_SLOTS: {
+  key: Exclude<AcademySlotKey, EditableMemberSlotKey>;
+  label: string;
+  short: string;
+  checkedCls: string;
+}[] = [
   {
     key: 'teacher',
     label: 'Teacher',
     short: 'TCH',
     checkedCls: 'bg-cyan-50 border-cyan-500 text-cyan-950',
-    uncheckedCls: 'bg-white/70 border-slate-200 text-slate-400',
   },
   {
     key: 'leader',
     label: 'Leader',
     short: 'LDR',
     checkedCls: 'bg-indigo-50 border-indigo-500 text-indigo-950',
-    uncheckedCls: 'bg-white/70 border-slate-200 text-slate-400',
   },
   {
     key: 'sj',
     label: 'Saengdo / Jibsanim',
     short: 'S/J',
     checkedCls: 'bg-amber-50 border-amber-500 text-amber-950',
-    uncheckedCls: 'bg-white/70 border-slate-200 text-slate-400',
   },
   {
     key: 'ov',
     label: 'Overseer',
     short: 'OV',
     checkedCls: 'bg-emerald-50 border-emerald-500 text-emerald-950',
-    uncheckedCls: 'bg-white/70 border-slate-200 text-slate-400',
   },
 ];
+
+const ALL_SLOT_KEYS: AcademySlotKey[] = ['m1', 'm2', 'm3', 'teacher', 'leader', 'sj', 'ov'];
 
 function formatStamp(ts?: number | null): string {
   if (!ts) return '';
@@ -154,23 +175,21 @@ function computeProgress(
 ) {
   let totalItems = 0;
   let completedItems = 0;
-  let inProgressItems = 0;
   let totalChecks = 0;
   let totalSlots = 0;
 
   const perSection = sections.map((sec) => {
     let secChecks = 0;
     let secCompleted = 0;
-    const secSlots = sec.items.length * SLOTS.length;
+    const secSlots = sec.items.length * ALL_SLOT_KEYS.length;
     sec.items.forEach((item) => {
       const slots = data?.[item.key];
       let itemChecks = 0;
-      SLOTS.forEach((s) => {
-        if (slots?.[s.key]?.checked) itemChecks += 1;
+      ALL_SLOT_KEYS.forEach((k) => {
+        if (slots?.[k]?.checked) itemChecks += 1;
       });
       secChecks += itemChecks;
-      if (itemChecks === SLOTS.length) secCompleted += 1;
-      else if (itemChecks > 0) inProgressItems += 1;
+      if (itemChecks === ALL_SLOT_KEYS.length) secCompleted += 1;
     });
     totalItems += sec.items.length;
     completedItems += secCompleted;
@@ -189,12 +208,20 @@ function computeProgress(
   return {
     totalItems,
     completedItems,
-    inProgressItems,
     totalChecks,
     totalSlots,
     pct: totalSlots ? Math.round((totalChecks / totalSlots) * 100) : 0,
     perSection,
   };
+}
+
+interface EditingSlotTarget {
+  academy: 'elohim' | 'preachingAcademy';
+  itemKey: string;
+  itemLabel: string;
+  slotKey: EditableMemberSlotKey;
+  slotLabel: string;
+  currentData?: AcademySlotData;
 }
 
 export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
@@ -203,11 +230,26 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
   onInstallClick,
 }) => {
   const { careUser, fullHierarchy, academiesByMember, dataLoading, logout } = useCare();
-  const [activeAcademy, setActiveAcademy] = useState<'elohim' | 'preachingAcademy'>('elohim');
+  const [activeAcademy, setActiveAcademy] = useState<'elohim' | 'preachingAcademy'>(() => {
+    try {
+      const saved = localStorage.getItem('care_member_academy_tab');
+      if (saved === 'elohim' || saved === 'preachingAcademy') return saved;
+    } catch {}
+    return 'elohim';
+  });
   const [selectedSectionId, setSelectedSectionId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'in_progress' | 'not_started'>('all');
   const [search, setSearch] = useState('');
   const [customSubjects, setCustomSubjects] = useState<CustomStudySubjectDef[]>([]);
+
+  // Bottom-sheet / modal state for editing Member 1 - 3 slots
+  const [editingSlot, setEditingSlot] = useState<EditingSlotTarget | null>(null);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [pickedMember, setPickedMember] = useState<Member | null>(null);
+  const [savingSlot, setSavingSlot] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const pickerInputRef = useRef<HTMLInputElement | null>(null);
 
   // Subscribe only to custom studySubjects so Elohim/Preaching Academy custom subjects stay in sync
   useEffect(() => {
@@ -227,12 +269,35 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
     return () => unsub();
   }, []);
 
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = window.setTimeout(() => setToastMsg(null), 2400);
+    return () => window.clearTimeout(t);
+  }, [toastMsg]);
+
   const linkedMemberId = careUser?.linkedMemberId || '';
   const member = useMemo(
     () => fullHierarchy.members.find((m) => m.id === linkedMemberId) || null,
     [fullHierarchy.members, linkedMemberId]
   );
   const academyRecord = linkedMemberId ? academiesByMember[linkedMemberId] : undefined;
+
+  // Candidate members in same Main Zion for M1-M3 search (names only shown in picker!)
+  const candidateMembers = useMemo(() => {
+    const list = fullHierarchy.members.filter(
+      (m) => !m.deleted && (!member?.projectId || m.projectId === member.projectId)
+    );
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [fullHierarchy.members, member?.projectId]);
+
+  const filteredCandidates = useMemo(() => {
+    if (!editingSlot) return [];
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return candidateMembers.slice(0, 80);
+    return candidateMembers
+      .filter((m) => m.name.toLowerCase().includes(q))
+      .slice(0, 80);
+  }, [editingSlot, pickerQuery, candidateMembers]);
 
   const elohimSections = useMemo(
     () => mergeCustomSections(ELOHIM_SECTIONS, customSubjects, 'elohim'),
@@ -269,11 +334,11 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
           }
           const slots = activeData?.[item.key];
           let checkedCount = 0;
-          SLOTS.forEach((s) => {
-            if (slots?.[s.key]?.checked) checkedCount += 1;
+          ALL_SLOT_KEYS.forEach((k) => {
+            if (slots?.[k]?.checked) checkedCount += 1;
           });
-          if (statusFilter === 'completed') return checkedCount === SLOTS.length;
-          if (statusFilter === 'in_progress') return checkedCount > 0 && checkedCount < SLOTS.length;
+          if (statusFilter === 'completed') return checkedCount === ALL_SLOT_KEYS.length;
+          if (statusFilter === 'in_progress') return checkedCount > 0 && checkedCount < ALL_SLOT_KEYS.length;
           if (statusFilter === 'not_started') return checkedCount === 0;
           return true;
         });
@@ -285,34 +350,127 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
   const handleSwitchAcademy = (next: 'elohim' | 'preachingAcademy') => {
     setActiveAcademy(next);
     setSelectedSectionId('all');
+    try {
+      localStorage.setItem('care_member_academy_tab', next);
+    } catch {}
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openSlotPicker = (target: EditingSlotTarget) => {
+    setEditingSlot(target);
+    setSaveError(null);
+    const existingName = target.currentData?.name || '';
+    setPickerQuery('');
+    const matched = existingName
+      ? candidateMembers.find((m) => m.name.toLowerCase() === existingName.toLowerCase()) || null
+      : null;
+    setPickedMember(matched);
+    window.setTimeout(() => {
+      pickerInputRef.current?.focus();
+    }, 80);
+  };
+
+  const closeSlotPicker = () => {
+    if (savingSlot) return;
+    setEditingSlot(null);
+    setPickedMember(null);
+    setPickerQuery('');
+    setSaveError(null);
+  };
+
+  const handleSaveSlot = async () => {
+    if (!editingSlot || !careUser || !member || !pickedMember || savingSlot) return;
+    setSavingSlot(true);
+    setSaveError(null);
+    try {
+      await saveAcademySlot(
+        editingSlot.academy,
+        member,
+        editingSlot.itemKey,
+        editingSlot.slotKey,
+        {
+          name: pickedMember.name,
+          checked: true,
+          checkedAt: Date.now(),
+        },
+        careUser,
+        displayName
+      );
+      setToastMsg(`Saved ${editingSlot.slotLabel}: ${pickedMember.name}`);
+      setEditingSlot(null);
+      setPickedMember(null);
+      setPickerQuery('');
+    } catch (err) {
+      console.error('Failed to save member academy slot:', err);
+      setSaveError('Could not save. Please check your connection and try again.');
+    } finally {
+      setSavingSlot(false);
+    }
+  };
+
+  const handleClearSlot = async () => {
+    if (!editingSlot || !careUser || !member || savingSlot) return;
+    setSavingSlot(true);
+    setSaveError(null);
+    try {
+      await saveAcademySlot(
+        editingSlot.academy,
+        member,
+        editingSlot.itemKey,
+        editingSlot.slotKey,
+        {
+          name: '',
+          checked: false,
+          checkedAt: null,
+        },
+        careUser,
+        displayName
+      );
+      setToastMsg(`Cleared ${editingSlot.slotLabel}`);
+      setEditingSlot(null);
+      setPickedMember(null);
+      setPickerQuery('');
+    } catch (err) {
+      console.error('Failed to clear member academy slot:', err);
+      setSaveError('Could not clear. Please try again.');
+    } finally {
+      setSavingSlot(false);
+    }
+  };
+
+  const isElohim = activeAcademy === 'elohim';
+
   return (
-    <div className="min-h-screen pb-10">
-      {/* Clean Royal Header for Confirmed Member */}
+    <div className="min-h-screen pb-24 lg:pb-10">
+      {/* Compact Royal Header */}
       <header className="relative z-30 care-header">
-        <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
+        <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/care-icon.svg?v=3"
               alt="Care"
-              className="w-10 h-10 rounded-2xl shadow-md border-2 border-amber-400/70"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl shadow-md border-2 border-amber-400/70 shrink-0"
             />
-            <div>
-              <h1 className="text-xl font-black care-gradient-text leading-none tracking-wider">
-                CARE
-              </h1>
-              <p className="text-[10px] font-bold text-amber-700 leading-tight mt-0.5">
-                My Academy Status
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-base sm:text-xl font-black care-gradient-text leading-none tracking-wider">
+                  CARE
+                </h1>
+                <span className="px-1.5 py-0.5 rounded-md bg-teal-100 border border-teal-400 text-teal-900 text-[9px] font-black uppercase">
+                  Member
+                </span>
+              </div>
+              <p className="text-[11px] font-extrabold text-indigo-950 truncate mt-0.5">
+                {displayName}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={onToggleTheme}
-              className="w-9 h-9 rounded-xl care-icon-btn flex items-center justify-center cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-xl care-icon-btn flex items-center justify-center cursor-pointer"
               aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
             >
@@ -326,21 +484,13 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
               <button
                 type="button"
                 onClick={onInstallClick}
-                className="care-btn-primary px-3 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
+                className="care-btn-primary px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
                 title="Install Care App"
               >
                 <Download className="w-3.5 h-3.5 text-amber-300" />
                 <span className="hidden sm:inline">Install</span>
               </button>
             )}
-            <div className="hidden sm:block text-right">
-              <p className="text-xs font-extrabold text-indigo-950 leading-tight">
-                {displayName}
-              </p>
-              <p className="text-[10px] font-bold text-teal-700 uppercase tracking-wider">
-                Member
-              </p>
-            </div>
             <button
               type="button"
               onClick={logout}
@@ -351,145 +501,145 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Desktop & Tablet Tab Navigation */}
+        <div className="hidden lg:block care-header-nav">
+          <div className="w-full max-w-5xl mx-auto px-6 py-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSwitchAcademy('elohim')}
+              className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
+                isElohim
+                  ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-pink-800 border border-amber-400/70 text-amber-50 shadow-md'
+                  : 'text-indigo-950 border border-amber-400/50 bg-white/85 hover:border-amber-600'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" />
+              Elohim Academy
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                  isElohim ? 'bg-amber-400 text-indigo-950' : 'bg-purple-100 text-purple-900'
+                }`}
+              >
+                {elohimProgress.pct}%
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSwitchAcademy('preachingAcademy')}
+              className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
+                !isElohim
+                  ? 'bg-gradient-to-r from-teal-900 via-emerald-800 to-sky-900 border border-amber-400/70 text-amber-50 shadow-md'
+                  : 'text-indigo-950 border border-amber-400/50 bg-white/85 hover:border-amber-600'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              Preaching Academy
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                  !isElohim ? 'bg-amber-400 text-indigo-950' : 'bg-teal-100 text-teal-900'
+                }`}
+              >
+                {preachingProgress.pct}%
+              </span>
+            </button>
+          </div>
+        </div>
       </header>
 
-      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
-        {/* Member Identity Banner */}
-        <div className="care-card rounded-3xl p-4 sm:p-5 border-2 border-amber-300/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <MemberAvatar name={displayName} photo={member?.photo} size="lg" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-black text-indigo-950 truncate">
-                  {displayName}
-                </h2>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-100 border border-teal-400 text-teal-900 text-[10px] font-extrabold uppercase">
-                  <UserCheck className="w-3 h-3" />
-                  Confirmed Member
-                </span>
+      {/* Live Save Toast */}
+      {toastMsg && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[10250] px-4 py-2 rounded-2xl bg-emerald-700 text-white text-xs font-extrabold shadow-xl flex items-center gap-2 animate-pop">
+          <CheckCircle2 className="w-4 h-4 text-emerald-200" />
+          {toastMsg}
+        </div>
+      )}
+
+      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 space-y-3">
+        {/* Compact Active Academy Banner + Progress */}
+        <div
+          className={`care-card rounded-3xl p-4 border-2 ${
+            isElohim ? 'border-purple-300/80' : 'border-teal-300/80'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <MemberAvatar name={displayName} photo={member?.photo} size="md" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  {isElohim ? (
+                    <GraduationCap className="w-4 h-4 text-purple-700 shrink-0" />
+                  ) : (
+                    <BookOpen className="w-4 h-4 text-teal-700 shrink-0" />
+                  )}
+                  <h2 className="text-sm sm:text-base font-black text-indigo-950 truncate">
+                    {isElohim ? 'Elohim Academy' : 'Preaching Academy'}
+                  </h2>
+                </div>
+                <p className="text-[11px] font-bold text-slate-500 mt-0.5">
+                  Done:{' '}
+                  <strong className="text-emerald-700 tabular-nums">
+                    {activeProgress.completedItems}/{activeProgress.totalItems}
+                  </strong>{' '}
+                  · Stamps:{' '}
+                  <strong className="text-indigo-950 tabular-nums">
+                    {activeProgress.totalChecks}/{activeProgress.totalSlots}
+                  </strong>
+                </p>
               </div>
-              <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                Elohim Academy &amp; Preaching Academy Personal Status
-              </p>
+            </div>
+            <div
+              className={`px-3 py-1.5 rounded-2xl text-lg sm:text-xl font-black tabular-nums shrink-0 ${
+                isElohim
+                  ? 'bg-purple-100 text-purple-900'
+                  : 'bg-teal-100 text-teal-900'
+              }`}
+            >
+              {activeProgress.pct}%
             </div>
           </div>
 
-          {academyRecord?.updatedAt && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50/80 border border-purple-200 text-[11px] font-bold text-purple-900 self-start sm:self-center shrink-0">
-              <Clock className="w-3.5 h-3.5 text-purple-600" />
-              Updated {formatStamp(academyRecord.updatedAt)}
-            </div>
-          )}
-        </div>
-
-        {/* Two Academy Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Elohim Academy Card */}
-          <button
-            type="button"
-            onClick={() => handleSwitchAcademy('elohim')}
-            className={`text-left care-card rounded-3xl p-4 sm:p-5 transition-all cursor-pointer border-2 ${
-              activeAcademy === 'elohim'
-                ? 'border-purple-500 shadow-lg ring-2 ring-purple-200/70'
-                : 'border-transparent hover:border-purple-200'
+          <div
+            className={`mt-3 h-2.5 w-full rounded-full overflow-hidden ${
+              isElohim ? 'bg-purple-100' : 'bg-teal-100'
             }`}
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-900 via-purple-800 to-pink-700 text-white flex items-center justify-center shadow-sm">
-                  <GraduationCap className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-black text-indigo-950">Elohim Academy</p>
-                  <p className="text-[11px] font-semibold text-slate-500">
-                    Levels 1–5 &amp; Staff of Moses
-                  </p>
-                </div>
-              </div>
-              <span className="text-xl font-black text-purple-800 tabular-nums">
-                {elohimProgress.pct}%
-              </span>
-            </div>
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                isElohim
+                  ? 'bg-gradient-to-r from-indigo-700 via-purple-600 to-pink-500'
+                  : 'bg-gradient-to-r from-teal-600 via-emerald-500 to-sky-500'
+              }`}
+              style={{ width: `${activeProgress.pct}%` }}
+            />
+          </div>
 
-            <div className="mt-3.5 h-2.5 w-full rounded-full bg-purple-100 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-700 via-purple-600 to-pink-500 transition-all duration-500"
-                style={{ width: `${elohimProgress.pct}%` }}
-              />
-            </div>
-
-            <div className="mt-2.5 flex items-center justify-between text-[11px] font-bold text-slate-600">
-              <span>
-                Completed:{' '}
-                <strong className="text-emerald-700 tabular-nums">
-                  {elohimProgress.completedItems}
-                </strong>{' '}
-                / {elohimProgress.totalItems} subjects
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold text-slate-500">
+            <span className="inline-flex items-center gap-1 text-pink-700">
+              <Edit3 className="w-3 h-3" />
+              Tap M1, M2, or M3 on any subject to search &amp; save
+            </span>
+            {academyRecord?.updatedAt && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                {formatStamp(academyRecord.updatedAt)}
               </span>
-              <span className="tabular-nums text-purple-800">
-                {elohimProgress.totalChecks} / {elohimProgress.totalSlots} stamps
-              </span>
-            </div>
-          </button>
-
-          {/* Preaching Academy Card */}
-          <button
-            type="button"
-            onClick={() => handleSwitchAcademy('preachingAcademy')}
-            className={`text-left care-card rounded-3xl p-4 sm:p-5 transition-all cursor-pointer border-2 ${
-              activeAcademy === 'preachingAcademy'
-                ? 'border-teal-500 shadow-lg ring-2 ring-teal-200/70'
-                : 'border-transparent hover:border-teal-200'
-            }`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-teal-700 via-emerald-700 to-sky-700 text-white flex items-center justify-center shadow-sm">
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-black text-indigo-950">Preaching Academy</p>
-                  <p className="text-[11px] font-semibold text-slate-500">Books 1–8</p>
-                </div>
-              </div>
-              <span className="text-xl font-black text-teal-800 tabular-nums">
-                {preachingProgress.pct}%
-              </span>
-            </div>
-
-            <div className="mt-3.5 h-2.5 w-full rounded-full bg-teal-100 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-teal-600 via-emerald-500 to-sky-500 transition-all duration-500"
-                style={{ width: `${preachingProgress.pct}%` }}
-              />
-            </div>
-
-            <div className="mt-2.5 flex items-center justify-between text-[11px] font-bold text-slate-600">
-              <span>
-                Completed:{' '}
-                <strong className="text-emerald-700 tabular-nums">
-                  {preachingProgress.completedItems}
-                </strong>{' '}
-                / {preachingProgress.totalItems} subjects
-              </span>
-              <span className="tabular-nums text-teal-800">
-                {preachingProgress.totalChecks} / {preachingProgress.totalSlots} stamps
-              </span>
-            </div>
-          </button>
+            )}
+          </div>
         </div>
 
-        {/* Section Filter Bar + Search + Status Filter */}
-        <div className="care-card rounded-3xl p-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Sticky-friendly Horizontal Level / Book Strip + Compact Filter */}
+        <div className="care-card rounded-2xl p-3 space-y-2.5">
+          {/* Single-row horizontal scroll pills — super comfy on phones */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             <button
               type="button"
               onClick={() => setSelectedSectionId('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border shrink-0 transition-all cursor-pointer ${
                 selectedSectionId === 'all'
                   ? 'bg-indigo-950 text-amber-200 border-amber-400 shadow-xs'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-purple-300'
+                  : 'bg-white border-slate-200 text-slate-700'
               }`}
             >
               All ({activeProgress.pct}%)
@@ -502,17 +652,17 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                   key={sec.id}
                   type="button"
                   onClick={() => setSelectedSectionId(sec.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
                     isSelected
-                      ? activeAcademy === 'elohim'
+                      ? isElohim
                         ? 'bg-purple-700 text-white border-purple-800 shadow-xs'
                         : 'bg-teal-700 text-white border-teal-800 shadow-xs'
-                      : 'bg-white border-slate-200 text-slate-700 hover:border-purple-300'
+                      : 'bg-white border-slate-200 text-slate-700'
                   }`}
                 >
                   <span>{sec.shortLabel}</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none tabular-nums ${
                       isSelected
                         ? 'bg-white/20 text-white'
                         : stat && stat.pct === 100
@@ -527,7 +677,8 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
             })}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          {/* Search + Status Pills */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -535,26 +686,35 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search subject..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-purple-200/80 focus:border-purple-500 outline-none text-xs font-semibold text-indigo-950"
+                className="w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-purple-200/80 focus:border-purple-500 outline-none text-xs font-semibold text-indigo-950"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: 'all', label: 'All' },
-                  { id: 'completed', label: 'Completed' },
+                  { id: 'completed', label: 'Done' },
                   { id: 'in_progress', label: 'In Progress' },
-                  { id: 'not_started', label: 'Not Started' },
+                  { id: 'not_started', label: 'Pending' },
                 ] as const
               ).map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setStatusFilter(f.id)}
-                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition-all cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border shrink-0 transition-all cursor-pointer ${
                     statusFilter === f.id
                       ? 'bg-amber-400 text-indigo-950 border-amber-500'
-                      : 'bg-white border-slate-200 text-slate-600 hover:border-amber-300'
+                      : 'bg-white border-slate-200 text-slate-600'
                   }`}
                 >
                   {f.label}
@@ -564,7 +724,7 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
           </div>
         </div>
 
-        {/* Subjects Status List */}
+        {/* Subjects List */}
         {dataLoading ? (
           <div className="care-card rounded-3xl p-8 flex items-center justify-center gap-3 text-xs font-extrabold text-violet-800">
             <span className="w-4 h-4 rounded-full border-2 border-amber-500 border-t-transparent animate-spin" />
@@ -575,20 +735,20 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
             <Award className="w-8 h-8 text-amber-500 mx-auto" />
             <p className="text-sm font-extrabold text-indigo-950">No matching subjects</p>
             <p className="text-xs font-medium text-slate-500">
-              Try changing the section or status filter above.
+              Try changing the Level/Book or status filter above.
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             {visibleSections.map((sec) => {
               const secStat = activeProgress.perSection.find((p) => p.id === sec.id);
               return (
-                <div key={sec.id} className="care-card rounded-3xl p-4 sm:p-5 space-y-3">
+                <div key={sec.id} className="care-card rounded-3xl p-3.5 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-purple-100">
                     <div className="flex items-center gap-2">
                       <span
                         className={`px-2.5 py-1 rounded-xl text-xs font-black text-white ${
-                          activeAcademy === 'elohim'
+                          isElohim
                             ? 'bg-gradient-to-r from-indigo-900 to-purple-700'
                             : 'bg-gradient-to-r from-teal-700 to-emerald-600'
                         }`}
@@ -601,7 +761,7 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                     </div>
                     {secStat && (
                       <span className="text-xs font-extrabold text-slate-600 tabular-nums">
-                        {secStat.completed}/{secStat.total} done · {secStat.pct}%
+                        {secStat.completed}/{secStat.total} · {secStat.pct}%
                       </span>
                     )}
                   </div>
@@ -609,24 +769,25 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                   <div className="space-y-2.5">
                     {sec.items.map((item) => {
                       const slots = activeData?.[item.key];
-                      const checkedCount = SLOTS.reduce(
-                        (acc, s) => acc + (slots?.[s.key]?.checked ? 1 : 0),
+                      const checkedCount = ALL_SLOT_KEYS.reduce(
+                        (acc, k) => acc + (slots?.[k]?.checked ? 1 : 0),
                         0
                       );
-                      const isDone = checkedCount === SLOTS.length;
+                      const isDone = checkedCount === ALL_SLOT_KEYS.length;
 
                       return (
                         <div
                           key={item.key}
-                          className={`rounded-2xl p-3 border transition-colors ${
+                          className={`rounded-2xl p-3 border transition-colors space-y-2.5 ${
                             isDone
                               ? 'bg-emerald-50/55 border-emerald-300'
                               : checkedCount > 0
-                              ? 'bg-amber-50/35 border-amber-200'
+                              ? 'bg-amber-50/30 border-amber-200'
                               : 'bg-slate-50/60 border-slate-200/80'
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-2 mb-2">
+                          {/* Subject Title + Count */}
+                          <div className="flex items-start justify-between gap-2">
                             <p className="text-xs sm:text-sm font-extrabold text-indigo-950 leading-snug">
                               {item.label}
                             </p>
@@ -640,19 +801,81 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                               }`}
                             >
                               {isDone && <CheckCircle2 className="w-3 h-3" />}
-                              {checkedCount}/{SLOTS.length}
+                              {checkedCount}/{ALL_SLOT_KEYS.length}
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
-                            {SLOTS.map((slot) => {
+                          {/* Editable M1 - M3 Buttons (Large & Comfortable for Phone!) */}
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {MEMBER_SLOTS.map((slot) => {
+                              const data = slots?.[slot.key];
+                              const checked = Boolean(data?.checked && data?.name);
+                              return (
+                                <button
+                                  key={slot.key}
+                                  type="button"
+                                  disabled={!member}
+                                  onClick={() =>
+                                    openSlotPicker({
+                                      academy: activeAcademy,
+                                      itemKey: item.key,
+                                      itemLabel: item.label,
+                                      slotKey: slot.key,
+                                      slotLabel: slot.label,
+                                      currentData: data,
+                                    })
+                                  }
+                                  className={`w-full text-left rounded-xl px-3 py-2.5 border transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60 flex items-center justify-between gap-2 ${
+                                    checked ? slot.checkedCls : slot.emptyCls
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${slot.badgeCls}`}
+                                    >
+                                      {slot.short}
+                                    </span>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-extrabold truncate">
+                                        {checked ? data?.name : `Select ${slot.label}`}
+                                      </p>
+                                      {checked && data?.checkedAt ? (
+                                        <p className="text-[9.5px] opacity-75 truncate">
+                                          {formatStamp(data.checkedAt)}
+                                        </p>
+                                      ) : (
+                                        <p className="text-[9.5px] opacity-70">
+                                          Tap to search &amp; save
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {checked ? (
+                                    <span className="w-6 h-6 rounded-lg bg-white/80 flex items-center justify-center shrink-0">
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </span>
+                                  ) : (
+                                    <span className="w-6 h-6 rounded-lg bg-white/90 flex items-center justify-center shrink-0">
+                                      <Plus className="w-3.5 h-3.5" />
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Read-Only Signer Slots (TCH / LDR / S/J / OV) */}
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
+                            {SIGNER_SLOTS.map((slot) => {
                               const data = slots?.[slot.key];
                               const checked = Boolean(data?.checked);
                               return (
                                 <div
                                   key={slot.key}
-                                  className={`rounded-xl px-2 py-1.5 border text-[10px] ${
-                                    checked ? slot.checkedCls : slot.uncheckedCls
+                                  className={`rounded-xl px-2.5 py-1.5 border text-[10px] ${
+                                    checked
+                                      ? slot.checkedCls
+                                      : 'bg-white/70 border-slate-200 text-slate-400'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-1">
@@ -662,26 +885,20 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                                     {checked ? (
                                       <Check className="w-3 h-3 shrink-0" />
                                     ) : (
-                                      <span className="text-[9px] opacity-60">—</span>
+                                      <Lock className="w-2.5 h-2.5 opacity-55 shrink-0" />
                                     )}
                                   </div>
-                                  {checked && data?.name ? (
-                                    <p
-                                      className="font-bold truncate mt-0.5 text-[10px]"
-                                      title={data.name}
-                                    >
-                                      {data.name}
-                                    </p>
-                                  ) : (
-                                    <p className="text-[9px] opacity-60 mt-0.5">
-                                      {checked ? 'Confirmed' : 'Pending'}
-                                    </p>
-                                  )}
-                                  {checked && data?.checkedAt ? (
-                                    <p className="text-[8.5px] opacity-75 truncate mt-0.5">
+                                  <p
+                                    className="font-bold truncate mt-0.5 text-[10px]"
+                                    title={data?.name || ''}
+                                  >
+                                    {checked ? data?.name || 'Confirmed' : 'Pending'}
+                                  </p>
+                                  {checked && data?.checkedAt && (
+                                    <p className="text-[8.5px] opacity-75 truncate">
                                       {formatStamp(data.checkedAt)}
                                     </p>
-                                  ) : null}
+                                  )}
                                 </div>
                               );
                             })}
@@ -696,6 +913,203 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
           </div>
         )}
       </main>
+
+      {/* Mobile Bottom Tab Bar — Thumb-Friendly Elohim & Preaching Academy Tabs! */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-[10130] care-bottom-nav px-2.5 py-1.5 h-[66px] flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => handleSwitchAcademy('elohim')}
+          className={`flex-1 h-full rounded-2xl px-3 flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            isElohim
+              ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-pink-800 border border-amber-400/80 text-amber-50 shadow-md'
+              : 'bg-white/80 border border-slate-200 text-indigo-950'
+          }`}
+        >
+          <GraduationCap className="w-5 h-5 shrink-0" />
+          <div className="text-left min-w-0">
+            <p className="text-xs font-black leading-tight truncate">Elohim Academy</p>
+            <p
+              className={`text-[10px] font-extrabold tabular-nums ${
+                isElohim ? 'text-amber-300' : 'text-purple-700'
+              }`}
+            >
+              {elohimProgress.pct}% · {elohimProgress.completedItems}/{elohimProgress.totalItems}
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSwitchAcademy('preachingAcademy')}
+          className={`flex-1 h-full rounded-2xl px-3 flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            !isElohim
+              ? 'bg-gradient-to-r from-teal-900 via-emerald-800 to-sky-900 border border-amber-400/80 text-amber-50 shadow-md'
+              : 'bg-white/80 border border-slate-200 text-indigo-950'
+          }`}
+        >
+          <BookOpen className="w-5 h-5 shrink-0" />
+          <div className="text-left min-w-0">
+            <p className="text-xs font-black leading-tight truncate">Preaching Academy</p>
+            <p
+              className={`text-[10px] font-extrabold tabular-nums ${
+                !isElohim ? 'text-amber-300' : 'text-teal-700'
+              }`}
+            >
+              {preachingProgress.pct}% · {preachingProgress.completedItems}/
+              {preachingProgress.totalItems}
+            </p>
+          </div>
+        </button>
+      </nav>
+
+      {/* Phone-Friendly Bottom Sheet / Modal for Member 1 - 3 Search, Select & Save */}
+      {editingSlot &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10300] bg-slate-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={closeSlotPicker}
+          >
+            <div
+              className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border-t-2 sm:border-2 border-amber-400 shadow-2xl flex flex-col max-h-[88vh] overflow-hidden animate-pop"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Sheet Header */}
+              <div className="px-4 py-3.5 bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-950 text-white flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-amber-400 text-indigo-950 text-[10px] font-black uppercase">
+                    {editingSlot.slotLabel}
+                  </span>
+                  <p className="text-xs font-extrabold text-amber-50 mt-1 line-clamp-2">
+                    {editingSlot.itemLabel}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeSlotPicker}
+                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Search Input */}
+              <div className="p-3.5 border-b border-purple-100 space-y-2">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-purple-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    ref={pickerInputRef}
+                    type="text"
+                    value={pickerQuery}
+                    onChange={(e) => setPickerQuery(e.target.value)}
+                    placeholder="Search member name..."
+                    className="w-full pl-10 pr-9 py-3 rounded-2xl bg-purple-50/60 border-2 border-purple-200 focus:border-purple-500 focus:bg-white outline-none text-sm font-bold text-indigo-950"
+                  />
+                  {pickerQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setPickerQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {pickedMember && (
+                  <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-400 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span className="text-xs font-black text-emerald-950 truncate">
+                        Selected: {pickedMember.name}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPickedMember(null)}
+                      className="text-[11px] font-extrabold text-rose-600 hover:underline shrink-0 cursor-pointer"
+                    >
+                      Change
+                    </button>
+                  </div>
+                )}
+
+                {saveError && (
+                  <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-300 text-rose-700 text-xs font-bold">
+                    {saveError}
+                  </div>
+                )}
+              </div>
+
+              {/* Scrollable Member Names List (Names Only!) */}
+              <div className="flex-1 overflow-y-auto care-scroll divide-y divide-purple-50 min-h-[180px]">
+                {filteredCandidates.length === 0 ? (
+                  <div className="p-6 text-center text-xs font-bold text-slate-500">
+                    No matching member found.
+                  </div>
+                ) : (
+                  filteredCandidates.map((m) => {
+                    const isSelected = pickedMember?.id === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setPickedMember(m)}
+                        className={`w-full px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-50 text-emerald-950'
+                            : 'hover:bg-amber-50/70 text-indigo-950'
+                        }`}
+                      >
+                        <span className="text-sm font-extrabold truncate">{m.name}</span>
+                        {isSelected ? (
+                          <span className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <Check className="w-3.5 h-3.5" />
+                          </span>
+                        ) : (
+                          <span className="w-5 h-5 rounded-full border-2 border-slate-300 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Action Footer */}
+              <div className="p-3.5 border-t border-purple-100 bg-slate-50/80 flex items-center gap-2">
+                {editingSlot.currentData?.checked && (
+                  <button
+                    type="button"
+                    disabled={savingSlot}
+                    onClick={handleClearSlot}
+                    className="px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="Clear this slot"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={savingSlot}
+                  onClick={closeSlotPicker}
+                  className="flex-1 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!pickedMember || savingSlot}
+                  onClick={handleSaveSlot}
+                  className="flex-[1.5] care-btn-primary py-2.5 rounded-xl text-xs font-extrabold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4 text-amber-300" />
+                  {savingSlot ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

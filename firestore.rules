@@ -388,6 +388,18 @@ service cloud.firestore {
         currentUserData().linkedMemberId.size() > 0;
     }
 
+    function currentMemberPath() {
+      return /databases/$(database)/documents/members/$(currentUserData().linkedMemberId);
+    }
+
+    function currentMemberExists() {
+      return isConfirmedMember() && exists(currentMemberPath());
+    }
+
+    function currentMemberProjectId() {
+      return get(currentMemberPath()).data.projectId;
+    }
+
     function canManageMembers() {
       return isActiveAdmin() ||
         (isActiveLeader() && currentUserData().canAddMembers == true);
@@ -1471,8 +1483,11 @@ service cloud.firestore {
     // 4. Members Collection
     match /members/{memberId} {
       allow get: if isActiveStaff() ||
-        (isConfirmedMember() && currentUserData().linkedMemberId == memberId);
-      allow list: if isActiveStaff();
+        (isConfirmedMember() &&
+          (currentUserData().linkedMemberId == memberId ||
+           (currentMemberExists() && resource.data.projectId == currentMemberProjectId())));
+      allow list: if isActiveStaff() ||
+        (currentMemberExists() && resource.data.projectId == currentMemberProjectId());
       allow create: if canManageMembers() &&
         isValidMember(request.resource.data) &&
         createdByMatchesAuthOnCreate(request.resource.data) &&
@@ -1522,11 +1537,33 @@ service cloud.firestore {
       allow get: if isActiveStaff() ||
         (isConfirmedMember() && currentUserData().linkedMemberId == memberId);
       allow list: if isActiveStaff();
-      allow create: if isActiveStaff() &&
-        isValidAcademy(request.resource.data, memberId);
-      allow update: if isActiveStaff() &&
-        isValidAcademy(request.resource.data, memberId) &&
-        areImmutableFieldsUnchanged(['memberId']);
+      allow create: if (isActiveStaff() &&
+          isValidAcademy(request.resource.data, memberId)) ||
+        (currentMemberExists() &&
+          currentUserData().linkedMemberId == memberId &&
+          isValidAcademy(request.resource.data, memberId) &&
+          request.resource.data.projectId == currentMemberProjectId());
+      allow update: if (isActiveStaff() &&
+          isValidAcademy(request.resource.data, memberId) &&
+          areImmutableFieldsUnchanged(['memberId'])) ||
+        (isConfirmedMember() &&
+          currentUserData().linkedMemberId == memberId &&
+          isValidAcademy(request.resource.data, memberId) &&
+          areImmutableFieldsUnchanged([
+            'memberId',
+            'projectId',
+            'areaId',
+            'ageId',
+            'groupId',
+            'unitId'
+          ]) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'elohim',
+            'preachingAcademy',
+            'updatedAt',
+            'updatedBy',
+            'updatedByName'
+          ]));
       allow delete: if isActiveAdmin();
     }
 

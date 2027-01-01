@@ -484,7 +484,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsub();
   }, [canSyncFirestore]);
 
-  // 3c. Member-Only Real-Time Listeners (strictly own member doc + own academy doc)
+  // 3c. Member-Only Real-Time Listeners (strictly own member doc + same Main Zion names + own academy doc)
   useEffect(() => {
     if (!canSyncMemberOnly || !linkedMemberId) return;
 
@@ -499,16 +499,58 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPendingRecs([]);
     setDataLoading(true);
 
+    let unsubPeerMembers: (() => void) | null = null;
+    let activeProjectId = '';
+
     const unsubMember = onSnapshot(
       doc(db, 'members', linkedMemberId),
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as Omit<Member, 'id'>;
-          setMembers(data.deleted ? [] : [{ id: snap.id, ...data }]);
+          if (data.deleted) {
+            setMembers([]);
+            setDataLoading(false);
+            return;
+          }
+          const ownMember: Member = { id: snap.id, ...data };
+          setMembers((prev) => {
+            if (prev.length <= 1) return [ownMember];
+            const idx = prev.findIndex((m) => m.id === ownMember.id);
+            if (idx === -1) return [ownMember, ...prev];
+            const next = [...prev];
+            next[idx] = ownMember;
+            return next;
+          });
+          setDataLoading(false);
+
+          // Subscribe to same Main Zion members so the member can search & select M1-M3 listeners
+          if (ownMember.projectId && ownMember.projectId !== activeProjectId) {
+            activeProjectId = ownMember.projectId;
+            if (unsubPeerMembers) {
+              unsubPeerMembers();
+              unsubPeerMembers = null;
+            }
+            const qPeers = query(
+              collection(db, 'members'),
+              where('projectId', '==', ownMember.projectId)
+            );
+            unsubPeerMembers = onSnapshot(
+              qPeers,
+              (peerSnap) => {
+                const list = peerSnap.docs
+                  .map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) }))
+                  .filter((m) => !m.deleted);
+                setMembers(list.length > 0 ? list : [ownMember]);
+              },
+              (err) => {
+                console.error('peer members listener error:', err);
+              }
+            );
+          }
         } else {
           setMembers([]);
+          setDataLoading(false);
         }
-        setDataLoading(false);
       },
       (err) => {
         console.error('own member listener error:', err);
@@ -537,6 +579,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => {
       unsubMember();
+      if (unsubPeerMembers) unsubPeerMembers();
       unsubAcademy();
     };
   }, [canSyncMemberOnly, linkedMemberId]);

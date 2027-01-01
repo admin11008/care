@@ -30,6 +30,7 @@ import { StickyTableScroll } from './StickyTableScroll';
 import { emitOpenMemberProfile, useHierarchyTagsVisible } from '../utils/careEvents';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
+import { StudySubjectPicker } from './StudyAndVisitModals';
 import {
   ArrowUpDown,
   Check,
@@ -623,11 +624,16 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
   lockReason,
   onSave,
 }) => {
+  const { careUser } = useCare();
   const initV1 = initial?.visitor1 || '';
   const initV2 = initial?.visitor2 || '';
   const initV3 = initial?.visitor3 || '';
   const initUnity = Boolean(initial?.unityVisit);
   const initSubject = initial?.subject || '';
+  const initStudyKey = initial?.studySubjectKey || '';
+  const initStudyLabel = initial?.studySubjectLabel || '';
+  const initStudyCat = initial?.studyCategory || '';
+  const initStudySec = initial?.studySectionLabel || '';
   const initSavedAt = initial?.savedAt || 0;
 
   const [v1, setV1] = useState(initV1);
@@ -635,6 +641,11 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
   const [v3, setV3] = useState(initV3);
   const [unity, setUnity] = useState(initUnity);
   const [subject, setSubject] = useState(initSubject);
+  const [studyKey, setStudyKey] = useState(initStudyKey);
+  const [studyLabel, setStudyLabel] = useState(initStudyLabel);
+  const [studyCat, setStudyCat] = useState(initStudyCat);
+  const [studySec, setStudySec] = useState(initStudySec);
+  const [studyPickerOpen, setStudyPickerOpen] = useState(false);
   const [subjectModalOpen, setSubjectModalOpen] = useState(false);
   const [subjectDraft, setSubjectDraft] = useState(initSubject);
   const [saving, setSaving] = useState(false);
@@ -648,14 +659,19 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
     setV3(initV3);
     setUnity(initUnity);
     setSubject(initSubject);
-  }, [initV1, initV2, initV3, initUnity, initSubject, initSavedAt]);
+    setStudyKey(initStudyKey);
+    setStudyLabel(initStudyLabel);
+    setStudyCat(initStudyCat);
+    setStudySec(initStudySec);
+  }, [initV1, initV2, initV3, initUnity, initSubject, initStudyKey, initStudyLabel, initStudyCat, initStudySec, initSavedAt]);
 
   const isDirty =
     v1 !== initV1 ||
     v2 !== initV2 ||
     v3 !== initV3 ||
     unity !== initUnity ||
-    subject !== initSubject;
+    subject !== initSubject ||
+    studyKey !== initStudyKey;
 
   const handleSave = async () => {
     setSaving(true);
@@ -667,6 +683,10 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         visitor3: v3.trim(),
         unityVisit: unity,
         subject: subject.trim(),
+        studySubjectKey: studyKey || undefined,
+        studySubjectLabel: studyLabel || undefined,
+        studyCategory: studyCat || undefined,
+        studySectionLabel: studySec || undefined,
       });
       setJustSaved(true);
       window.setTimeout(() => setJustSaved(false), 2000);
@@ -754,7 +774,123 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         </button>
       </div>
 
-      {/* Row 2: Subject Preview Button → Opens Fullscreen Unlimited Editor Modal */}
+      {/* Row 2: Study Subject Selector (All Study Subjects — live synced!) */}
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={locked}
+          onClick={() => !locked && setStudyPickerOpen(true)}
+          className={`flex-1 min-w-0 px-2 py-1.5 rounded-lg border text-left flex items-center justify-between gap-1.5 transition-all ${
+            locked ? 'cursor-not-allowed' : 'cursor-pointer'
+          } ${
+            studyLabel
+              ? 'bg-indigo-50 border-indigo-300 text-indigo-950 hover:border-amber-500'
+              : 'bg-purple-50/40 border-purple-200 text-slate-400 hover:border-amber-400'
+          }`}
+          title={studyLabel ? `Study Subject: ${studyLabel}` : 'Select Subject from Study list'}
+        >
+          <span className="text-[11px] font-bold truncate flex-1">
+            {studyLabel ? (
+              <>
+                {studySec && (
+                  <span className="px-1 py-0.5 rounded bg-indigo-200/80 text-indigo-950 text-[9px] font-black mr-1">
+                    {studySec}
+                  </span>
+                )}
+                {studyLabel}
+              </>
+            ) : (
+              'Subject...'
+            )}
+          </span>
+        </button>
+        {studyKey && !locked && (
+          <button
+            type="button"
+            onClick={() => {
+              setStudyKey('');
+              setStudyLabel('');
+              setStudyCat('');
+              setStudySec('');
+            }}
+            className="p-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 cursor-pointer shrink-0"
+            title="Clear subject"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        )}
+      </div>
+
+      {studyPickerOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10160] bg-indigo-950/75 backdrop-blur-xs flex items-center justify-center p-3"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setStudyPickerOpen(false);
+            }}
+          >
+            <div className="w-full max-w-lg rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop">
+              <div className="px-4 py-3 bg-gradient-to-r from-indigo-950 via-purple-950 to-teal-900 border-b-2 border-amber-400 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 style={{ color: '#FFFFFF' }} className="text-sm font-black truncate">
+                    Select Subject · {memberName}
+                  </h3>
+                  <p className="text-[10px] font-bold text-amber-200">
+                    {weekLabel} · All Study Subjects &amp; Categories (Live)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStudyPickerOpen(false)}
+                  className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 space-y-3 max-h-[75dvh] overflow-y-auto care-scroll">
+                <StudySubjectPicker
+                  value={studyKey}
+                  careUser={careUser}
+                  onSelect={(s) => {
+                    setStudyKey(s.subjectKey);
+                    setStudyLabel(s.subjectLabel);
+                    setStudyCat(s.academy);
+                    setStudySec(s.sectionLabel);
+                    setStudyPickerOpen(false);
+                  }}
+                />
+                <div className="flex items-center justify-end gap-2">
+                  {studyKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudyKey('');
+                        setStudyLabel('');
+                        setStudyCat('');
+                        setStudySec('');
+                        setStudyPickerOpen(false);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-700 text-xs font-extrabold cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setStudyPickerOpen(false)}
+                    className="px-4 py-1.5 rounded-xl border border-purple-200 text-xs font-extrabold text-slate-700 cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Row 3: Notes Preview Button → Opens Fullscreen Unlimited Editor Modal */}
       <button
         type="button"
         onClick={() => {
@@ -766,10 +902,10 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
             ? 'bg-amber-50/70 border-amber-300 text-slate-800 hover:border-amber-500'
             : 'bg-amber-50/35 border-amber-200/80 text-slate-400 hover:border-amber-400'
         }`}
-        title={locked ? 'View full subject note' : 'Open fullscreen subject editor'}
+        title={locked ? 'View full visit notes' : 'Open fullscreen notes editor'}
       >
         <span className="text-[11px] font-bold truncate flex-1">
-          {subject.trim() ? subject : 'Subject...'}
+          {subject.trim() ? subject : 'Notes...'}
         </span>
         <Maximize2 className="w-3 h-3 text-amber-600 shrink-0" />
       </button>
@@ -787,7 +923,7 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
               <div className="bg-gradient-to-r from-rose-950 via-purple-950 to-indigo-950 px-4 sm:px-6 py-3.5 border-b-2 border-amber-400 flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
                   <h3 style={{ color: '#FFFFFF' }} className="text-base sm:text-lg font-extrabold truncate">
-                    {memberName} — Visit Subject
+                    {memberName} — Visit Notes
                   </h3>
                   <p className="text-[11px] font-bold text-amber-200">
                     {weekLabel} · {subjectDraft.trim() ? `${subjectDraft.trim().split(/\s+/).length} words · ${subjectDraft.length} chars` : 'Unlimited writing'}
@@ -811,7 +947,7 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                   readOnly={locked}
                   value={subjectDraft}
                   onChange={(e) => setSubjectDraft(e.target.value)}
-                  placeholder="Write visit notes / subject here (no limit)..."
+                  placeholder="Write visit notes here (no limit)..."
                   className="w-full flex-1 p-4 rounded-2xl bg-white border-2 border-amber-300/80 focus:border-violet-500 text-sm sm:text-base font-semibold text-slate-800 leading-relaxed outline-none resize-none care-scroll shadow-inner"
                 />
               </div>
@@ -851,6 +987,10 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                             visitor3: v3.trim(),
                             unityVisit: unity,
                             subject: subjectDraft.trim(),
+                            studySubjectKey: studyKey || undefined,
+                            studySubjectLabel: studyLabel || undefined,
+                            studyCategory: studyCat || undefined,
+                            studySectionLabel: studySec || undefined,
                           });
                           setJustSaved(true);
                           window.setTimeout(() => setJustSaved(false), 2000);

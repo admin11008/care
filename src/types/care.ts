@@ -212,7 +212,11 @@ export interface VisitWeekEntry {
   visitor2: string;
   visitor3: string;
   unityVisit: boolean;
-  subject: string;
+  subject: string; // Free-text visit notes (backwards compatible)
+  studySubjectKey?: string;
+  studySubjectLabel?: string;
+  studyCategory?: string;
+  studySectionLabel?: string;
   savedAt?: number;
 }
 

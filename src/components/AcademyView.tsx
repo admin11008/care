@@ -47,6 +47,7 @@ import {
   resolveRosterMembers,
   useAcademyRoleRoster,
 } from './AcademyRolesModal';
+import { AcademyQuickConfirmModal } from './AcademyQuickConfirmModal';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
@@ -232,6 +233,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
   const [logsRange, setLogsRange] = useState<'month' | 'all'>('month');
   const [logsMode, setLogsMode] = useState<'by_signer' | 'list'>('by_signer');
   const [rolesModalOpen, setRolesModalOpen] = useState(false);
+  const [quickConfirmOpen, setQuickConfirmOpen] = useState(false);
   const [showSubjectMgr, setShowSubjectMgr] = useState(false);
   const [newSubSection, setNewSubSection] = useState('');
   const [newSubLabel, setNewSubLabel] = useState('');
@@ -765,6 +767,16 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
                 Signed Logs ({filteredSignedLogs.length})
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setQuickConfirmOpen(true)}
+              className="px-3 py-1.5 rounded-xl border bg-gradient-to-r from-emerald-600 to-teal-700 hover:brightness-110 border-amber-300 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              title="Quick Confirm any Member, Academy, Level/Book & Subject as Teacher / Leader / S/J / Overseer (even without full scope)"
+            >
+              <Check className="w-4 h-4 text-amber-200 stroke-[3]" />
+              Quick Confirm
+            </button>
 
             <button
               type="button"
@@ -2187,6 +2199,18 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
         careUser={careUser}
         title={title}
       />
+      {quickConfirmOpen && careUser && (
+        <AcademyQuickConfirmModal
+          open={true}
+          onClose={() => setQuickConfirmOpen(false)}
+          defaultMode={mode}
+          defaultMember={selectedRow?.member || null}
+          roster={academyRoster}
+          fullHierarchy={fullHierarchy}
+          academiesByMember={academiesByMember}
+          careUser={careUser}
+        />
+      )}
       {studyModalTarget && careUser && (
         <TargetStudyModal
           open={true}

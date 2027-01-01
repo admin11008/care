@@ -43,7 +43,43 @@ export interface AttendanceRowLite {
     is4W: boolean;
   };
   lastTotal: number;
+  twoTotal: number;
+  threeTotal: number;
 }
+
+const MonthTrendPills: React.FC<{
+  thisVal: number;
+  lastVal: number;
+  twoVal: number;
+  threeVal: number;
+}> = ({ thisVal, lastVal, twoVal, threeVal }) => (
+  <div className="inline-flex items-center gap-1 shrink-0 flex-wrap justify-end">
+    <span
+      title={`This Month: ${thisVal}`}
+      className="px-1.5 py-0.5 rounded-md bg-violet-100 border border-violet-300 text-violet-900 text-[10px] font-black tabular-nums leading-tight"
+    >
+      T:{thisVal}
+    </span>
+    <span
+      title={`Last Month: ${lastVal}`}
+      className="px-1.5 py-0.5 rounded-md bg-indigo-100 border border-indigo-300 text-indigo-900 text-[10px] font-black tabular-nums leading-tight"
+    >
+      L:{lastVal}
+    </span>
+    <span
+      title={`2 Months Ago: ${twoVal}`}
+      className="px-1.5 py-0.5 rounded-md bg-sky-100 border border-sky-300 text-sky-900 text-[10px] font-black tabular-nums leading-tight"
+    >
+      2M:{twoVal}
+    </span>
+    <span
+      title={`3 Months Ago: ${threeVal}`}
+      className="px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-black tabular-nums leading-tight"
+    >
+      3M:{threeVal}
+    </span>
+  </div>
+);
 
 const FOCUS_BUCKETS: {
   id: AttendanceFocusBucket;
@@ -379,11 +415,10 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
             </div>
           ) : (
             filteredMembers.map((row, idx) => {
-              const { member, stats, lastTotal } = row;
+              const { member, stats, lastTotal, twoTotal, threeTotal } = row;
               const f = getMemberHierarchyFields(member, fullHierarchy);
               const inTarget = Boolean(targetsByMember[member.id]);
               const isBusy = busyId === member.id;
-              const diff = stats.attendanceTotal - lastTotal;
               return (
                 <div
                   key={member.id}
@@ -410,25 +445,13 @@ export const AttendanceFocusPanel: React.FC<AttendanceFocusPanelProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className={`px-2 py-1 rounded-lg border text-[11px] font-black tabular-nums ${activeMeta.badgeCls}`}
-                      title="This month Attendance Total (automatic)"
-                    >
-                      Total: {stats.attendanceTotal}
-                    </span>
-                    <span
-                      className={`px-1.5 py-1 rounded-lg border text-[10px] font-extrabold tabular-nums ${
-                        diff > 0
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                          : diff < 0
-                          ? 'bg-rose-50 border-rose-300 text-rose-800'
-                          : 'bg-slate-50 border-slate-200 text-slate-600'
-                      }`}
-                      title={`Last month: ${lastTotal}`}
-                    >
-                      Last: {lastTotal}
-                    </span>
+                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    <MonthTrendPills
+                      thisVal={stats.attendanceTotal}
+                      lastVal={lastTotal}
+                      twoVal={twoTotal}
+                      threeVal={threeTotal}
+                    />
                     {member.phone && (
                       <a
                         href={`tel:${member.phone}`}
@@ -746,7 +769,7 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
             <p className="text-sm font-black text-indigo-950">No members in Target list yet</p>
             <p className="text-xs font-semibold text-slate-500">
               Click <strong>Select Members</strong> to pick members and add a care note, or add
-              members straight from <strong>Focus (1–4 Worship)</strong>.
+              members straight from <strong>Focus (For 1–4 Worship)</strong>.
             </p>
           </div>
           <button
@@ -818,21 +841,20 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
                   </div>
                 </div>
 
-                {/* Live Attendance vs Goal */}
+                {/* Live 4-Month Attendance vs Goal */}
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-purple-50/60 border border-purple-100 rounded-xl px-2.5 py-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-extrabold uppercase text-slate-500">
-                      This Month:
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-black tabular-nums border ${
-                        reached
-                          ? 'bg-emerald-100 border-emerald-500 text-emerald-900'
-                          : 'bg-white border-purple-300 text-indigo-950'
-                      }`}
-                    >
-                      {stats.attendanceTotal} W {reached ? '✓' : ''}
-                    </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <MonthTrendPills
+                      thisVal={stats.attendanceTotal}
+                      lastVal={row.lastTotal}
+                      twoVal={row.twoTotal}
+                      threeVal={row.threeTotal}
+                    />
+                    {reached && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 border border-emerald-500 text-emerald-900 text-[10px] font-black">
+                        Goal ✓
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1">
@@ -1007,10 +1029,13 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-extrabold text-slate-600">
                   <span>
                     Showing {pickerCandidates.length} member(s) · Selected:{' '}
                     <strong className="text-violet-700">{pickerSelected.size}</strong>
+                    <span className="ml-2 text-[10px] font-bold text-slate-400">
+                      (T: This · L: Last · 2M · 3M)
+                    </span>
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -1080,9 +1105,12 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
                             </p>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded-lg bg-purple-100 text-indigo-950 text-[10px] font-black tabular-nums shrink-0">
-                          {stats.attendanceTotal} W
-                        </span>
+                        <MonthTrendPills
+                          thisVal={stats.attendanceTotal}
+                          lastVal={row.lastTotal}
+                          twoVal={row.twoTotal}
+                          threeVal={row.threeTotal}
+                        />
                       </button>
                     );
                   })

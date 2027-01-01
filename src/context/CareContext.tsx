@@ -500,6 +500,7 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDataLoading(true);
 
     let unsubPeerMembers: (() => void) | null = null;
+    let unsubPeerAcademies: (() => void) | null = null;
     let activeProjectId = '';
 
     const unsubMember = onSnapshot(
@@ -523,12 +524,17 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
           setDataLoading(false);
 
-          // Subscribe to same Main Zion members so the member can search & select M1-M3 listeners
+          // Subscribe to same Main Zion members & academies so the member can search M1-M3 listeners
+          // and view their own Listener Status across presenters in their Main Zion
           if (ownMember.projectId && ownMember.projectId !== activeProjectId) {
             activeProjectId = ownMember.projectId;
             if (unsubPeerMembers) {
               unsubPeerMembers();
               unsubPeerMembers = null;
+            }
+            if (unsubPeerAcademies) {
+              unsubPeerAcademies();
+              unsubPeerAcademies = null;
             }
             const qPeers = query(
               collection(db, 'members'),
@@ -544,6 +550,28 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
               },
               (err) => {
                 console.error('peer members listener error:', err);
+              }
+            );
+
+            const qPeerAcademies = query(
+              collection(db, 'academies'),
+              where('projectId', '==', ownMember.projectId)
+            );
+            unsubPeerAcademies = onSnapshot(
+              qPeerAcademies,
+              (acSnap) => {
+                const map: Record<string, MemberAcademyRecord> = {};
+                acSnap.docs.forEach((d) => {
+                  const rec = d.data() as MemberAcademyRecord;
+                  map[d.id] = { ...rec, memberId: d.id };
+                });
+                setAcademiesByMember((prev) => ({
+                  ...(prev[linkedMemberId] ? { [linkedMemberId]: prev[linkedMemberId] } : {}),
+                  ...map,
+                }));
+              },
+              (err) => {
+                console.error('peer academies listener error:', err);
               }
             );
           }
@@ -564,22 +592,28 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as MemberAcademyRecord;
-          setAcademiesByMember({
+          setAcademiesByMember((prev) => ({
+            ...prev,
             [linkedMemberId]: { ...data, memberId: linkedMemberId },
-          });
+          }));
         } else {
-          setAcademiesByMember({});
+          setAcademiesByMember((prev) => {
+            if (!(linkedMemberId in prev)) return prev;
+            const next = { ...prev };
+            delete next[linkedMemberId];
+            return next;
+          });
         }
       },
       (err) => {
         console.error('own academy listener error:', err);
-        setAcademiesByMember({});
       }
     );
 
     return () => {
       unsubMember();
       if (unsubPeerMembers) unsubPeerMembers();
+      if (unsubPeerAcademies) unsubPeerAcademies();
       unsubAcademy();
     };
   }, [canSyncMemberOnly, linkedMemberId]);

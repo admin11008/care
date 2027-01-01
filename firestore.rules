@@ -1535,8 +1535,10 @@ service cloud.firestore {
     // 6. Member Academies Collection (Elohim Academy & Preaching Academy)
     match /academies/{memberId} {
       allow get: if isActiveStaff() ||
-        (isConfirmedMember() && currentUserData().linkedMemberId == memberId);
-      allow list: if isActiveStaff();
+        (isConfirmedMember() && currentUserData().linkedMemberId == memberId) ||
+        (currentMemberExists() && resource.data.projectId == currentMemberProjectId());
+      allow list: if isActiveStaff() ||
+        (currentMemberExists() && resource.data.projectId == currentMemberProjectId());
       allow create: if (isActiveStaff() &&
           isValidAcademy(request.resource.data, memberId)) ||
         (currentMemberExists() &&

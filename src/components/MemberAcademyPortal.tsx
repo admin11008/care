@@ -17,6 +17,7 @@ import {
   type AcademySectionDef,
 } from '../utils/academies';
 import { MemberAvatar } from './MemberAvatar';
+import { computeListenerStats } from './AcademyListenersPanel';
 import {
   ACADEMY_ROLE_DEFS,
   resolveRosterMembers,
@@ -32,6 +33,7 @@ import {
   Download,
   Edit3,
   GraduationCap,
+  Headphones,
   Lock,
   LogOut,
   Moon,
@@ -42,6 +44,7 @@ import {
   Sun,
   Trash2,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -231,19 +234,24 @@ interface EditingSlotTarget {
   currentData?: AcademySlotData;
 }
 
+type MemberPortalTab = 'elohim' | 'preachingAcademy' | 'listener';
+
 export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
   theme,
   onToggleTheme,
   onInstallClick,
 }) => {
   const { careUser, fullHierarchy, academiesByMember, dataLoading, logout } = useCare();
-  const [activeAcademy, setActiveAcademy] = useState<'elohim' | 'preachingAcademy'>(() => {
+  const [activeTab, setActiveTab] = useState<MemberPortalTab>(() => {
     try {
       const saved = localStorage.getItem('care_member_academy_tab');
-      if (saved === 'elohim' || saved === 'preachingAcademy') return saved;
+      if (saved === 'elohim' || saved === 'preachingAcademy' || saved === 'listener') return saved;
     } catch {}
     return 'elohim';
   });
+  const [listenerAcademy, setListenerAcademy] = useState<'elohim' | 'preachingAcademy'>('elohim');
+  const [listenerSectionId, setListenerSectionId] = useState<string>('all');
+  const [listenerSearch, setListenerSearch] = useState('');
   const [selectedSectionId, setSelectedSectionId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'in_progress' | 'not_started'>('all');
   const [search, setSearch] = useState('');
@@ -337,9 +345,61 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
     [academyRecord?.preachingAcademy, preachingSections]
   );
 
+  const activeAcademy: 'elohim' | 'preachingAcademy' =
+    activeTab === 'preachingAcademy' ? 'preachingAcademy' : 'elohim';
   const activeSections = activeAcademy === 'elohim' ? elohimSections : preachingSections;
   const activeData = activeAcademy === 'elohim' ? academyRecord?.elohim : academyRecord?.preachingAcademy;
   const activeProgress = activeAcademy === 'elohim' ? elohimProgress : preachingProgress;
+
+  // Own Listener Status (both Elohim Academy & Preaching Academy)
+  const elohimListenerRow = useMemo(() => {
+    if (!member) return null;
+    const stats = computeListenerStats(
+      'elohim',
+      [member],
+      candidateMembers,
+      academiesByMember,
+      elohimSections
+    );
+    return stats.rows[0] || null;
+  }, [member, candidateMembers, academiesByMember, elohimSections]);
+
+  const preachingListenerRow = useMemo(() => {
+    if (!member) return null;
+    const stats = computeListenerStats(
+      'preachingAcademy',
+      [member],
+      candidateMembers,
+      academiesByMember,
+      preachingSections
+    );
+    return stats.rows[0] || null;
+  }, [member, candidateMembers, academiesByMember, preachingSections]);
+
+  const totalCombinedListens =
+    (elohimListenerRow?.totalListens || 0) + (preachingListenerRow?.totalListens || 0);
+
+  const activeListenerRow =
+    listenerAcademy === 'elohim' ? elohimListenerRow : preachingListenerRow;
+  const activeListenerSections =
+    listenerAcademy === 'elohim' ? elohimSections : preachingSections;
+
+  const filteredListenerLogs = useMemo(() => {
+    if (!activeListenerRow) return [];
+    const q = listenerSearch.trim().toLowerCase();
+    return activeListenerRow.logs.filter((log) => {
+      if (listenerSectionId !== 'all' && log.secId !== listenerSectionId) return false;
+      if (
+        q &&
+        !log.presenter.name.toLowerCase().includes(q) &&
+        !log.itemLabel.toLowerCase().includes(q) &&
+        !log.secLabel.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [activeListenerRow, listenerSectionId, listenerSearch]);
 
   const displayName = member?.name || careUser?.linkedMemberName || careUser?.displayName || 'Member';
 
@@ -367,9 +427,9 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
       .filter((sec) => sec.items.length > 0);
   }, [activeSections, activeData, selectedSectionId, statusFilter, search]);
 
-  const handleSwitchAcademy = (next: 'elohim' | 'preachingAcademy') => {
-    setActiveAcademy(next);
-    setSelectedSectionId('all');
+  const handleSwitchTab = (next: MemberPortalTab) => {
+    setActiveTab(next);
+    if (next !== 'listener') setSelectedSectionId('all');
     try {
       localStorage.setItem('care_member_academy_tab', next);
     } catch {}
@@ -458,7 +518,9 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
     }
   };
 
-  const isElohim = activeAcademy === 'elohim';
+  const isElohim = activeTab === 'elohim';
+  const isPreaching = activeTab === 'preachingAcademy';
+  const isListener = activeTab === 'listener';
 
   return (
     <div className="min-h-screen pb-24 lg:pb-10">
@@ -527,7 +589,7 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
           <div className="w-full max-w-5xl mx-auto px-6 py-2 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => handleSwitchAcademy('elohim')}
+              onClick={() => handleSwitchTab('elohim')}
               className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
                 isElohim
                   ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-pink-800 border border-amber-400/70 text-amber-50 shadow-md'
@@ -547,9 +609,9 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
 
             <button
               type="button"
-              onClick={() => handleSwitchAcademy('preachingAcademy')}
+              onClick={() => handleSwitchTab('preachingAcademy')}
               className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
-                !isElohim
+                isPreaching
                   ? 'bg-gradient-to-r from-teal-900 via-emerald-800 to-sky-900 border border-amber-400/70 text-amber-50 shadow-md'
                   : 'text-indigo-950 border border-amber-400/50 bg-white/85 hover:border-amber-600'
               }`}
@@ -558,10 +620,30 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
               Preaching Academy
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
-                  !isElohim ? 'bg-amber-400 text-indigo-950' : 'bg-teal-100 text-teal-900'
+                  isPreaching ? 'bg-amber-400 text-indigo-950' : 'bg-teal-100 text-teal-900'
                 }`}
               >
                 {preachingProgress.pct}%
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSwitchTab('listener')}
+              className={`px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
+                isListener
+                  ? 'bg-gradient-to-r from-amber-700 via-rose-800 to-purple-950 border border-amber-400/70 text-amber-50 shadow-md'
+                  : 'text-indigo-950 border border-amber-400/50 bg-white/85 hover:border-amber-600'
+              }`}
+            >
+              <Headphones className="w-4 h-4" />
+              Listener Status
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                  isListener ? 'bg-amber-400 text-indigo-950' : 'bg-amber-100 text-amber-900'
+                }`}
+              >
+                {totalCombinedListens}
               </span>
             </button>
           </div>
@@ -577,6 +659,284 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
       )}
 
       <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 space-y-3">
+        {isListener ? (
+          /* ================= LISTENER STATUS TAB ================= */
+          <div className="space-y-3">
+            {/* Listener Hero Card + Academy Switcher */}
+            <div className="care-card rounded-3xl p-4 border-2 border-amber-300/80 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <MemberAvatar name={displayName} photo={member?.photo} size="md" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <Headphones className="w-4 h-4 text-amber-700 shrink-0" />
+                      <h2 className="text-sm sm:text-base font-black text-indigo-950 truncate">
+                        My Listener Status
+                      </h2>
+                    </div>
+                    <p className="text-[11px] font-bold text-slate-500 mt-0.5">
+                      Subjects you listened to as M1 / M2 / M3
+                    </p>
+                  </div>
+                </div>
+                <div className="px-3 py-1.5 rounded-2xl bg-amber-100 text-amber-950 text-center shrink-0">
+                  <p className="text-lg sm:text-xl font-black leading-none tabular-nums">
+                    {totalCombinedListens}
+                  </p>
+                  <p className="text-[9px] font-extrabold uppercase tracking-wider mt-0.5">
+                    Total Listens
+                  </p>
+                </div>
+              </div>
+
+              {/* Switch between Elohim & Preaching Listener Stats */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListenerAcademy('elohim');
+                    setListenerSectionId('all');
+                  }}
+                  className={`py-2 px-3 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                    listenerAcademy === 'elohim'
+                      ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-pink-800 text-amber-50 border-amber-400 shadow-sm'
+                      : 'bg-white border-purple-200 text-indigo-950'
+                  }`}
+                >
+                  <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Elohim</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                      listenerAcademy === 'elohim'
+                        ? 'bg-amber-400 text-indigo-950'
+                        : 'bg-purple-100 text-purple-900'
+                    }`}
+                  >
+                    {elohimListenerRow?.totalListens || 0}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListenerAcademy('preachingAcademy');
+                    setListenerSectionId('all');
+                  }}
+                  className={`py-2 px-3 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                    listenerAcademy === 'preachingAcademy'
+                      ? 'bg-gradient-to-r from-teal-900 via-emerald-800 to-sky-900 text-amber-50 border-amber-400 shadow-sm'
+                      : 'bg-white border-teal-200 text-indigo-950'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Preaching</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                      listenerAcademy === 'preachingAcademy'
+                        ? 'bg-amber-400 text-indigo-950'
+                        : 'bg-teal-100 text-teal-900'
+                    }`}
+                  >
+                    {preachingListenerRow?.totalListens || 0}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* 4-Tile KPI Stats */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="care-card rounded-2xl p-3 space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Listens ({listenerAcademy === 'elohim' ? 'Elohim' : 'P.Acad'})
+                </p>
+                <p className="text-xl font-black text-indigo-950 tabular-nums">
+                  {activeListenerRow?.totalListens || 0}
+                </p>
+                <div className="flex items-center gap-1 text-[10px] font-extrabold">
+                  <span className="px-1.5 py-0.5 rounded bg-pink-100 text-pink-900">
+                    M1: {activeListenerRow?.m1Count || 0}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-900">
+                    M2: {activeListenerRow?.m2Count || 0}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">
+                    M3: {activeListenerRow?.m3Count || 0}
+                  </span>
+                </div>
+              </div>
+
+              <div className="care-card rounded-2xl p-3 space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Unique Subjects
+                </p>
+                <p className="text-xl font-black text-emerald-700 tabular-nums">
+                  {activeListenerRow?.uniqueSubjects || 0}
+                  <span className="text-xs font-bold text-slate-400">
+                    /{activeListenerRow?.totalSubjects || 0}
+                  </span>
+                </p>
+                <div className="h-1.5 w-full rounded-full bg-emerald-100 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-emerald-600 transition-all"
+                    style={{ width: `${activeListenerRow?.pct || 0}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="care-card rounded-2xl p-3 space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Presenters
+                </p>
+                <p className="text-xl font-black text-purple-800 tabular-nums flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-purple-600" />
+                  {activeListenerRow?.presentersCount || 0}
+                </p>
+                <p className="text-[10px] font-bold text-slate-500">Members listened to</p>
+              </div>
+
+              <div className="care-card rounded-2xl p-3 space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Last Listened
+                </p>
+                <p className="text-xs font-black text-indigo-950 truncate">
+                  {activeListenerRow?.lastLog
+                    ? formatStamp(activeListenerRow.lastLog.checkedAt)
+                    : 'Not yet'}
+                </p>
+                <p className="text-[10px] font-bold text-slate-500 truncate">
+                  {activeListenerRow?.lastLog?.presenter.name || '—'}
+                </p>
+              </div>
+            </div>
+
+            {/* Section Filter Strip + Search */}
+            <div className="care-card rounded-2xl p-3 space-y-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setListenerSectionId('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border shrink-0 transition-all cursor-pointer ${
+                    listenerSectionId === 'all'
+                      ? 'bg-indigo-950 text-amber-200 border-amber-400 shadow-xs'
+                      : 'bg-white border-slate-200 text-slate-700'
+                  }`}
+                >
+                  All ({activeListenerRow?.totalListens || 0})
+                </button>
+                {activeListenerSections.map((sec) => {
+                  const uniqueCnt = activeListenerRow?.secUnique[sec.id] || 0;
+                  const isSel = listenerSectionId === sec.id;
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => setListenerSectionId(sec.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
+                        isSel
+                          ? listenerAcademy === 'elohim'
+                            ? 'bg-purple-700 text-white border-purple-800 shadow-xs'
+                            : 'bg-teal-700 text-white border-teal-800 shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <span>{sec.shortLabel}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none tabular-nums ${
+                          isSel
+                            ? 'bg-white/20 text-white'
+                            : uniqueCnt > 0
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {uniqueCnt}/{sec.items.length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={listenerSearch}
+                  onChange={(e) => setListenerSearch(e.target.value)}
+                  placeholder="Search presenter or subject..."
+                  className="w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-purple-200/80 focus:border-purple-500 outline-none text-xs font-semibold text-indigo-950"
+                />
+                {listenerSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setListenerSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Chronological Listening Log */}
+            {filteredListenerLogs.length === 0 ? (
+              <div className="care-card rounded-3xl p-8 text-center space-y-2">
+                <Headphones className="w-8 h-8 text-amber-500 mx-auto" />
+                <p className="text-sm font-extrabold text-indigo-950">No listening records yet</p>
+                <p className="text-xs font-medium text-slate-500">
+                  When another member selects your name in M1, M2, or M3, it will appear here automatically.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filteredListenerLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="care-card rounded-2xl p-3 sm:p-3.5 flex items-start justify-between gap-2.5"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <MemberAvatar
+                        name={log.presenter.name}
+                        photo={log.presenter.photo}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-black text-indigo-950 truncate">
+                            {log.presenter.name}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-black border ${
+                              log.slotKey === 'm1'
+                                ? 'bg-pink-100 border-pink-300 text-pink-900'
+                                : log.slotKey === 'm2'
+                                ? 'bg-violet-100 border-violet-300 text-violet-900'
+                                : 'bg-sky-100 border-sky-300 text-sky-900'
+                            }`}
+                          >
+                            {log.slotShort}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[9.5px] font-extrabold">
+                            {log.secShort}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-slate-700 mt-0.5 leading-snug">
+                          {log.itemLabel}
+                        </p>
+                        {log.checkedAt > 0 && (
+                          <p className="text-[10px] font-semibold text-slate-400 mt-0.5 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {formatStamp(log.checkedAt)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
         {/* Compact Active Academy Banner + Progress */}
         <div
           className={`care-card rounded-3xl p-4 border-2 ${
@@ -976,53 +1336,76 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
             })}
           </div>
         )}
+          </>
+        )}
       </main>
 
-      {/* Mobile Bottom Tab Bar — Thumb-Friendly Elohim & Preaching Academy Tabs! */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-[10130] care-bottom-nav px-2.5 py-1.5 h-[66px] flex items-center gap-2">
+      {/* Mobile Bottom Tab Bar — Thumb-Friendly Elohim, Preaching & Listener Tabs! */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-[10130] care-bottom-nav px-1.5 py-1.5 h-[66px] flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() => handleSwitchAcademy('elohim')}
-          className={`flex-1 h-full rounded-2xl px-3 flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          onClick={() => handleSwitchTab('elohim')}
+          className={`flex-1 h-full rounded-2xl px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
             isElohim
-              ? 'bg-gradient-to-r from-indigo-950 via-purple-900 to-pink-800 border border-amber-400/80 text-amber-50 shadow-md'
-              : 'bg-white/80 border border-slate-200 text-indigo-950'
+              ? 'bg-gradient-to-br from-indigo-950 via-purple-900 to-pink-800 border border-amber-400/80 text-amber-50 shadow-md'
+              : 'bg-white/85 border border-slate-200 text-indigo-950'
           }`}
         >
-          <GraduationCap className="w-5 h-5 shrink-0" />
-          <div className="text-left min-w-0">
-            <p className="text-xs font-black leading-tight truncate">Elohim Academy</p>
-            <p
-              className={`text-[10px] font-extrabold tabular-nums ${
-                isElohim ? 'text-amber-300' : 'text-purple-700'
-              }`}
-            >
-              {elohimProgress.pct}% · {elohimProgress.completedItems}/{elohimProgress.totalItems}
-            </p>
-          </div>
+          <GraduationCap className="w-4 h-4 shrink-0" />
+          <span className="text-[10px] font-black leading-tight truncate max-w-full">
+            Elohim
+          </span>
+          <span
+            className={`text-[9px] font-extrabold tabular-nums leading-none ${
+              isElohim ? 'text-amber-300' : 'text-purple-700'
+            }`}
+          >
+            {elohimProgress.pct}%
+          </span>
         </button>
 
         <button
           type="button"
-          onClick={() => handleSwitchAcademy('preachingAcademy')}
-          className={`flex-1 h-full rounded-2xl px-3 flex items-center justify-center gap-2 transition-all cursor-pointer ${
-            !isElohim
-              ? 'bg-gradient-to-r from-teal-900 via-emerald-800 to-sky-900 border border-amber-400/80 text-amber-50 shadow-md'
-              : 'bg-white/80 border border-slate-200 text-indigo-950'
+          onClick={() => handleSwitchTab('preachingAcademy')}
+          className={`flex-1 h-full rounded-2xl px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+            isPreaching
+              ? 'bg-gradient-to-br from-teal-900 via-emerald-800 to-sky-900 border border-amber-400/80 text-amber-50 shadow-md'
+              : 'bg-white/85 border border-slate-200 text-indigo-950'
           }`}
         >
-          <BookOpen className="w-5 h-5 shrink-0" />
-          <div className="text-left min-w-0">
-            <p className="text-xs font-black leading-tight truncate">Preaching Academy</p>
-            <p
-              className={`text-[10px] font-extrabold tabular-nums ${
-                !isElohim ? 'text-amber-300' : 'text-teal-700'
-              }`}
-            >
-              {preachingProgress.pct}% · {preachingProgress.completedItems}/
-              {preachingProgress.totalItems}
-            </p>
-          </div>
+          <BookOpen className="w-4 h-4 shrink-0" />
+          <span className="text-[10px] font-black leading-tight truncate max-w-full">
+            Preaching
+          </span>
+          <span
+            className={`text-[9px] font-extrabold tabular-nums leading-none ${
+              isPreaching ? 'text-amber-300' : 'text-teal-700'
+            }`}
+          >
+            {preachingProgress.pct}%
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSwitchTab('listener')}
+          className={`flex-1 h-full rounded-2xl px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+            isListener
+              ? 'bg-gradient-to-br from-amber-700 via-rose-800 to-purple-950 border border-amber-400/80 text-amber-50 shadow-md'
+              : 'bg-white/85 border border-slate-200 text-indigo-950'
+          }`}
+        >
+          <Headphones className="w-4 h-4 shrink-0" />
+          <span className="text-[10px] font-black leading-tight truncate max-w-full">
+            Listener
+          </span>
+          <span
+            className={`text-[9px] font-extrabold tabular-nums leading-none ${
+              isListener ? 'text-amber-300' : 'text-amber-800'
+            }`}
+          >
+            {totalCombinedListens}
+          </span>
         </button>
       </nav>
 

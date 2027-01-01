@@ -457,6 +457,8 @@ export type CategorySubView = 'input' | 'focus' | 'target';
 export interface CategorySubViewRequest {
   view: CategorySubView;
   focusBucket?: string;
+  targetPeriodFilter?: 'all' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'selected_days';
+  innerView?: string;
   ts: number;
 }
 

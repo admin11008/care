@@ -115,6 +115,7 @@ const TabFallback = () => (
 import type {
   AttendanceFocusBucket,
   AttendanceSubView,
+  CategorySubView,
   CategorySubViewRequest,
   CategoryTargetKey,
   InputSubTab,
@@ -122,6 +123,7 @@ import type {
   Member,
 } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
+import { CATEGORY_FOCUS_CONFIGS } from './components/CategoryFocusTarget';
 import { HomeHubView } from './components/HomeHubView';
 import {
   BarChart3,
@@ -135,6 +137,7 @@ import {
   Coins,
   Compass,
   Clock,
+  Crosshair,
   Crown,
   Download,
   FolderTree,
@@ -150,6 +153,7 @@ import {
   Sprout,
   Sun,
   Table2,
+  Target,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -209,6 +213,11 @@ export function App() {
     tab: MainTab;
     rect: DOMRect;
   } | null>(null);
+  const [openCategoryMenu, setOpenCategoryMenu] = useState<{
+    cat: InputSubTab;
+    rect: DOMRect;
+  } | null>(null);
+  const [openMobileCategory, setOpenMobileCategory] = useState<InputSubTab | null>(null);
   const [openDesktopSubMenu, setOpenDesktopSubMenu] = useState<{
     tab: MainTab;
     itemId: string;
@@ -222,6 +231,7 @@ export function App() {
   const [requestedAttView, setRequestedAttView] = useState<{
     view: AttendanceSubView;
     focusBucket?: AttendanceFocusBucket;
+    targetPeriodFilter?: 'all' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'selected_days';
     ts: number;
   } | null>(null);
   const [requestedCatViews, setRequestedCatViews] = useState<
@@ -242,6 +252,7 @@ export function App() {
     cancelHoverClose();
     hoverCloseTimerRef.current = window.setTimeout(() => {
       setOpenDesktopMenu(null);
+      setOpenCategoryMenu(null);
       setOpenDesktopSubMenu(null);
       hoverCloseTimerRef.current = null;
     }, 160);
@@ -551,6 +562,256 @@ export function App() {
     { id: 'study', label: 'Study', sublabel: 'Date, Preacher & Subject', icon: <GraduationCap className="w-4 h-4" />, badge: 'from-indigo-950 via-purple-800 to-teal-700' },
     { id: 'visit', label: 'Visit', sublabel: 'Visitors & Unity Visit', icon: <Home className="w-4 h-4" />, badge: 'from-rose-700 via-pink-700 to-purple-800' },
   ];
+
+  // Builds a single FLAT, super clear list of individual work items for ANY category!
+  // Used on PC hover (dedicated category bar) AND Phone tap (category sheet).
+  const getCategoryFlatItems = (cat: InputSubTab): TabMenuItem[] => {
+    const ts = Date.now();
+    const meta = inputSectionMeta.find((s) => s.id === cat);
+    const shortTitle = meta?.label || cat;
+    const weekNums = [1, 2, 3, 4, 5] as const;
+
+    if (cat === 'attendance') {
+      const go = (
+        view: AttendanceSubView,
+        focusBucket?: AttendanceFocusBucket,
+        targetPeriodFilter?: 'all' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'selected_days'
+      ) => {
+        setInputSubTab('attendance');
+        setActiveTab('input');
+        setRequestedAttView({ view, focusBucket, targetPeriodFilter, ts });
+      };
+      const curView = requestedAttView?.view || 'input';
+      const curFb = requestedAttView?.focusBucket;
+      const curPf = requestedAttView?.targetPeriodFilter;
+      const isAtt = activeTab === 'input' && inputSubTab === 'attendance';
+      return [
+        {
+          id: 'att_input',
+          label: 'Attendance Input',
+          sublabel: 'Tue & Sat grid',
+          icon: <Table2 className="w-4 h-4" />,
+          active: isAtt && curView === 'input',
+          onSelect: () => go('input'),
+        },
+        ...(
+          [
+            ['1w', '1 Worship Focus', '0 Worship members'],
+            ['2w', '2 Worship Focus', '1 Worship members'],
+            ['3w', '3 Worship Focus', '2 Worship members'],
+            ['4w', '4 Worship Focus', '3 Worship members'],
+          ] as [AttendanceFocusBucket, string, string][]
+        ).map(([fb, lbl, sub]) => ({
+          id: `att_f_${fb}`,
+          label: lbl,
+          sublabel: sub,
+          icon: <Crosshair className="w-4 h-4" />,
+          active: isAtt && curView === 'focus' && curFb === fb,
+          onSelect: () => go('focus', fb),
+        })),
+        ...weekNums.map((w) => {
+          const wk = `W${w}` as 'W1' | 'W2' | 'W3' | 'W4' | 'W5';
+          return {
+            id: `att_t_${wk}`,
+            label: `${w} Week Target`,
+            sublabel: `Week ${w} targets & notes`,
+            icon: <Target className="w-4 h-4" />,
+            active: isAtt && curView === 'target' && curPf === wk,
+            onSelect: () => go('target', undefined, wk),
+          };
+        }),
+        {
+          id: 'att_t_days',
+          label: 'Selected Days Target',
+          sublabel: 'Custom date range plan',
+          icon: <Target className="w-4 h-4" />,
+          active: isAtt && curView === 'target' && curPf === 'selected_days',
+          onSelect: () => go('target', undefined, 'selected_days'),
+        },
+        {
+          id: 'att_tasks',
+          label: 'Tasks',
+          sublabel: 'All Attendance targets & tasks',
+          icon: <ClipboardCheck className="w-4 h-4" />,
+          active: isAtt && curView === 'target' && (!curPf || curPf === 'all'),
+          onSelect: () => go('target', undefined, 'all'),
+        },
+        {
+          id: 'att_status',
+          label: 'Status',
+          sublabel: 'Charts & monthly compare',
+          icon: <BarChart3 className="w-4 h-4" />,
+          active:
+            activeTab === 'dashboard' &&
+            dashboardMode === 'category' &&
+            analyticsCategory === 'attendance',
+          onSelect: () => {
+            setAnalyticsCategory('attendance');
+            setDashboardMode('category');
+            setActiveTab('dashboard');
+          },
+        },
+      ];
+    }
+
+    const catKey = cat as CategoryTargetKey;
+    const cfg = CATEGORY_FOCUS_CONFIGS[catKey];
+    const curReq = requestedCatViews[catKey];
+    const curView: CategorySubView = curReq?.view || 'input';
+    const curPf = curReq?.targetPeriodFilter;
+    const isCat = activeTab === 'input' && inputSubTab === cat;
+    const goCat = (
+      view: CategorySubView,
+      focusBucket?: string,
+      targetPeriodFilter?: 'all' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'selected_days',
+      innerView?: string
+    ) => {
+      setInputSubTab(cat);
+      setActiveTab('input');
+      setRequestedCatViews((prev) => ({
+        ...prev,
+        [catKey]: { view, focusBucket, targetPeriodFilter, innerView, ts },
+      }));
+    };
+
+    const items: TabMenuItem[] = [];
+
+    if (cat === 'elohim' || cat === 'preaching_academy') {
+      items.push(
+        {
+          id: `${cat}_summary`,
+          label: 'Members Table',
+          sublabel: 'All members progress %',
+          icon: <Table2 className="w-4 h-4" />,
+          active: isCat && curView === 'input' && curReq?.innerView === 'summary',
+          onSelect: () => goCat('input', undefined, undefined, 'summary'),
+        },
+        {
+          id: `${cat}_cards`,
+          label: 'Input Cards',
+          sublabel: '7-slot member signing',
+          icon: <LayoutGrid className="w-4 h-4" />,
+          active: isCat && curView === 'input' && curReq?.innerView === 'input',
+          onSelect: () => goCat('input', undefined, undefined, 'input'),
+        },
+        {
+          id: `${cat}_listeners`,
+          label: 'Listeners',
+          sublabel: 'M1/M2/M3 listeners progress',
+          icon: <Users className="w-4 h-4" />,
+          active: isCat && curView === 'input' && curReq?.innerView === 'listeners',
+          onSelect: () => goCat('input', undefined, undefined, 'listeners'),
+        },
+        {
+          id: `${cat}_logs`,
+          label: 'Signed By / Logs',
+          sublabel: 'Grouped by signer name',
+          icon: <ClipboardCheck className="w-4 h-4" />,
+          active: isCat && curView === 'input' && curReq?.innerView === 'logs',
+          onSelect: () => goCat('input', undefined, undefined, 'logs'),
+        }
+      );
+    } else if (cat === 'study') {
+      items.push(
+        {
+          id: 'study_table',
+          label: 'Study Members Table',
+          sublabel: '150+ subjects checklist',
+          icon: <Table2 className="w-4 h-4" />,
+          active: isCat && curView === 'input' && curReq?.innerView === 'table',
+          onSelect: () => goCat('input', undefined, undefined, 'table'),
+        },
+        {
+          id: 'study_logs',
+          label: 'Study Logs',
+          sublabel: 'Date & preacher history',
+          icon: <ClipboardCheck className="w-4 h-4" />,
+          active: isCat && curView === 'input' && curReq?.innerView === 'logs',
+          onSelect: () => goCat('input', undefined, undefined, 'logs'),
+        },
+        {
+          id: 'study_catalog',
+          label: 'Categories & Subjects',
+          sublabel: 'Add/manage subjects',
+          icon: <FolderTree className="w-4 h-4" />,
+          active: isCat && curView === 'input' && curReq?.innerView === 'catalog',
+          onSelect: () => goCat('input', undefined, undefined, 'catalog'),
+        }
+      );
+    } else {
+      items.push({
+        id: `${cat}_input`,
+        label: `${shortTitle} Input`,
+        sublabel: meta?.sublabel || 'Enter records',
+        icon: <Table2 className="w-4 h-4" />,
+        active: isCat && curView === 'input',
+        onSelect: () => goCat('input'),
+      });
+    }
+
+    // Focus buckets
+    cfg.buckets.forEach((b) => {
+      items.push({
+        id: `${cat}_f_${b.id}`,
+        label: `${b.label} Focus`,
+        sublabel: b.sublabel,
+        icon: <Crosshair className="w-4 h-4" />,
+        active: isCat && curView === 'focus' && curReq?.focusBucket === b.id,
+        onSelect: () => goCat('focus', b.id),
+      });
+    });
+
+    // 1–5 Week Targets
+    weekNums.forEach((w) => {
+      const wk = `W${w}` as 'W1' | 'W2' | 'W3' | 'W4' | 'W5';
+      items.push({
+        id: `${cat}_t_${wk}`,
+        label: `${w} Week Target`,
+        sublabel: `Week ${w} targets & notes`,
+        icon: <Target className="w-4 h-4" />,
+        active: isCat && curView === 'target' && curPf === wk,
+        onSelect: () => goCat('target', undefined, wk),
+      });
+    });
+
+    items.push({
+      id: `${cat}_t_days`,
+      label: 'Selected Days Target',
+      sublabel: 'Custom date range plan',
+      icon: <Target className="w-4 h-4" />,
+      active: isCat && curView === 'target' && curPf === 'selected_days',
+      onSelect: () => goCat('target', undefined, 'selected_days'),
+    });
+
+    items.push({
+      id: `${cat}_tasks`,
+      label: 'Tasks',
+      sublabel: `All ${shortTitle} targets & tasks`,
+      icon: <ClipboardCheck className="w-4 h-4" />,
+      active: isCat && curView === 'target' && (!curPf || curPf === 'all'),
+      onSelect: () => goCat('target', undefined, 'all'),
+    });
+
+    if (cat !== 'study') {
+      items.push({
+        id: `${cat}_status`,
+        label: 'Status',
+        sublabel: `${shortTitle} charts & trends`,
+        icon: <BarChart3 className="w-4 h-4" />,
+        active:
+          activeTab === 'dashboard' &&
+          dashboardMode === 'category' &&
+          analyticsCategory === cat,
+        onSelect: () => {
+          setAnalyticsCategory(cat);
+          setDashboardMode('category');
+          setActiveTab('dashboard');
+        },
+      });
+    }
+
+    return items;
+  };
 
   const getTabMenuItems = (tab: MainTab): TabMenuItem[] => {
     const now = Date.now();
@@ -904,68 +1165,55 @@ export function App() {
             })}
           </div>
 
-          {/* PC-Only Royal Sub-Header Bar (Shows all sub-items of the active tab directly!) */}
-          {(() => {
-            const curTab: MainTab = activeTab === 'analytics' ? 'dashboard' : activeTab;
-            const subItems = getTabMenuItems(curTab);
-            if (!subItems || subItems.length === 0) return null;
-            return (
-              <div className="w-full px-6 lg:px-8 py-1.5 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-950 border-t border-amber-400/45 flex items-center gap-1.5 overflow-x-auto care-scroll">
-                <span className="px-2 py-0.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[9px] font-black uppercase tracking-wider shrink-0 mr-0.5">
-                  {navItems.find((n) => n.id === curTab)?.label || curTab}
-                </span>
-                {subItems.map((sub) => {
-                  const hasKids = Boolean(sub.children && sub.children.length > 0);
-                  const isSubOpen =
-                    openDesktopSubMenu?.tab === curTab && openDesktopSubMenu?.itemId === sub.id;
-                  return (
-                    <button
-                      key={`sh-${curTab}-${sub.id}`}
-                      type="button"
-                      onMouseEnter={(e) => {
-                        if (!hasKids) return;
-                        cancelHoverClose();
-                        setOpenDesktopMenu(null);
-                        setOpenDesktopSubMenu({
-                          tab: curTab,
-                          itemId: sub.id,
-                          rect: e.currentTarget.getBoundingClientRect(),
-                        });
-                      }}
-                      onMouseLeave={hasKids ? scheduleHoverClose : undefined}
-                      onClick={() => {
-                        cancelHoverClose();
-                        setOpenDesktopSubMenu(null);
-                        sub.onSelect();
-                      }}
-                      title={sub.sublabel || sub.label}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
-                        sub.active
-                          ? 'bg-gradient-to-r from-amber-400 to-amber-300 border-amber-200 text-indigo-950 shadow-xs'
-                          : isSubOpen
-                          ? 'bg-white/20 border-amber-300 text-amber-100'
-                          : 'bg-white/8 hover:bg-white/15 border-white/15 hover:border-amber-400/60 text-amber-50'
-                      }`}
-                    >
-                      {sub.icon && (
-                        <span className={sub.active ? 'text-indigo-950' : 'text-amber-300'}>
-                          {sub.icon}
-                        </span>
-                      )}
-                      <span>{sub.label}</span>
-                      {hasKids && (
-                        <ChevronDown
-                          className={`w-3 h-3 transition-transform ${
-                            isSubOpen ? 'rotate-180' : 'opacity-75'
-                          }`}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })()}
+          {/* PC-Only Dedicated Category Tabs Bar — Hover ANY tab for its EXACT flat task list! */}
+          <div className="w-full px-6 lg:px-8 py-1.5 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-950 border-t border-amber-400/50 flex items-center gap-1.5 overflow-x-auto care-scroll">
+            {inputSectionMeta.map((sec) => {
+              const active = activeTab === 'input' && inputSubTab === sec.id;
+              const menuOpen = openCategoryMenu?.cat === sec.id;
+              return (
+                <button
+                  key={`cat-tab-${sec.id}`}
+                  type="button"
+                  onMouseEnter={(e) => {
+                    cancelHoverClose();
+                    setOpenDesktopMenu(null);
+                    setOpenDesktopSubMenu(null);
+                    setOpenCategoryMenu({
+                      cat: sec.id,
+                      rect: e.currentTarget.getBoundingClientRect(),
+                    });
+                  }}
+                  onMouseLeave={scheduleHoverClose}
+                  onClick={(e) => {
+                    cancelHoverClose();
+                    setOpenDesktopMenu(null);
+                    setOpenDesktopSubMenu(null);
+                    setInputSubTab(sec.id);
+                    setActiveTab('input');
+                    setOpenCategoryMenu({
+                      cat: sec.id,
+                      rect: e.currentTarget.getBoundingClientRect(),
+                    });
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                    active || menuOpen
+                      ? 'bg-gradient-to-r from-amber-400 to-amber-300 border-amber-200 text-indigo-950 shadow-xs'
+                      : 'bg-white/10 hover:bg-white/20 border-white/20 hover:border-amber-400/70 text-amber-50'
+                  }`}
+                >
+                  <span className={active || menuOpen ? 'text-indigo-950' : 'text-amber-300'}>
+                    {sec.icon}
+                  </span>
+                  <span>{sec.label}</span>
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${
+                      menuOpen ? 'rotate-180' : 'opacity-70'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
@@ -974,7 +1222,6 @@ export function App() {
         {/* Mobile Compact Context Strip: always shows "← Home" + slim 1-tap switch pills */}
         {activeTab !== 'home' && (() => {
           const curTab: MainTab = activeTab === 'analytics' ? 'dashboard' : activeTab;
-          const mobileItems = getTabMenuItems(curTab);
           return (
             <div className="lg:hidden -mx-1 px-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <button
@@ -993,21 +1240,19 @@ export function App() {
                 {navItems.find((n) => n.id === curTab)?.label || curTab}
               </span>
               {curTab === 'input' &&
-                mobileItems.map((sub) => (
+                inputSectionMeta.map((sec) => (
                   <button
-                    key={`msh-${curTab}-${sub.id}`}
+                    key={`msh-cat-${sec.id}`}
                     type="button"
-                    onClick={() => {
-                      setOpenMobileMenu(null);
-                      sub.onSelect();
-                    }}
-                    className={`px-2 py-1 rounded-xl text-[10.5px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
-                      sub.active
+                    onClick={() => setOpenMobileCategory(sec.id)}
+                    className={`px-2.5 py-1 rounded-xl text-[10.5px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                      inputSubTab === sec.id
                         ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
                         : 'bg-white border-purple-200 text-indigo-950'
                     }`}
                   >
-                    <span>{sub.label}</span>
+                    <span>{sec.label}</span>
+                    <ChevronDown className="w-2.5 h-2.5 opacity-70" />
                   </button>
                 ))}
             </div>
@@ -1028,10 +1273,7 @@ export function App() {
               memberCount={scopedHierarchy.members.filter((m) => !m.deleted).length}
               isAdmin={isAdmin}
               pendingRecsCount={pendingRecs.length}
-              onOpenInput={(sub) => {
-                setInputSubTab(sub);
-                setActiveTab('input');
-              }}
+              onOpenInput={(sub) => setOpenMobileCategory(sub)}
               onOpenTab={(tab) => setActiveTab(tab)}
               onOpenCategoryCharts={() => {
                 setDashboardMode('category');
@@ -1147,6 +1389,38 @@ export function App() {
           onMouseEnter={cancelHoverClose}
           onMouseLeave={scheduleHoverClose}
           onClose={() => setOpenDesktopMenu(null)}
+        />
+      )}
+
+      {/* Dedicated Category Flat Task List Popover (PC hover / click) */}
+      {openCategoryMenu && (
+        <DesktopTabPopover
+          key={`cat-pop-${openCategoryMenu.cat}`}
+          open={true}
+          anchorRect={openCategoryMenu.rect}
+          title={
+            inputSectionMeta.find((s) => s.id === openCategoryMenu.cat)?.label ||
+            openCategoryMenu.cat
+          }
+          columns={1}
+          items={getCategoryFlatItems(openCategoryMenu.cat)}
+          onMouseEnter={cancelHoverClose}
+          onMouseLeave={scheduleHoverClose}
+          onClose={() => setOpenCategoryMenu(null)}
+        />
+      )}
+
+      {/* Dedicated Category Flat Task List Sheet (Phone & PC Home tile tap on ANY category!) */}
+      {openMobileCategory && (
+        <MobileTabSheet
+          open={true}
+          showOnDesktop={true}
+          title={
+            inputSectionMeta.find((s) => s.id === openMobileCategory)?.label ||
+            openMobileCategory
+          }
+          items={getCategoryFlatItems(openMobileCategory)}
+          onClose={() => setOpenMobileCategory(null)}
         />
       )}
 

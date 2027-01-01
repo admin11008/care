@@ -117,6 +117,12 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope, requestedSubView })
     if (!requestedSubView) return;
     setSubView(requestedSubView.view);
     if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
+    if (requestedSubView.innerView === 'table' || requestedSubView.innerView === 'logs') {
+      setViewMode(requestedSubView.innerView);
+      setShowCatalogMgr(false);
+    } else if (requestedSubView.innerView === 'catalog') {
+      setShowCatalogMgr(true);
+    }
   }, [requestedSubView]);
 
   const {
@@ -760,6 +766,8 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope, requestedSubView })
           fullHierarchy={fullHierarchy}
           careUser={careUser}
           targetsByMember={targetsByMember}
+          requestedPeriodFilter={requestedSubView?.targetPeriodFilter}
+          requestedPeriodTs={requestedSubView?.ts}
         />
       ) : (
         <>

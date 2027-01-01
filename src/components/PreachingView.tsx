@@ -318,6 +318,8 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope, requestedSu
           fullHierarchy={fullHierarchy}
           careUser={careUser}
           targetsByMember={targetsByMember}
+          requestedPeriodFilter={requestedSubView?.targetPeriodFilter}
+          requestedPeriodTs={requestedSubView?.ts}
         />
       ) : (
         <>

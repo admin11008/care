@@ -448,6 +448,8 @@ export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope, req
           fullHierarchy={fullHierarchy}
           careUser={careUser}
           targetsByMember={targetsByMember}
+          requestedPeriodFilter={requestedSubView?.targetPeriodFilter}
+          requestedPeriodTs={requestedSubView?.ts}
         />
       ) : (
         <>

@@ -212,6 +212,8 @@ export const TitheView: React.FC<TitheViewProps> = ({ scope, requestedSubView })
           fullHierarchy={fullHierarchy}
           careUser={careUser}
           targetsByMember={targetsByMember}
+          requestedPeriodFilter={requestedSubView?.targetPeriodFilter}
+          requestedPeriodTs={requestedSubView?.ts}
         />
       ) : (
         <>

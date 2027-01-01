@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   AttendanceFocusBucket,
@@ -579,6 +579,8 @@ interface AttendanceTargetPanelProps {
   fullHierarchy: HierarchyState;
   careUser: CareUser | null;
   targetsByMember: Record<string, AttendanceTargetEntry>;
+  requestedPeriodFilter?: TargetFilterValue;
+  requestedPeriodTs?: number;
 }
 
 export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
@@ -588,11 +590,21 @@ export const AttendanceTargetPanel: React.FC<AttendanceTargetPanelProps> = ({
   fullHierarchy,
   careUser,
   targetsByMember,
+  requestedPeriodFilter,
+  requestedPeriodTs,
 }) => {
   const [search, setSearch] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteFilter, setNoteFilter] = useState<'all' | 'has_note' | 'no_note'>('all');
-  const [periodFilter, setPeriodFilter] = useState<TargetFilterValue>('all');
+  const [periodFilter, setPeriodFilter] = useState<TargetFilterValue>(
+    requestedPeriodFilter || 'all'
+  );
+
+  useEffect(() => {
+    if (requestedPeriodFilter !== undefined) {
+      setPeriodFilter(requestedPeriodFilter);
+    }
+  }, [requestedPeriodFilter, requestedPeriodTs]);
   const [goalFilter, setGoalFilter] = useState<number | 'all'>('all');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);

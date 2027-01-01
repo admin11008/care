@@ -270,9 +270,16 @@ interface MobileTabSheetProps {
   title: string;
   items: TabMenuItem[];
   onClose: () => void;
+  showOnDesktop?: boolean;
 }
 
-export const MobileTabSheet: React.FC<MobileTabSheetProps> = ({ open, title, items, onClose }) => {
+export const MobileTabSheet: React.FC<MobileTabSheetProps> = ({
+  open,
+  title,
+  items,
+  onClose,
+  showOnDesktop = false,
+}) => {
   const [expandedOverride, setExpandedOverride] = useState<Record<string, boolean>>({});
 
   if (!open) return null;
@@ -285,7 +292,11 @@ export const MobileTabSheet: React.FC<MobileTabSheetProps> = ({ open, title, ite
 
   return createPortal(
     <div
-      className="fixed top-0 left-0 right-0 bottom-[64px] z-[10120] bg-indigo-950/60 flex items-end justify-center p-2.5 sm:p-4 lg:hidden"
+      className={`fixed top-0 left-0 right-0 bottom-[64px] z-[10120] bg-indigo-950/60 flex p-2.5 sm:p-4 ${
+        showOnDesktop
+          ? 'items-end sm:items-center justify-center sm:bottom-0'
+          : 'items-end justify-center lg:hidden'
+      }`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

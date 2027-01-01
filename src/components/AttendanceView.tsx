@@ -63,6 +63,7 @@ interface AttendanceViewProps {
   requestedSubView?: {
     view: AttendanceSubView;
     focusBucket?: AttendanceFocusBucket;
+    targetPeriodFilter?: 'all' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'selected_days';
     ts: number;
   } | null;
 }
@@ -623,6 +624,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ scope, requested
           fullHierarchy={fullHierarchy}
           careUser={careUser}
           targetsByMember={targetsByMember}
+          requestedPeriodFilter={requestedSubView?.targetPeriodFilter}
+          requestedPeriodTs={requestedSubView?.ts}
         />
       ) : (
         <>

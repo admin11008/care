@@ -257,6 +257,8 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
           fullHierarchy={fullHierarchy}
           careUser={careUser}
           targetsByMember={targetsByMember}
+          requestedPeriodFilter={requestedSubView?.targetPeriodFilter}
+          requestedPeriodTs={requestedSubView?.ts}
         />
       ) : (
         <>

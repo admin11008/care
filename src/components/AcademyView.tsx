@@ -220,7 +220,24 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     if (!requestedSubView) return;
     setSubView(requestedSubView.view);
     if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
-  }, [requestedSubView?.ts, requestedSubView?.view, requestedSubView?.focusBucket]);
+    if (
+      requestedSubView.innerView === 'summary' ||
+      requestedSubView.innerView === 'input' ||
+      requestedSubView.innerView === 'listeners' ||
+      requestedSubView.innerView === 'logs'
+    ) {
+      setViewState(requestedSubView.innerView);
+      try {
+        localStorage.setItem(`care_academy_view_v2_${mode}`, requestedSubView.innerView);
+      } catch {}
+    }
+  }, [
+    requestedSubView?.ts,
+    requestedSubView?.view,
+    requestedSubView?.focusBucket,
+    requestedSubView?.innerView,
+    mode,
+  ]);
 
   const [view, setViewState] = useState<'input' | 'summary' | 'listeners' | 'logs'>(() => {
     try {
@@ -689,6 +706,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
           fullHierarchy={fullHierarchy}
           careUser={careUser}
           targetsByMember={targetsByMember}
+          requestedPeriodFilter={requestedSubView?.targetPeriodFilter}
+          requestedPeriodTs={requestedSubView?.ts}
         />
       ) : (
         <>

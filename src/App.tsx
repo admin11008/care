@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isChunkLoadError, lazyWithRetry, reloadOnceForNewDeploy } from './utils/lazyWithRetry';
 import { useCare } from './context/CareContext';
 import { AuthScreen } from './components/AuthScreen';
 import { CinematicSplash } from './components/CinematicSplash';
@@ -16,49 +17,91 @@ import {
 } from './utils/careEvents';
 import { computeHistoricalOrderMap } from './utils/ordering';
 
-// Code-split heavy views so initial load is blazing fast!
-const AnalyticsView = lazy(() =>
+// Code-split heavy views with automatic stale-chunk retry/reload after deploys!
+const AnalyticsView = lazyWithRetry(() =>
   import('./components/AnalyticsView').then((m) => ({ default: m.AnalyticsView }))
 );
-const DashboardView = lazy(() =>
+const DashboardView = lazyWithRetry(() =>
   import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
 );
-const AttendanceView = lazy(() =>
+const AttendanceView = lazyWithRetry(() =>
   import('./components/AttendanceView').then((m) => ({ default: m.AttendanceView }))
 );
-const SabbathSchoolView = lazy(() =>
+const SabbathSchoolView = lazyWithRetry(() =>
   import('./components/SabbathSchoolView').then((m) => ({ default: m.SabbathSchoolView }))
 );
-const TitheView = lazy(() =>
+const TitheView = lazyWithRetry(() =>
   import('./components/TitheView').then((m) => ({ default: m.TitheView }))
 );
-const PreachingView = lazy(() =>
+const PreachingView = lazyWithRetry(() =>
   import('./components/PreachingView').then((m) => ({ default: m.PreachingView }))
 );
-const AcademyView = lazy(() =>
+const AcademyView = lazyWithRetry(() =>
   import('./components/AcademyView').then((m) => ({ default: m.AcademyView }))
 );
-const StudyView = lazy(() =>
+const StudyView = lazyWithRetry(() =>
   import('./components/StudyView').then((m) => ({ default: m.StudyView }))
 );
-const VisitView = lazy(() =>
+const VisitView = lazyWithRetry(() =>
   import('./components/VisitView').then((m) => ({ default: m.VisitView }))
 );
-const MissionView = lazy(() =>
+const MissionView = lazyWithRetry(() =>
   import('./components/MissionView').then((m) => ({ default: m.MissionView }))
 );
-const MembersView = lazy(() =>
+const MembersView = lazyWithRetry(() =>
   import('./components/MembersView').then((m) => ({ default: m.MembersView }))
 );
-const CultivateView = lazy(() =>
+const CultivateView = lazyWithRetry(() =>
   import('./components/CultivateView').then((m) => ({ default: m.CultivateView }))
 );
-const AdminPanel = lazy(() =>
+const AdminPanel = lazyWithRetry(() =>
   import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
 );
-const MemberProfileModal = lazy(() =>
+const MemberProfileModal = lazyWithRetry(() =>
   import('./components/MemberProfileModal').then((m) => ({ default: m.MemberProfileModal }))
 );
+
+class ViewErrorBoundary extends React.Component<
+  { children: React.ReactNode; resetKey: string },
+  { hasError: boolean; isChunkErr: boolean }
+> {
+  state = { hasError: false, isChunkErr: false };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { hasError: true, isChunkErr: isChunkLoadError(error) };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, isChunkErr: false });
+    }
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div className="care-card rounded-3xl p-8 text-center space-y-3">
+        <p className="text-sm font-black text-indigo-950">
+          {this.state.isChunkErr
+            ? 'New update available — reloading view'
+            : 'Could not open this view'}
+        </p>
+        <p className="text-xs font-semibold text-slate-500">
+          Tap reload to get the latest version immediately.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            if (!reloadOnceForNewDeploy()) window.location.reload();
+          }}
+          className="care-btn-primary px-5 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer"
+        >
+          Reload App
+        </button>
+      </div>
+    );
+  }
+}
 
 const TabFallback = () => (
   <div className="care-card rounded-3xl p-8 flex items-center justify-center gap-3 text-xs font-extrabold text-violet-800">
@@ -186,6 +229,7 @@ export function App() {
   >({});
   const [globalProfileMember, setGlobalProfileMember] = useState<Member | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
+  const hoverOpenedAtRef = useRef<number>(0);
 
   const cancelHoverClose = useCallback(() => {
     if (hoverCloseTimerRef.current !== null) {
@@ -917,6 +961,7 @@ export function App() {
                   onMouseEnter={(e) => {
                     cancelHoverClose();
                     setOpenDesktopSubMenu(null);
+                    hoverOpenedAtRef.current = Date.now();
                     const rect = e.currentTarget.getBoundingClientRect();
                     setOpenDesktopMenu({ tab: item.id, rect });
                   }}
@@ -925,8 +970,10 @@ export function App() {
                     cancelHoverClose();
                     setOpenDesktopSubMenu(null);
                     const rect = e.currentTarget.getBoundingClientRect();
+                    const justHovered = Date.now() - hoverOpenedAtRef.current < 450;
+                    // Never close a menu the user just hovered onto and immediately clicked!
                     setOpenDesktopMenu((prev) =>
-                      prev?.tab === item.id ? null : { tab: item.id, rect }
+                      prev?.tab === item.id && !justHovered ? null : { tab: item.id, rect }
                     );
                   }}
                   className={`px-3 xl:px-4 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 xl:gap-2 whitespace-nowrap transition-all cursor-pointer ${
@@ -1022,6 +1069,7 @@ export function App() {
         {/* Scope Drill-Down Tabs (shown on all tracking/dashboard tabs, hidden on Admin tab) */}
         {activeTab !== 'admin' && <ScopeTabsBar scope={scope} onChange={setScope} />}
 
+        <ViewErrorBoundary resetKey={`${activeTab}_${inputSubTab}`}>
         <Suspense fallback={<TabFallback />}>
           {(activeTab === 'dashboard' || activeTab === 'analytics') &&
             (dashboardMode === 'category' || activeTab === 'analytics' ? (
@@ -1101,6 +1149,7 @@ export function App() {
             />
           )}
         </Suspense>
+        </ViewErrorBoundary>
       </main>
 
       {/* Non-Admin Protection Shield + Email Watermark (Admins have full download/access) */}

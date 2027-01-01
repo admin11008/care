@@ -241,7 +241,7 @@ rules_version = '2';
 // Document ID: {targetId} (format: `${category}_${monthKey}_${memberId}`)
 // Fields:
 //   - id: string (required, == {targetId}, 1..200, immutable)
-//   - category: string (required, enum: 'sabbath_school' | 'tithe' | 'preaching' | 'elohim' | 'preaching_academy' | 'visit', immutable)
+//   - category: string (required, enum: 'sabbath_school' | 'tithe' | 'preaching' | 'elohim' | 'preaching_academy' | 'visit' | 'study', immutable)
 //   - monthKey: string (required, YYYY-MM, immutable)
 //   - memberId: string (required, 1..128, immutable)
 //   - projectId: string (required, 1..128)
@@ -1106,7 +1106,8 @@ service cloud.firestore {
                'preaching',
                'elohim',
                'preaching_academy',
-               'visit'
+               'visit',
+               'study'
              ] &&
              isValidMonthKey(data.monthKey) &&
              isNonEmptyString(data.memberId, 128) &&

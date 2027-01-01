@@ -639,19 +639,6 @@ export function App() {
             ],
           };
         }
-        if (s.id === 'study') {
-          return {
-            id: s.id,
-            label: s.label,
-            sublabel: s.sublabel,
-            icon: s.icon,
-            active: activeTab === 'input' && inputSubTab === 'study',
-            onSelect: () => {
-              setInputSubTab('study');
-              setActiveTab('input');
-            },
-          };
-        }
         const catKey = s.id as CategoryTargetKey;
         const cfg = CATEGORY_FOCUS_CONFIGS[catKey];
         const curReq = requestedCatViews[catKey];
@@ -1009,7 +996,9 @@ export function App() {
                   requestedSubView={requestedCatViews.preaching_academy}
                 />
               )}
-              {inputSubTab === 'study' && <StudyView scope={scope} />}
+              {inputSubTab === 'study' && (
+                <StudyView scope={scope} requestedSubView={requestedCatViews.study} />
+              )}
               {inputSubTab === 'visit' && (
                 <VisitView scope={scope} requestedSubView={requestedCatViews.visit} />
               )}

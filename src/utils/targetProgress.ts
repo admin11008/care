@@ -145,7 +145,7 @@ export function computeCategoryTargetProgress(
   const periodType: TargetPeriod = spec.period || 'monthly';
   const safeGoal = Math.max(1, goal || 1);
 
-  if (category === 'elohim' || category === 'preaching_academy') {
+  if (category === 'elohim' || category === 'preaching_academy' || category === 'study') {
     return {
       achieved: monthlyValue,
       goal: safeGoal,

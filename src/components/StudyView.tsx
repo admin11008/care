@@ -2,7 +2,19 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot, query } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
-import type { Member, StudyEntry } from '../types/care';
+import type {
+  CategorySubView,
+  CategorySubViewRequest,
+  Member,
+  StudyEntry,
+} from '../types/care';
+import {
+  CategoryFocusPanel,
+  CategoryModeBar,
+  CategoryTargetPanel,
+  useCategoryTargets,
+  type CategoryFocusMemberRow,
+} from './CategoryFocusTarget';
 import {
   createCustomStudySubject,
   createStudyCategory,
@@ -55,6 +67,7 @@ import {
 
 interface StudyViewProps {
   scope: ScopeSelection;
+  requestedSubView?: CategorySubViewRequest | null;
 }
 
 type StudyStatusFilter =
@@ -94,8 +107,18 @@ interface MemberStudyStats {
   overallPct: number;
 }
 
-export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
+export const StudyView: React.FC<StudyViewProps> = ({ scope, requestedSubView }) => {
   const { careUser, monthKey, scopedHierarchy, fullHierarchy } = useCare();
+  const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || 'p25');
+  const targetsByMember = useCategoryTargets('study', monthKey, careUser);
+
+  useEffect(() => {
+    if (!requestedSubView) return;
+    setSubView(requestedSubView.view);
+    if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
+  }, [requestedSubView]);
+
   const {
     categories,
     customCategories,
@@ -674,8 +697,54 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
       ? `${getCategoryShortLabel(effectiveFilter)} (${visibleSubjects.length})`
       : `All (${totalCount})`;
 
+  const focusRows = useMemo<CategoryFocusMemberRow[]>(
+    () =>
+      allMemberRows.map((r) => ({
+        member: r.member,
+        value: r.overallPct,
+        displayBadge: `${r.overallDone}/${r.overallTotal} (${r.overallPct}%)`,
+      })),
+    [allMemberRows]
+  );
+
+  const scopedTargetCount = useMemo(
+    () => scopedMembers.reduce((sum, m) => sum + (targetsByMember[m.id] ? 1 : 0), 0),
+    [scopedMembers, targetsByMember]
+  );
+
   return (
     <div className="space-y-3">
+      <CategoryModeBar
+        category="study"
+        subView={subView}
+        onSubViewChange={setSubView}
+        focusBucket={focusBucket}
+        onFocusBucketChange={setFocusBucket}
+        targetCount={scopedTargetCount}
+      />
+      {subView === 'focus' ? (
+        <CategoryFocusPanel
+          category="study"
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+          bucket={focusBucket}
+          onBucketChange={setFocusBucket}
+          onOpenTargetView={() => setSubView('target')}
+        />
+      ) : subView === 'target' ? (
+        <CategoryTargetPanel
+          category="study"
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+        />
+      ) : (
+        <>
       {/* Header & KPI Strip */}
       <div className="care-card rounded-3xl p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1945,6 +2014,8 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
           onSaved={async () => {}}
           onClose={() => setQuickRecordTarget(null)}
         />
+      )}
+        </>
       )}
     </div>
   );

@@ -402,6 +402,7 @@ export type CategoryTargetKey =
   | 'preaching'
   | 'elohim'
   | 'preaching_academy'
+  | 'study'
   | 'visit';
 
 export type CategorySubView = 'input' | 'focus' | 'target';

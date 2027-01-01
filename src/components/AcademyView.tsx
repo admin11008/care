@@ -35,6 +35,7 @@ import {
   type MiniHierarchyFilter,
 } from './HierarchyFilterBar';
 import { MemberSearchPicker } from './MemberSearchPicker';
+import { TargetStudyModal } from './StudyAndVisitModals';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { AutoScrollStrip } from './AutoScrollStrip';
@@ -219,6 +220,10 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
   const [newSubLabel, setNewSubLabel] = useState('');
   const [subSaving, setSubSaving] = useState(false);
   const [subError, setSubError] = useState<string | null>(null);
+  const [studyModalTarget, setStudyModalTarget] = useState<{
+    member: Member;
+    subjectKey: string;
+  } | null>(null);
   const [matrixMode, setMatrixMode] = useState<'sections' | 'subjects'>('sections');
   const [tableSectionFilter, setTableSectionFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<
@@ -1877,16 +1882,39 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
-                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span
-                            className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold leading-snug ${
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              careUser &&
+                              setStudyModalTarget({
+                                member: selectedRow.member,
+                                subjectKey: item.key,
+                              })
+                            }
+                            title="Record this subject in Input → Study (Date & Preacher)"
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold leading-snug text-left cursor-pointer hover:ring-2 hover:ring-amber-400 transition-all ${
                               allDone
                                 ? 'bg-emerald-500 text-white'
                                 : 'bg-purple-100/90 text-violet-950'
                             }`}
                           >
                             {item.label}
-                          </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              careUser &&
+                              setStudyModalTarget({
+                                member: selectedRow.member,
+                                subjectKey: item.key,
+                              })
+                            }
+                            className="px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-400 text-amber-950 text-[9px] font-black cursor-pointer shrink-0"
+                            title="Record Study session (Date & Whole Zion Preacher)"
+                          >
+                            + Study
+                          </button>
                           <span className="text-[10px] font-extrabold text-slate-500 shrink-0 tabular-nums">
                             {doneCount}/{SLOTS.length} ({itemPct}%)
                           </span>
@@ -1957,6 +1985,20 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
         </div>
       )}
         </>
+      )}
+      {studyModalTarget && careUser && (
+        <TargetStudyModal
+          open={true}
+          member={studyModalTarget.member}
+          defaultSubjectKey={studyModalTarget.subjectKey}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          source="study"
+          subtitle={`Saves live to Input → Study · ${title}`}
+          confirmLabel="Save Study"
+          onSaved={async () => {}}
+          onClose={() => setStudyModalTarget(null)}
+        />
       )}
     </div>
   );

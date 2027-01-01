@@ -6,6 +6,7 @@ import { useCare } from '../context/CareContext';
 import type { Member, MemberLocation, StudyEntry } from '../types/care';
 import { useStudyCatalog } from '../utils/studySubjects';
 import { formatLifeNumber } from '../utils/lifeNumber';
+import { TargetStudyModal } from './StudyAndVisitModals';
 import {
   computeAcademySummary,
   ELOHIM_SECTIONS,
@@ -57,6 +58,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
   const { careUser, monthKey, fullHierarchy, recordsByMember, academiesByMember, allUsers } = useCare();
   const { categories, totalCount: totalStudySubjects, getCategoryShortLabel } = useStudyCatalog(open);
   const [memberStudies, setMemberStudies] = useState<StudyEntry[]>([]);
+  const [studyModalOpen, setStudyModalOpen] = useState(false);
 
   useEffect(() => {
     if (!open || !member) return;
@@ -609,9 +611,20 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 <GraduationCap className="w-4 h-4 text-amber-600" />
                 Study Progress (All Subjects)
               </p>
-              <span className="text-xs font-black text-amber-800 tabular-nums">
-                {studyStats.doneCount}/{totalStudySubjects} ({studyStats.pct}%) · {studyStats.totalSessions} logs
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black text-amber-800 tabular-nums">
+                  {studyStats.doneCount}/{totalStudySubjects} ({studyStats.pct}%) · {studyStats.totalSessions} logs
+                </span>
+                {careUser && (
+                  <button
+                    type="button"
+                    onClick={() => setStudyModalOpen(true)}
+                    className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 text-indigo-950 text-[10px] font-black cursor-pointer shrink-0"
+                  >
+                    + Study
+                  </button>
+                )}
+              </div>
             </div>
             <div className="h-2 rounded-full bg-amber-100 overflow-hidden">
               <div
@@ -672,6 +685,19 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
           </button>
         </div>
       </div>
+      {studyModalOpen && careUser && (
+        <TargetStudyModal
+          open={true}
+          member={member}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          source="study"
+          subtitle="Connects live to Input → Study"
+          confirmLabel="Save Study"
+          onSaved={async () => {}}
+          onClose={() => setStudyModalOpen(false)}
+        />
+      )}
     </div>,
     document.body
   );

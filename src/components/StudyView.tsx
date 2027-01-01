@@ -3,12 +3,19 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
 import type { Member, StudyEntry } from '../types/care';
-import { createStudyEntry, deleteStudyEntry } from '../services/careService';
+import {
+  createCustomStudySubject,
+  createStudyCategory,
+  createStudyEntry,
+  deleteCustomStudySubject,
+  deleteStudyCategory,
+  deleteStudyEntry,
+} from '../services/careService';
 import { formatMonthTitle } from '../utils/calendar';
 import { getMemberHierarchyFields } from '../utils/scope';
 import { stripPrefixNum } from '../utils/ordering';
 import { emitOpenMemberProfile } from '../utils/careEvents';
-import { findStudySubject } from '../utils/studySubjects';
+import { useStudyCatalog } from '../utils/studySubjects';
 import { filterMembersByScope, type ScopeSelection } from './ScopeTabsBar';
 import { MemberSearchPicker } from './MemberSearchPicker';
 import { StudySubjectPicker } from './StudyAndVisitModals';
@@ -17,6 +24,7 @@ import {
   AlertCircle,
   BookOpen,
   Calendar,
+  FolderPlus,
   GraduationCap,
   Plus,
   Search,
@@ -32,12 +40,32 @@ interface StudyViewProps {
 
 export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
   const { careUser, monthKey, scopedHierarchy, fullHierarchy } = useCare();
+  const {
+    categories,
+    customCategories,
+    customSubjects,
+    countsByCategory,
+    totalCount,
+    findSubject,
+    getCategoryLabel,
+    getCategoryShortLabel,
+  } = useStudyCatalog(true);
+
   const [rangeMode, setRangeMode] = useState<'month' | 'all'>('month');
   const [studies, setStudies] = useState<StudyEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [academyFilter, setAcademyFilter] = useState<'all' | 'elohim' | 'preachingAcademy'>('all');
+  const [academyFilter, setAcademyFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
+  const [showCatalogMgr, setShowCatalogMgr] = useState(false);
+
+  // Catalog manager state
+  const [newCatLabel, setNewCatLabel] = useState('');
+  const [newCatShort, setNewCatShort] = useState('');
+  const [newSubCatId, setNewSubCatId] = useState('elohim');
+  const [newSubSection, setNewSubSection] = useState('');
+  const [newSubLabel, setNewSubLabel] = useState('');
+  const [catalogSaving, setCatalogSaving] = useState(false);
 
   // Add Form State
   const [selMember, setSelMember] = useState<Member | null>(null);
@@ -96,34 +124,40 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
   }, [studies, scopedMemberIds]);
 
   const stats = useMemo(() => {
-    let elohim = 0;
-    let pa = 0;
+    const byCat: Record<string, number> = {};
     let fromTarget = 0;
     const unique = new Set<string>();
     scopedStudies.forEach((s) => {
-      if (s.academy === 'elohim') elohim += 1;
-      else pa += 1;
+      byCat[s.academy] = (byCat[s.academy] || 0) + 1;
       if (s.source === 'target') fromTarget += 1;
       unique.add(s.memberId);
     });
-    return { total: scopedStudies.length, elohim, pa, fromTarget, unique: unique.size };
+    return { total: scopedStudies.length, byCat, fromTarget, unique: unique.size };
   }, [scopedStudies]);
+
+  const effectiveFilter =
+    academyFilter === 'all' ||
+    categories.some((c) => c.id === academyFilter) ||
+    Boolean(stats.byCat[academyFilter])
+      ? academyFilter
+      : 'all';
 
   const filtered = useMemo(() => {
     let list = scopedStudies;
-    if (academyFilter !== 'all') {
-      list = list.filter((s) => s.academy === academyFilter);
+    if (effectiveFilter !== 'all') {
+      list = list.filter((s) => s.academy === effectiveFilter);
     }
     const q = search.trim().toLowerCase();
     if (q) {
       list = list.filter((s) => {
+        const catLabel = getCategoryLabel(s.academy, s.academyLabel);
         const hay =
-          `${s.memberName} ${s.preacherName || ''} ${s.subjectLabel} ${s.sectionLabel || ''} ${s.note || ''} ${s.date}`.toLowerCase();
+          `${s.memberName} ${s.preacherName || ''} ${catLabel} ${s.subjectLabel} ${s.sectionLabel || ''} ${s.note || ''} ${s.date}`.toLowerCase();
         return hay.includes(q);
       });
     }
     return list;
-  }, [scopedStudies, academyFilter, search]);
+  }, [scopedStudies, effectiveFilter, search, getCategoryLabel]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,9 +165,9 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
       setErrorMsg('Please select a Member.');
       return;
     }
-    const subj = findStudySubject(selSubjectKey);
+    const subj = findSubject(selSubjectKey);
     if (!subj) {
-      setErrorMsg('Please select a Subject from Elohim or Preaching Academy.');
+      setErrorMsg('Please select a Subject.');
       return;
     }
     setErrorMsg(null);
@@ -143,6 +177,7 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
         {
           member: selMember,
           academy: subj.academy,
+          academyLabel: subj.academyLabel,
           sectionLabel: subj.sectionLabel,
           subjectKey: subj.subjectKey,
           subjectLabel: subj.subjectLabel,
@@ -163,6 +198,67 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save Study entry.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!careUser || !newCatLabel.trim()) return;
+    setErrorMsg(null);
+    setCatalogSaving(true);
+    try {
+      const id = await createStudyCategory(
+        { label: newCatLabel, shortLabel: newCatShort },
+        careUser
+      );
+      setNewSubCatId(id);
+      setNewCatLabel('');
+      setNewCatShort('');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not add category.');
+    } finally {
+      setCatalogSaving(false);
+    }
+  };
+
+  const handleAddSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!careUser || !newSubLabel.trim()) return;
+    setErrorMsg(null);
+    setCatalogSaving(true);
+    try {
+      const cat = categories.find((c) => c.id === newSubCatId);
+      await createCustomStudySubject(
+        {
+          categoryId: newSubCatId,
+          categoryLabel: cat?.label,
+          sectionLabel: newSubSection.trim() || 'Custom',
+          subjectLabel: newSubLabel,
+        },
+        careUser
+      );
+      setNewSubLabel('');
+      setNewSubSection('');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not add subject.');
+    } finally {
+      setCatalogSaving(false);
+    }
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    try {
+      await deleteStudyCategory(id);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not delete category.');
+    }
+  };
+
+  const handleDeleteCustomSubject = async (id: string) => {
+    try {
+      await deleteCustomStudySubject(id);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not delete subject.');
     }
   };
 
@@ -188,12 +284,12 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
                 Study Tracker · {rangeMode === 'month' ? formatMonthTitle(monthKey) : 'All Time'}
               </h2>
               <p className="text-[11px] font-bold text-slate-600">
-                All Elohim &amp; Preaching Academy subjects · Connected live with Target Study tasks
+                {totalCount} subjects across {categories.length} categories · Auto-synced with Target Study tasks
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex p-0.5 rounded-xl bg-purple-50 border border-purple-200">
               <button
                 type="button"
@@ -217,6 +313,19 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
 
             <button
               type="button"
+              onClick={() => setShowCatalogMgr((v) => !v)}
+              className={`px-3 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                showCatalogMgr
+                  ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                  : 'bg-amber-50 hover:bg-amber-100 border-amber-400 text-amber-950'
+              }`}
+            >
+              <FolderPlus className="w-4 h-4" />
+              Categories &amp; Subjects
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowAdd((v) => !v)}
               className="care-btn-primary px-3.5 py-2 rounded-xl text-xs font-extrabold text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -231,12 +340,31 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
           <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-violet-600 text-[11px] font-black text-indigo-950 tabular-nums">
             Total: <span className="text-violet-700">{stats.total}</span>
           </div>
-          <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-indigo-700 text-[11px] font-black text-indigo-950 tabular-nums">
-            Elohim: <span className="text-indigo-700">{stats.elohim}</span>
-          </div>
-          <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-teal-600 text-[11px] font-black text-indigo-950 tabular-nums">
-            P. Academy: <span className="text-teal-700">{stats.pa}</span>
-          </div>
+          {categories.map((cat) => (
+            <div
+              key={cat.id}
+              className={`px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] text-[11px] font-black text-indigo-950 tabular-nums ${
+                cat.id === 'elohim'
+                  ? 'border-l-indigo-700'
+                  : cat.id === 'preachingAcademy'
+                  ? 'border-l-teal-600'
+                  : 'border-l-amber-500'
+              }`}
+            >
+              {cat.shortLabel || cat.label}:{' '}
+              <span
+                className={
+                  cat.id === 'elohim'
+                    ? 'text-indigo-700'
+                    : cat.id === 'preachingAcademy'
+                    ? 'text-teal-700'
+                    : 'text-amber-700'
+                }
+              >
+                {stats.byCat[cat.id] || 0}
+              </span>
+            </div>
+          ))}
           <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-emerald-600 text-[11px] font-black text-indigo-950 tabular-nums">
             Members: <span className="text-emerald-700">{stats.unique}</span>
           </div>
@@ -246,7 +374,7 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
           </div>
         </div>
 
-        {/* Search & Academy Filter */}
+        {/* Search & Dynamic Category Filter */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[180px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -254,34 +382,201 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search member, preacher, subject, date..."
+              placeholder="Search member, preacher, category, subject, date..."
               className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold outline-none focus:border-amber-500"
             />
           </div>
-          <div className="flex items-center gap-1">
-            {(
-              [
-                ['all', 'All'],
-                ['elohim', 'Elohim Academy'],
-                ['preachingAcademy', 'Preaching Academy'],
-              ] as const
-            ).map(([id, lbl]) => (
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setAcademyFilter('all')}
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer inline-flex items-center gap-1 ${
+                effectiveFilter === 'all'
+                  ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                  : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
+              }`}
+            >
+              <span>All</span>
+              <span className="text-[9px] opacity-80 tabular-nums">({totalCount})</span>
+            </button>
+            {categories.map((cat) => (
               <button
-                key={id}
+                key={cat.id}
                 type="button"
-                onClick={() => setAcademyFilter(id)}
-                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer ${
-                  academyFilter === id
+                onClick={() => setAcademyFilter(cat.id)}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer inline-flex items-center gap-1 ${
+                  effectiveFilter === cat.id
                     ? 'bg-indigo-950 border-amber-400 text-amber-200'
                     : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
                 }`}
               >
-                {lbl}
+                <span>{cat.label}</span>
+                <span className="text-[9px] opacity-80 tabular-nums">
+                  ({countsByCategory[cat.id] || 0})
+                </span>
               </button>
             ))}
           </div>
         </div>
       </div>
+
+      {/* Dynamic Categories & Subjects Manager Panel */}
+      {showCatalogMgr && (
+        <div className="care-card rounded-3xl p-4 border-2 border-amber-400 space-y-3 animate-pop">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-indigo-950 flex items-center gap-1.5">
+                <FolderPlus className="w-4 h-4 text-amber-600" />
+                Manage Study Categories &amp; Subjects
+              </h3>
+              <p className="text-[11px] font-bold text-slate-500">
+                Any category or subject added here updates live across Study Input &amp; Target Study pickers.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCatalogMgr(false)}
+              className="p-1 rounded-lg hover:bg-purple-50 text-slate-500 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {/* Add Category Form */}
+            <form
+              onSubmit={handleAddCategory}
+              className="p-3 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-2"
+            >
+              <p className="text-[10px] font-black uppercase text-indigo-900">
+                + Add New Study Category
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={newCatLabel}
+                  onChange={(e) => setNewCatLabel(e.target.value)}
+                  placeholder="Category name (e.g. Foundation Course)"
+                  className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold outline-none focus:border-amber-500"
+                />
+                <input
+                  type="text"
+                  value={newCatShort}
+                  onChange={(e) => setNewCatShort(e.target.value)}
+                  placeholder="Short label"
+                  className="w-28 px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold outline-none focus:border-amber-500"
+                />
+                <button
+                  type="submit"
+                  disabled={catalogSaving || !newCatLabel.trim()}
+                  className="care-btn-primary px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+              {customCategories.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {customCategories.map((c) => (
+                    <span
+                      key={c.id}
+                      className="px-2 py-0.5 rounded-lg bg-amber-100 border border-amber-400 text-amber-950 text-[10px] font-black inline-flex items-center gap-1"
+                    >
+                      {c.label} ({countsByCategory[c.id] || 0})
+                      {(careUser?.role === 'admin' || c.createdBy === careUser?.uid) && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteCategory(c.id)}
+                          className="text-rose-700 hover:text-rose-900 cursor-pointer"
+                          title="Delete category"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </form>
+
+            {/* Add Subject Form */}
+            <form
+              onSubmit={handleAddSubject}
+              className="p-3 rounded-2xl bg-amber-50/70 border border-amber-300 space-y-2"
+            >
+              <p className="text-[10px] font-black uppercase text-amber-950">
+                + Add New Subject to Any Category
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value={newSubCatId}
+                  onChange={(e) => setNewSubCatId(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold outline-none focus:border-amber-500"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={newSubSection}
+                  onChange={(e) => setNewSubSection(e.target.value)}
+                  placeholder="Section / Level / Book"
+                  className="flex-1 min-w-[130px] px-2.5 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold outline-none focus:border-amber-500"
+                />
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newSubLabel}
+                  onChange={(e) => setNewSubLabel(e.target.value)}
+                  placeholder="Subject title..."
+                  className="flex-1 px-2.5 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold outline-none focus:border-amber-500"
+                />
+                <button
+                  type="submit"
+                  disabled={catalogSaving || !newSubLabel.trim()}
+                  className="care-btn-primary px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {customSubjects.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-black uppercase text-slate-600">
+                Custom Subjects ({customSubjects.length})
+              </p>
+              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto care-scroll">
+                {customSubjects.map((sub) => (
+                  <span
+                    key={sub.id}
+                    className="px-2 py-1 rounded-lg bg-white border border-purple-200 text-[10px] font-bold text-indigo-950 inline-flex items-center gap-1.5"
+                  >
+                    <span className="px-1 rounded bg-amber-100 text-amber-950 font-black">
+                      {getCategoryShortLabel(sub.categoryId, sub.categoryLabel)} · {sub.sectionLabel}
+                    </span>
+                    <span className="truncate max-w-[200px]">{sub.subjectLabel}</span>
+                    {(careUser?.role === 'admin' || sub.createdBy === careUser?.uid) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteCustomSubject(sub.id)}
+                        className="text-rose-600 hover:text-rose-800 cursor-pointer"
+                        title="Delete subject"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="rounded-2xl bg-rose-50 border border-rose-400 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-rose-800">
@@ -360,11 +655,12 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
 
           <div>
             <label className="text-[10px] font-extrabold uppercase text-violet-800 block mb-1">
-              Select Subject (All Elohim &amp; Preaching Academy Subjects) *
+              Select Subject (All {totalCount} Subjects across {categories.length} Categories) *
             </label>
             <StudySubjectPicker
               value={selSubjectKey}
               onSelect={(s) => setSelSubjectKey(s.subjectKey)}
+              careUser={careUser}
             />
           </div>
 
@@ -442,10 +738,13 @@ export const StudyView: React.FC<StudyViewProps> = ({ scope }) => {
                         className={`px-1.5 py-0.5 rounded text-[10px] font-black border ${
                           s.academy === 'elohim'
                             ? 'bg-indigo-100 border-indigo-300 text-indigo-900'
-                            : 'bg-teal-100 border-teal-300 text-teal-900'
+                            : s.academy === 'preachingAcademy'
+                            ? 'bg-teal-100 border-teal-300 text-teal-900'
+                            : 'bg-amber-100 border-amber-400 text-amber-950'
                         }`}
                       >
-                        {s.academy === 'elohim' ? 'Elohim' : 'P.Acad'} · {s.sectionLabel || s.subjectKey}
+                        {getCategoryShortLabel(s.academy, s.academyLabel)} ·{' '}
+                        {s.sectionLabel || s.subjectKey}
                       </span>
                       {s.source === 'target' && (
                         <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-300 text-violet-900 text-[9px] font-black inline-flex items-center gap-0.5">

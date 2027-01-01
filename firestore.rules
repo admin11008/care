@@ -272,7 +272,8 @@ rules_version = '2';
 //   - ageId: string (required, 1..128)
 //   - groupId: string (required, 1..128)
 //   - unitId: string (required, 1..128)
-//   - academy: string (required, enum: 'elohim' | 'preachingAcademy')
+//   - academy: string (required, 1..64; built-in 'elohim' | 'preachingAcademy' or custom category ID)
+//   - academyLabel: string (optional, 0..120)
 //   - sectionLabel: string (optional, 0..120)
 //   - subjectKey: string (required, 1..64)
 //   - subjectLabel: string (required, 1..240)
@@ -287,6 +288,26 @@ rules_version = '2';
 //   - updatedAt: int (optional, >= 0)
 //   - updatedBy: string (required, 1..128, == request.auth.uid)
 //   - updatedByName: string (optional, 0..120)
+//
+// Collection: studyCategories
+// Document ID: {categoryId}
+// Fields:
+//   - id: string (required, 1..64, == {categoryId}, immutable)
+//   - label: string (required, 1..120)
+//   - shortLabel: string (optional, 0..32)
+//   - createdAt: int (optional, >= 0, immutable)
+//   - createdBy: string (optional, 1..128, == request.auth.uid on create, immutable)
+//
+// Collection: studySubjects
+// Document ID: {subjectId}
+// Fields:
+//   - categoryId: string (required, 1..64)
+//   - categoryLabel: string (optional, 0..120)
+//   - sectionLabel: string (required, 1..120)
+//   - subjectKey: string (required, 1..64, immutable)
+//   - subjectLabel: string (required, 1..240)
+//   - createdAt: int (optional, >= 0, immutable)
+//   - createdBy: string (optional, 1..128, == request.auth.uid on create, immutable)
 //
 // ===============================================================
 
@@ -1129,6 +1150,7 @@ service cloud.firestore {
                'groupId',
                'unitId',
                'academy',
+               'academyLabel',
                'sectionLabel',
                'subjectKey',
                'subjectLabel',
@@ -1166,7 +1188,8 @@ service cloud.firestore {
              isNonEmptyString(data.ageId, 128) &&
              isNonEmptyString(data.groupId, 128) &&
              isNonEmptyString(data.unitId, 128) &&
-             data.academy in ['elohim', 'preachingAcademy'] &&
+             isNonEmptyString(data.academy, 64) &&
+             isValidOptionalString(data, 'academyLabel', 0, 120) &&
              isValidOptionalString(data, 'sectionLabel', 0, 120) &&
              isNonEmptyString(data.subjectKey, 64) &&
              isNonEmptyString(data.subjectLabel, 240) &&
@@ -1183,6 +1206,51 @@ service cloud.firestore {
              isNonEmptyString(data.updatedBy, 128) &&
              data.updatedBy == request.auth.uid &&
              isValidOptionalString(data, 'updatedByName', 0, 120);
+    }
+
+    function isValidStudyCategory(data, categoryId) {
+      return hasOnlyAllowedFields(data, [
+               'id',
+               'label',
+               'shortLabel',
+               'createdAt',
+               'createdBy'
+             ]) &&
+             hasRequiredFields(data, [
+               'id',
+               'label'
+             ]) &&
+             isNonEmptyString(data.id, 64) &&
+             data.id == categoryId &&
+             isNonEmptyString(data.label, 120) &&
+             isValidOptionalString(data, 'shortLabel', 0, 32) &&
+             isValidOptionalInt(data, 'createdAt', 0) &&
+             isValidOptionalString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidStudySubject(data) {
+      return hasOnlyAllowedFields(data, [
+               'categoryId',
+               'categoryLabel',
+               'sectionLabel',
+               'subjectKey',
+               'subjectLabel',
+               'createdAt',
+               'createdBy'
+             ]) &&
+             hasRequiredFields(data, [
+               'categoryId',
+               'sectionLabel',
+               'subjectKey',
+               'subjectLabel'
+             ]) &&
+             isNonEmptyString(data.categoryId, 64) &&
+             isValidOptionalString(data, 'categoryLabel', 0, 120) &&
+             isNonEmptyString(data.sectionLabel, 120) &&
+             isNonEmptyString(data.subjectKey, 64) &&
+             isNonEmptyString(data.subjectLabel, 240) &&
+             isValidOptionalInt(data, 'createdAt', 0) &&
+             isValidOptionalString(data, 'createdBy', 1, 128);
     }
 
     // ===============================================================
@@ -1476,7 +1544,33 @@ service cloud.firestore {
       allow delete: if isActiveStaff();
     }
 
-    // 11. Default Deny for All Other Paths
+    // 11. Custom Study Categories Collection
+    match /studyCategories/{categoryId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff() &&
+        isValidStudyCategory(request.resource.data, categoryId) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveStaff() &&
+        isValidStudyCategory(request.resource.data, categoryId) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt', 'createdBy']);
+      allow delete: if isActiveAdmin() ||
+        (isActiveStaff() && resource.data.createdBy == request.auth.uid);
+    }
+
+    // 12. Custom Study Subjects Collection
+    match /studySubjects/{subjectId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff() &&
+        isValidStudySubject(request.resource.data) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveStaff() &&
+        isValidStudySubject(request.resource.data) &&
+        areImmutableFieldsUnchanged(['subjectKey', 'createdAt', 'createdBy']);
+      allow delete: if isActiveAdmin() ||
+        (isActiveStaff() && resource.data.createdBy == request.auth.uid);
+    }
+
+    // 13. Default Deny for All Other Paths
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1141,7 +1141,8 @@ export async function removeCategoryTarget(
 
 export interface SaveStudyInput {
   member: Member;
-  academy: 'elohim' | 'preachingAcademy';
+  academy: string;
+  academyLabel?: string;
   sectionLabel?: string;
   subjectKey: string;
   subjectLabel: string;
@@ -1169,7 +1170,8 @@ export async function createStudyEntry(
     ageId: input.member.ageId,
     groupId: input.member.groupId,
     unitId: input.member.unitId,
-    academy: input.academy,
+    academy: input.academy.trim().slice(0, 64),
+    ...(input.academyLabel ? { academyLabel: input.academyLabel.trim().slice(0, 120) } : {}),
     sectionLabel: (input.sectionLabel || '').slice(0, 120),
     subjectKey: input.subjectKey.slice(0, 64),
     subjectLabel: input.subjectLabel.slice(0, 240),
@@ -1193,7 +1195,8 @@ export async function createStudyEntry(
 export async function updateStudyEntry(
   studyId: string,
   patch: Partial<{
-    academy: 'elohim' | 'preachingAcademy';
+    academy: string;
+    academyLabel: string;
     sectionLabel: string;
     subjectKey: string;
     subjectLabel: string;
@@ -1219,4 +1222,75 @@ export async function updateStudyEntry(
 
 export async function deleteStudyEntry(studyId: string): Promise<void> {
   await deleteDoc(doc(db, 'studies', studyId));
+}
+
+function slugifyCategoryId(label: string): string {
+  const base = label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 32);
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `cat_${base || 'study'}_${suffix}`.slice(0, 64);
+}
+
+export async function createStudyCategory(
+  input: { label: string; shortLabel?: string },
+  actor: CareUser
+): Promise<string> {
+  const cleanLabel = input.label.trim().slice(0, 120);
+  if (!cleanLabel) throw new Error('Category name is required.');
+  const id = slugifyCategoryId(cleanLabel);
+  const cleanShort = (input.shortLabel || cleanLabel.slice(0, 12)).trim().slice(0, 32);
+  const payload: Record<string, unknown> = {
+    id,
+    label: cleanLabel,
+    shortLabel: cleanShort,
+    createdAt: Date.now(),
+    createdBy: actor.uid,
+  };
+  await setDoc(doc(db, 'studyCategories', id), payload);
+  touchLastActive(actor.uid);
+  return id;
+}
+
+export async function deleteStudyCategory(categoryId: string): Promise<void> {
+  await deleteDoc(doc(db, 'studyCategories', categoryId));
+}
+
+export async function createCustomStudySubject(
+  input: {
+    categoryId: string;
+    categoryLabel?: string;
+    sectionLabel?: string;
+    subjectLabel: string;
+  },
+  actor: CareUser
+): Promise<{ id: string; subjectKey: string }> {
+  const cleanLabel = input.subjectLabel.trim().slice(0, 240);
+  if (!cleanLabel) throw new Error('Subject title is required.');
+  const cleanCatId = input.categoryId.trim().slice(0, 64);
+  if (!cleanCatId) throw new Error('Category is required.');
+  const cleanSection = (input.sectionLabel || 'Custom').trim().slice(0, 120) || 'Custom';
+  const subjectKey = `CS_${Date.now().toString(36).toUpperCase()}_${Math.random()
+    .toString(36)
+    .slice(2, 5)
+    .toUpperCase()}`.slice(0, 64);
+  const payload: Record<string, unknown> = {
+    categoryId: cleanCatId,
+    ...(input.categoryLabel ? { categoryLabel: input.categoryLabel.trim().slice(0, 120) } : {}),
+    sectionLabel: cleanSection,
+    subjectKey,
+    subjectLabel: cleanLabel,
+    createdAt: Date.now(),
+    createdBy: actor.uid,
+  };
+  const ref = await addDoc(collection(db, 'studySubjects'), payload);
+  touchLastActive(actor.uid);
+  return { id: ref.id, subjectKey };
+}
+
+export async function deleteCustomStudySubject(subjectId: string): Promise<void> {
+  await deleteDoc(doc(db, 'studySubjects', subjectId));
 }

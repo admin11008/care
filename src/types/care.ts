@@ -306,12 +306,33 @@ export interface PositionRecommendation {
 
 export type TargetPeriod = 'monthly' | 'weekly' | 'selected_days';
 
+export interface StudyCategoryDef {
+  id: string;
+  label: string;
+  shortLabel?: string;
+  builtIn?: boolean;
+  createdAt?: number;
+  createdBy?: string;
+}
+
+export interface CustomStudySubjectDef {
+  id: string;
+  categoryId: string;
+  categoryLabel?: string;
+  sectionLabel: string;
+  subjectKey: string;
+  subjectLabel: string;
+  createdAt?: number;
+  createdBy?: string;
+}
+
 export interface TargetTaskItem {
   id: string;
   type: 'visit' | 'study';
   title?: string; // Optional visit label or subject summary
   date?: string; // YYYY-MM-DD optional
-  academy?: 'elohim' | 'preachingAcademy';
+  academy?: string;
+  academyLabel?: string;
   sectionLabel?: string;
   subjectKey?: string;
   subjectLabel?: string;
@@ -330,7 +351,8 @@ export interface StudyEntry {
   ageId: string;
   groupId: string;
   unitId: string;
-  academy: 'elohim' | 'preachingAcademy';
+  academy: string;
+  academyLabel?: string;
   sectionLabel?: string;
   subjectKey: string;
   subjectLabel: string;

@@ -9,7 +9,12 @@ import type {
   TargetTaskItem,
   VisitWeekEntry,
 } from '../types/care';
-import { createStudyEntry, saveVisitWeek } from '../services/careService';
+import {
+  createCustomStudySubject,
+  createStudyCategory,
+  createStudyEntry,
+  saveVisitWeek,
+} from '../services/careService';
 import {
   formatIsoDate,
   getDaysInMonth,
@@ -17,8 +22,7 @@ import {
   parseMonthKey,
 } from '../utils/calendar';
 import {
-  ALL_STUDY_SUBJECTS,
-  findStudySubject,
+  useStudyCatalog,
   type StudySubjectOption,
 } from '../utils/studySubjects';
 import { MemberSearchPicker } from './MemberSearchPicker';
@@ -64,27 +68,136 @@ function resolveWeekKeyForDate(monthKey: string, dateStr?: string, fallbackWeekK
 }
 
 /* ================================================================
-   1. Searchable Combined Subject Picker (Elohim + Preaching Academy)
+   1. Searchable Combined Subject Picker (ALL Built-In + Custom!)
+   Live-updates whenever a subject or category is added anywhere.
    ================================================================ */
+function getCategoryBadgeClasses(academyId: string): string {
+  if (academyId === 'elohim') return 'bg-indigo-100 text-indigo-900 border border-indigo-300';
+  if (academyId === 'preachingAcademy') return 'bg-teal-100 text-teal-900 border border-teal-300';
+  return 'bg-amber-100 text-amber-950 border border-amber-400';
+}
+
 export const StudySubjectPicker: React.FC<{
   value: string;
   onSelect: (subject: StudySubjectOption) => void;
   placeholder?: string;
-}> = ({ value, onSelect, placeholder = 'Search subject (Elohim / Preaching)...' }) => {
+  careUser?: CareUser | null;
+}> = ({ value, onSelect, placeholder = 'Search subject (All Categories)...', careUser }) => {
+  const { categories, subjects, countsByCategory, totalCount, findSubject } = useStudyCatalog(true);
   const [open, setOpen] = useState(false);
-  const [academyFilter, setAcademyFilter] = useState<'all' | 'elohim' | 'preachingAcademy'>('all');
+  const [academyFilter, setAcademyFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
 
-  const selected = findStudySubject(value);
+  // Quick inline add (subject or brand-new category)
+  const [quickMode, setQuickMode] = useState<'none' | 'subject' | 'category'>('none');
+  const [newCatLabel, setNewCatLabel] = useState('');
+  const [newCatShort, setNewCatShort] = useState('');
+  const [newSubCatId, setNewSubCatId] = useState('elohim');
+  const [newSubSection, setNewSubSection] = useState('');
+  const [newSubLabel, setNewSubLabel] = useState('');
+  const [quickSaving, setQuickSaving] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+
+  const selected = findSubject(value);
+
+  const effectiveFilter =
+    academyFilter === 'all' || categories.some((c) => c.id === academyFilter)
+      ? academyFilter
+      : 'all';
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ALL_STUDY_SUBJECTS.filter((s) => {
-      if (academyFilter !== 'all' && s.academy !== academyFilter) return false;
+    return subjects.filter((s) => {
+      if (effectiveFilter !== 'all' && s.academy !== effectiveFilter) return false;
       if (q && !s.searchText.includes(q)) return false;
       return true;
-    }).slice(0, 80);
-  }, [academyFilter, query]);
+    });
+  }, [subjects, effectiveFilter, query]);
+
+  const groupedSections = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; academy: string; academyLabel: string; sectionLabel: string; items: StudySubjectOption[] }
+    >();
+    filtered.forEach((s) => {
+      const gKey = `${s.academy}__${s.sectionLabel}`;
+      let group = map.get(gKey);
+      if (!group) {
+        group = {
+          key: gKey,
+          academy: s.academy,
+          academyLabel: s.academyLabel,
+          sectionLabel: s.sectionLabel,
+          items: [],
+        };
+        map.set(gKey, group);
+      }
+      group.items.push(s);
+    });
+    return Array.from(map.values());
+  }, [filtered]);
+
+  const scopedTotal =
+    effectiveFilter === 'all' ? totalCount : countsByCategory[effectiveFilter] || 0;
+
+  const handleQuickCreateCategory = async () => {
+    if (!careUser || !newCatLabel.trim()) return;
+    setQuickError(null);
+    setQuickSaving(true);
+    try {
+      const newId = await createStudyCategory(
+        { label: newCatLabel, shortLabel: newCatShort },
+        careUser
+      );
+      setAcademyFilter(newId);
+      setNewSubCatId(newId);
+      setNewCatLabel('');
+      setNewCatShort('');
+      setQuickMode('subject');
+    } catch (err) {
+      setQuickError(err instanceof Error ? err.message : 'Could not add category.');
+    } finally {
+      setQuickSaving(false);
+    }
+  };
+
+  const handleQuickCreateSubject = async () => {
+    if (!careUser || !newSubLabel.trim()) return;
+    setQuickError(null);
+    setQuickSaving(true);
+    try {
+      const cat = categories.find((c) => c.id === newSubCatId);
+      const { subjectKey } = await createCustomStudySubject(
+        {
+          categoryId: newSubCatId,
+          categoryLabel: cat?.label,
+          sectionLabel: newSubSection.trim() || 'Custom',
+          subjectLabel: newSubLabel,
+        },
+        careUser
+      );
+      const opt: StudySubjectOption = {
+        academy: newSubCatId,
+        academyLabel: cat?.label || newSubCatId,
+        academyShortLabel: cat?.shortLabel || cat?.label || newSubCatId,
+        sectionId: (newSubSection.trim() || 'NEW').slice(0, 6).toUpperCase(),
+        sectionLabel: newSubSection.trim() || 'Custom',
+        subjectKey,
+        subjectLabel: newSubLabel.trim(),
+        searchText: `${cat?.label || ''} ${newSubSection} ${newSubLabel}`.toLowerCase(),
+        isCustom: true,
+      };
+      onSelect(opt);
+      setNewSubLabel('');
+      setNewSubSection('');
+      setQuickMode('none');
+      setOpen(false);
+    } catch (err) {
+      setQuickError(err instanceof Error ? err.message : 'Could not add subject.');
+    } finally {
+      setQuickSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-1.5">
@@ -97,18 +210,18 @@ export const StudySubjectPicker: React.FC<{
           {selected ? (
             <>
               <span
-                className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
-                  selected.academy === 'elohim'
-                    ? 'bg-indigo-100 text-indigo-900'
-                    : 'bg-teal-100 text-teal-900'
-                }`}
+                className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${getCategoryBadgeClasses(
+                  selected.academy
+                )}`}
               >
                 {selected.sectionId}
               </span>
               <span className="truncate text-indigo-950">{selected.subjectLabel}</span>
             </>
           ) : (
-            <span className="text-slate-400">{placeholder}</span>
+            <span className="text-slate-400">
+              {placeholder} ({totalCount})
+            </span>
           )}
         </span>
         <Search className="w-3.5 h-3.5 text-violet-600 shrink-0" />
@@ -117,83 +230,269 @@ export const StudySubjectPicker: React.FC<{
       {open && (
         <div className="rounded-2xl border-2 border-amber-400 bg-white shadow-lg overflow-hidden animate-pop">
           <div className="p-2 bg-purple-50 border-b border-purple-100 space-y-1.5">
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  ['all', 'All Subjects'],
-                  ['elohim', 'Elohim Academy'],
-                  ['preachingAcademy', 'Preaching Academy'],
-                ] as const
-              ).map(([id, lbl]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setAcademyFilter(id)}
-                  className={`px-2 py-1 rounded-lg border text-[10px] font-black cursor-pointer ${
-                    academyFilter === id
-                      ? 'bg-indigo-950 border-amber-400 text-amber-200'
-                      : 'bg-white border-purple-200 text-slate-600'
+            {/* Dynamic Category Filter Pills with Live Counts */}
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setAcademyFilter('all')}
+                className={`px-2 py-1 rounded-lg border text-[10px] font-black cursor-pointer inline-flex items-center gap-1 ${
+                  effectiveFilter === 'all'
+                    ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                    : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
+                }`}
+              >
+                <span>All Subjects</span>
+                <span
+                  className={`px-1 rounded text-[9px] tabular-nums ${
+                    effectiveFilter === 'all'
+                      ? 'bg-amber-400/20 text-amber-200'
+                      : 'bg-purple-100 text-indigo-900'
                   }`}
                 >
-                  {lbl}
+                  {totalCount}
+                </span>
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setAcademyFilter(cat.id)}
+                  className={`px-2 py-1 rounded-lg border text-[10px] font-black cursor-pointer inline-flex items-center gap-1 ${
+                    effectiveFilter === cat.id
+                      ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                      : 'bg-white border-purple-200 text-slate-600 hover:border-amber-400'
+                  }`}
+                >
+                  <span>{cat.label}</span>
+                  <span
+                    className={`px-1 rounded text-[9px] tabular-nums ${
+                      effectiveFilter === cat.id
+                        ? 'bg-amber-400/20 text-amber-200'
+                        : 'bg-purple-100 text-indigo-900'
+                    }`}
+                  >
+                    {countsByCategory[cat.id] || 0}
+                  </span>
                 </button>
               ))}
+              {careUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickError(null);
+                    setNewSubCatId(effectiveFilter !== 'all' ? effectiveFilter : categories[0]?.id || 'elohim');
+                    setQuickMode((m) => (m === 'none' ? 'subject' : 'none'));
+                  }}
+                  className="ml-auto px-2 py-1 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-950 text-[10px] font-black cursor-pointer inline-flex items-center gap-0.5"
+                >
+                  <Plus className="w-3 h-3" />
+                  Add New
+                </button>
+              )}
             </div>
+
+            {/* Inline Quick-Add Form for New Subject / Category */}
+            {quickMode !== 'none' && careUser && (
+              <div className="p-2 rounded-xl bg-white border border-amber-300 space-y-1.5">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setQuickMode('subject')}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-black cursor-pointer ${
+                      quickMode === 'subject'
+                        ? 'bg-indigo-950 text-amber-200'
+                        : 'bg-purple-50 text-slate-600'
+                    }`}
+                  >
+                    + Subject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickMode('category')}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-black cursor-pointer ${
+                      quickMode === 'category'
+                        ? 'bg-indigo-950 text-amber-200'
+                        : 'bg-purple-50 text-slate-600'
+                    }`}
+                  >
+                    + Study Category
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickMode('none')}
+                    className="ml-auto p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {quickError && (
+                  <p className="text-[10px] font-bold text-rose-700">{quickError}</p>
+                )}
+                {quickMode === 'category' ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={newCatLabel}
+                      onChange={(e) => setNewCatLabel(e.target.value)}
+                      placeholder="New category name (e.g. Bible Basics)"
+                      className="flex-1 min-w-[140px] px-2 py-1 rounded-lg border border-purple-200 text-[11px] font-bold outline-none focus:border-amber-500"
+                    />
+                    <input
+                      type="text"
+                      value={newCatShort}
+                      onChange={(e) => setNewCatShort(e.target.value)}
+                      placeholder="Short"
+                      className="w-20 px-2 py-1 rounded-lg border border-purple-200 text-[11px] font-bold outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={quickSaving || !newCatLabel.trim()}
+                      onClick={() => void handleQuickCreateCategory()}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-black cursor-pointer disabled:opacity-50"
+                    >
+                      {quickSaving ? '...' : 'Save'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      <select
+                        value={newSubCatId}
+                        onChange={(e) => setNewSubCatId(e.target.value)}
+                        className="px-2 py-1 rounded-lg border border-purple-200 text-[11px] font-bold bg-white outline-none focus:border-amber-500"
+                      >
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={newSubSection}
+                        onChange={(e) => setNewSubSection(e.target.value)}
+                        placeholder="Level / Book / Section"
+                        className="flex-1 min-w-[110px] px-2 py-1 rounded-lg border border-purple-200 text-[11px] font-bold outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={newSubLabel}
+                        onChange={(e) => setNewSubLabel(e.target.value)}
+                        placeholder="Subject title..."
+                        className="flex-1 px-2 py-1 rounded-lg border border-purple-200 text-[11px] font-bold outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={quickSaving || !newSubLabel.trim()}
+                        onClick={() => void handleQuickCreateSubject()}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-black cursor-pointer disabled:opacity-50"
+                      >
+                        {quickSaving ? '...' : 'Add'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Type level, book, or subject title..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-bold outline-none focus:border-amber-500"
+                placeholder="Type category, level, book, or subject title..."
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-bold outline-none focus:border-amber-500"
                 autoFocus
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="max-h-52 overflow-y-auto divide-y divide-purple-50 care-scroll">
-            {filtered.length === 0 ? (
+          <div className="max-h-72 overflow-y-auto care-scroll">
+            {groupedSections.length === 0 ? (
               <p className="py-6 text-center text-xs font-bold text-slate-400">
                 No matching subjects found.
               </p>
             ) : (
-              filtered.map((s) => (
-                <button
-                  key={s.subjectKey}
-                  type="button"
-                  onClick={() => {
-                    onSelect(s);
-                    setOpen(false);
-                    setQuery('');
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-amber-50 cursor-pointer ${
-                    s.subjectKey === value ? 'bg-amber-50 font-black' : ''
-                  }`}
-                >
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
-                      s.academy === 'elohim'
-                        ? 'bg-indigo-100 text-indigo-900 border border-indigo-300'
-                        : 'bg-teal-100 text-teal-900 border border-teal-300'
-                    }`}
-                  >
-                    {s.sectionId}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-extrabold text-indigo-950 truncate">
-                      {s.subjectLabel}
-                    </p>
-                    <p className="text-[9px] font-bold text-slate-400">
-                      {s.academyLabel} · {s.sectionLabel}
-                    </p>
+              groupedSections.map((group) => (
+                <div key={group.key}>
+                  <div className="sticky top-0 z-10 px-3 py-1 bg-indigo-950/95 text-amber-200 border-b border-amber-400/50 flex items-center justify-between text-[10px] font-black">
+                    <span className="truncate">
+                      {group.academyLabel} · {group.sectionLabel}
+                    </span>
+                    <span className="px-1.5 rounded bg-amber-400/20 text-amber-100 tabular-nums shrink-0">
+                      {group.items.length}
+                    </span>
                   </div>
-                  {s.subjectKey === value && (
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  )}
-                </button>
+                  <div className="divide-y divide-purple-50">
+                    {group.items.map((s) => (
+                      <button
+                        key={s.subjectKey}
+                        type="button"
+                        onClick={() => {
+                          onSelect(s);
+                          setOpen(false);
+                          setQuery('');
+                        }}
+                        className={`w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-amber-50 cursor-pointer ${
+                          s.subjectKey === value ? 'bg-amber-50 font-black' : ''
+                        }`}
+                      >
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${getCategoryBadgeClasses(
+                            s.academy
+                          )}`}
+                        >
+                          {s.sectionId}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-extrabold text-indigo-950 truncate">
+                            {s.subjectLabel}
+                          </p>
+                          <p className="text-[9px] font-bold text-slate-400 flex items-center gap-1">
+                            <span>
+                              {s.academyLabel} · {s.sectionLabel}
+                            </span>
+                            {s.isCustom && (
+                              <span className="px-1 rounded bg-amber-100 text-amber-900 font-black">
+                                Custom
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        {s.subjectKey === value && (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))
             )}
+          </div>
+
+          <div className="px-3 py-1.5 bg-purple-50 border-t border-purple-100 flex items-center justify-between text-[10px] font-extrabold text-indigo-950">
+            <span className="tabular-nums">
+              Showing {filtered.length} of {scopedTotal} subjects
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="text-violet-700 hover:underline cursor-pointer"
+            >
+              Close
+            </button>
           </div>
         </div>
       )}
@@ -603,7 +902,8 @@ export const TargetStudyModal: React.FC<{
   onSaved,
   onClose,
 }) => {
-  const [date, setDate] = useState(defaultDate || new Date().toISOString().slice(0, 10));
+  const { findSubject } = useStudyCatalog(open);
+  const [date, setDate] = useState(() => defaultDate || new Date().toISOString().slice(0, 10));
   const [subjectKey, setSubjectKey] = useState(defaultSubjectKey || '');
   const [preacher, setPreacher] = useState<Member | null>(null);
   const [note, setNote] = useState('');
@@ -612,7 +912,7 @@ export const TargetStudyModal: React.FC<{
 
   if (!open) return null;
 
-  const chosenSubject = findStudySubject(subjectKey);
+  const chosenSubject = findSubject(subjectKey);
 
   const handleSave = async () => {
     if (!chosenSubject) {
@@ -626,6 +926,7 @@ export const TargetStudyModal: React.FC<{
         {
           member,
           academy: chosenSubject.academy,
+          academyLabel: chosenSubject.academyLabel,
           sectionLabel: chosenSubject.sectionLabel,
           subjectKey: chosenSubject.subjectKey,
           subjectLabel: chosenSubject.subjectLabel,
@@ -710,11 +1011,12 @@ export const TargetStudyModal: React.FC<{
 
           <div>
             <label className="text-[10px] font-extrabold uppercase text-violet-800 block mb-1">
-              Select Subject (Elohim &amp; Preaching Academy)
+              Select Subject (All Categories)
             </label>
             <StudySubjectPicker
               value={subjectKey}
               onSelect={(s) => setSubjectKey(s.subjectKey)}
+              careUser={careUser}
             />
           </div>
 
@@ -780,6 +1082,7 @@ export const TargetTasksSection: React.FC<{
   disabled = false,
   onUpdateTasks,
 }) => {
+  const { findSubject } = useStudyCatalog(true);
   const [adding, setAdding] = useState(false);
   const [newType, setNewType] = useState<'visit' | 'study'>('visit');
   const [newDate, setNewDate] = useState<string>('');
@@ -789,7 +1092,7 @@ export const TargetTasksSection: React.FC<{
   const [activeStudyTask, setActiveStudyTask] = useState<TargetTaskItem | null>(null);
 
   const handleAddTask = async () => {
-    const subj = newType === 'study' ? findStudySubject(newSubjectKey) : undefined;
+    const subj = newType === 'study' ? findSubject(newSubjectKey) : undefined;
     if (newType === 'study' && !subj) return;
     const item: TargetTaskItem = {
       id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -799,6 +1102,7 @@ export const TargetTasksSection: React.FC<{
       ...(subj
         ? {
             academy: subj.academy,
+            academyLabel: subj.academyLabel,
             sectionLabel: subj.sectionLabel,
             subjectKey: subj.subjectKey,
             subjectLabel: subj.subjectLabel,
@@ -902,6 +1206,7 @@ export const TargetTasksSection: React.FC<{
             <StudySubjectPicker
               value={newSubjectKey}
               onSelect={(s) => setNewSubjectKey(s.subjectKey)}
+              careUser={careUser}
             />
           )}
 

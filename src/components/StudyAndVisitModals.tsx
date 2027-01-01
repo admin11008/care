@@ -889,7 +889,19 @@ export const TargetStudyModal: React.FC<{
   fullHierarchy: HierarchyState;
   careUser: CareUser;
   source?: 'study' | 'target';
-  onSaved: (studyId: string) => Promise<void>;
+  subtitle?: string;
+  confirmLabel?: string;
+  onSaved: (
+    studyId: string,
+    saved?: {
+      subjectKey: string;
+      subjectLabel: string;
+      academy: string;
+      sectionLabel: string;
+      date: string;
+      preacherName: string;
+    }
+  ) => Promise<void>;
   onClose: () => void;
 }> = ({
   open,
@@ -899,6 +911,8 @@ export const TargetStudyModal: React.FC<{
   fullHierarchy,
   careUser,
   source = 'target',
+  subtitle = 'Connects live to Input → Study',
+  confirmLabel = 'Save Study & Mark Done',
   onSaved,
   onClose,
 }) => {
@@ -938,7 +952,14 @@ export const TargetStudyModal: React.FC<{
         },
         careUser
       );
-      await onSaved(id);
+      await onSaved(id, {
+        subjectKey: chosenSubject.subjectKey,
+        subjectLabel: chosenSubject.subjectLabel,
+        academy: chosenSubject.academy,
+        sectionLabel: chosenSubject.sectionLabel,
+        date,
+        preacherName: preacher?.name || '',
+      });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save Study entry.');
@@ -963,7 +984,7 @@ export const TargetStudyModal: React.FC<{
                 Study Input · {member.name}
               </h3>
               <p className="text-[10px] font-bold text-amber-100/90">
-                Connects live to Input → Study
+                {subtitle}
               </p>
             </div>
           </div>
@@ -1048,7 +1069,7 @@ export const TargetStudyModal: React.FC<{
               onClick={handleSave}
               className="care-btn-primary px-5 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'Save Study & Mark Done'}
+              {saving ? 'Saving...' : confirmLabel}
             </button>
           </div>
         </div>

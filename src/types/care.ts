@@ -217,6 +217,9 @@ export interface VisitWeekEntry {
   studySubjectLabel?: string;
   studyCategory?: string;
   studySectionLabel?: string;
+  studyDate?: string;
+  studyPreacherName?: string;
+  linkedStudyId?: string;
   savedAt?: number;
 }
 

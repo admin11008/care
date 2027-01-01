@@ -30,7 +30,7 @@ import { StickyTableScroll } from './StickyTableScroll';
 import { emitOpenMemberProfile, useHierarchyTagsVisible } from '../utils/careEvents';
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
-import { StudySubjectPicker } from './StudyAndVisitModals';
+import { TargetStudyModal } from './StudyAndVisitModals';
 import {
   ArrowUpDown,
   Check,
@@ -424,6 +424,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
                             className="p-2 border-l border-purple-100 bg-purple-50/15"
                           >
                             <VisitWeekBox
+                              member={member}
                               memberName={member.name}
                               weekLabel={`${w.label} (${w.rangeLabel})`}
                               initial={record?.visits?.[w.weekKey]}
@@ -506,6 +507,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
                         {w.label} ({w.rangeLabel})
                       </p>
                       <VisitWeekBox
+                        member={member}
                         memberName={member.name}
                         weekLabel={`${w.label} (${w.rangeLabel})`}
                         initial={record?.visits?.[w.weekKey]}
@@ -604,6 +606,7 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView })
 };
 
 interface VisitWeekBoxProps {
+  member: Member;
   memberName: string;
   weekLabel: string;
   initial?: VisitWeekEntry;
@@ -615,6 +618,7 @@ interface VisitWeekBoxProps {
 }
 
 const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
+  member,
   memberName,
   weekLabel,
   initial,
@@ -634,6 +638,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
   const initStudyLabel = initial?.studySubjectLabel || '';
   const initStudyCat = initial?.studyCategory || '';
   const initStudySec = initial?.studySectionLabel || '';
+  const initStudyDate = initial?.studyDate || '';
+  const initStudyPreacher = initial?.studyPreacherName || '';
+  const initLinkedStudyId = initial?.linkedStudyId || '';
   const initSavedAt = initial?.savedAt || 0;
 
   const [v1, setV1] = useState(initV1);
@@ -645,6 +652,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
   const [studyLabel, setStudyLabel] = useState(initStudyLabel);
   const [studyCat, setStudyCat] = useState(initStudyCat);
   const [studySec, setStudySec] = useState(initStudySec);
+  const [studyDate, setStudyDate] = useState(initStudyDate);
+  const [studyPreacher, setStudyPreacher] = useState(initStudyPreacher);
+  const [linkedStudyId, setLinkedStudyId] = useState(initLinkedStudyId);
   const [studyPickerOpen, setStudyPickerOpen] = useState(false);
   const [subjectModalOpen, setSubjectModalOpen] = useState(false);
   const [subjectDraft, setSubjectDraft] = useState(initSubject);
@@ -663,7 +673,10 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
     setStudyLabel(initStudyLabel);
     setStudyCat(initStudyCat);
     setStudySec(initStudySec);
-  }, [initV1, initV2, initV3, initUnity, initSubject, initStudyKey, initStudyLabel, initStudyCat, initStudySec, initSavedAt]);
+    setStudyDate(initStudyDate);
+    setStudyPreacher(initStudyPreacher);
+    setLinkedStudyId(initLinkedStudyId);
+  }, [initV1, initV2, initV3, initUnity, initSubject, initStudyKey, initStudyLabel, initStudyCat, initStudySec, initStudyDate, initStudyPreacher, initLinkedStudyId, initSavedAt]);
 
   const isDirty =
     v1 !== initV1 ||
@@ -687,6 +700,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         studySubjectLabel: studyLabel || undefined,
         studyCategory: studyCat || undefined,
         studySectionLabel: studySec || undefined,
+        studyDate: studyDate || undefined,
+        studyPreacherName: studyPreacher || undefined,
+        linkedStudyId: linkedStudyId || undefined,
       });
       setJustSaved(true);
       window.setTimeout(() => setJustSaved(false), 2000);
@@ -787,11 +803,20 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
               ? 'bg-indigo-50 border-indigo-300 text-indigo-950 hover:border-amber-500'
               : 'bg-purple-50/40 border-purple-200 text-slate-400 hover:border-amber-400'
           }`}
-          title={studyLabel ? `Study Subject: ${studyLabel}` : 'Select Subject from Study list'}
+          title={
+            studyLabel
+              ? `Study Subject: ${studyLabel}${studyDate ? `\nDate: ${studyDate}` : ''}${studyPreacher ? `\nPreacher: ${studyPreacher}` : ''}${linkedStudyId ? '\n✓ Synced to Study' : ''}`
+              : 'Select Subject, Date & Preacher (updates Study live!)'
+          }
         >
           <span className="text-[11px] font-bold truncate flex-1">
             {studyLabel ? (
               <>
+                {linkedStudyId && (
+                  <span className="px-1 py-0.5 rounded bg-emerald-100 border border-emerald-400 text-emerald-900 text-[8px] font-black mr-1">
+                    ✓ Study
+                  </span>
+                )}
                 {studySec && (
                   <span className="px-1 py-0.5 rounded bg-indigo-200/80 text-indigo-950 text-[9px] font-black mr-1">
                     {studySec}
@@ -812,6 +837,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
               setStudyLabel('');
               setStudyCat('');
               setStudySec('');
+              setStudyDate('');
+              setStudyPreacher('');
+              setLinkedStudyId('');
             }}
             className="p-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 cursor-pointer shrink-0"
             title="Clear subject"
@@ -821,74 +849,52 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         )}
       </div>
 
-      {studyPickerOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[10160] bg-indigo-950/75 backdrop-blur-xs flex items-center justify-center p-3"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setStudyPickerOpen(false);
-            }}
-          >
-            <div className="w-full max-w-lg rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden animate-pop">
-              <div className="px-4 py-3 bg-gradient-to-r from-indigo-950 via-purple-950 to-teal-900 border-b-2 border-amber-400 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 style={{ color: '#FFFFFF' }} className="text-sm font-black truncate">
-                    Select Subject · {memberName}
-                  </h3>
-                  <p className="text-[10px] font-bold text-amber-200">
-                    {weekLabel} · All Study Subjects &amp; Categories (Live)
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStudyPickerOpen(false)}
-                  className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-                  aria-label="Close"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="p-4 space-y-3 max-h-[75dvh] overflow-y-auto care-scroll">
-                <StudySubjectPicker
-                  value={studyKey}
-                  careUser={careUser}
-                  onSelect={(s) => {
-                    setStudyKey(s.subjectKey);
-                    setStudyLabel(s.subjectLabel);
-                    setStudyCat(s.academy);
-                    setStudySec(s.sectionLabel);
-                    setStudyPickerOpen(false);
-                  }}
-                />
-                <div className="flex items-center justify-end gap-2">
-                  {studyKey && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStudyKey('');
-                        setStudyLabel('');
-                        setStudyCat('');
-                        setStudySec('');
-                        setStudyPickerOpen(false);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-700 text-xs font-extrabold cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setStudyPickerOpen(false)}
-                    className="px-4 py-1.5 rounded-xl border border-purple-200 text-xs font-extrabold text-slate-700 cursor-pointer"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      {studyPickerOpen && careUser && (
+        <TargetStudyModal
+          open={true}
+          member={member}
+          defaultDate={studyDate || undefined}
+          defaultSubjectKey={studyKey || undefined}
+          fullHierarchy={hierarchy}
+          careUser={careUser}
+          source="study"
+          subtitle={`${weekLabel} · Updates BOTH Input → Study & this Visit week`}
+          confirmLabel="Save Study & Link Visit"
+          onSaved={async (newStudyId, saved) => {
+            const nextKey = saved?.subjectKey || studyKey;
+            const nextLabel = saved?.subjectLabel || studyLabel;
+            const nextCat = saved?.academy || studyCat;
+            const nextSec = saved?.sectionLabel || studySec;
+            const nextDate = saved?.date || studyDate;
+            const nextPreacher = saved?.preacherName || studyPreacher;
+            setStudyKey(nextKey);
+            setStudyLabel(nextLabel);
+            setStudyCat(nextCat);
+            setStudySec(nextSec);
+            setStudyDate(nextDate);
+            setStudyPreacher(nextPreacher);
+            setLinkedStudyId(newStudyId);
+            // Auto-save Visit week immediately so both Visit & Study stay 100% synced!
+            await onSave({
+              visitor1: v1.trim(),
+              visitor2: v2.trim(),
+              visitor3: v3.trim(),
+              unityVisit: unity,
+              subject: subject.trim(),
+              studySubjectKey: nextKey || undefined,
+              studySubjectLabel: nextLabel || undefined,
+              studyCategory: nextCat || undefined,
+              studySectionLabel: nextSec || undefined,
+              studyDate: nextDate || undefined,
+              studyPreacherName: nextPreacher || undefined,
+              linkedStudyId: newStudyId,
+            });
+            setJustSaved(true);
+            window.setTimeout(() => setJustSaved(false), 2000);
+          }}
+          onClose={() => setStudyPickerOpen(false)}
+        />
+      )}
 
       {/* Row 3: Notes Preview Button → Opens Fullscreen Unlimited Editor Modal */}
       <button
@@ -991,6 +997,9 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                             studySubjectLabel: studyLabel || undefined,
                             studyCategory: studyCat || undefined,
                             studySectionLabel: studySec || undefined,
+                            studyDate: studyDate || undefined,
+                            studyPreacherName: studyPreacher || undefined,
+                            linkedStudyId: linkedStudyId || undefined,
                           });
                           setJustSaved(true);
                           window.setTimeout(() => setJustSaved(false), 2000);

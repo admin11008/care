@@ -18,6 +18,12 @@ import {
 } from '../utils/academies';
 import { MemberAvatar } from './MemberAvatar';
 import {
+  ACADEMY_ROLE_DEFS,
+  resolveRosterMembers,
+  useAcademyRoleRoster,
+  type AcademyRoleKey,
+} from './AcademyRolesModal';
+import {
   Award,
   BookOpen,
   Check,
@@ -32,6 +38,7 @@ import {
   Plus,
   Save,
   Search,
+  Shield,
   Sun,
   Trash2,
   UserCheck,
@@ -242,6 +249,10 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
   const [search, setSearch] = useState('');
   const [customSubjects, setCustomSubjects] = useState<CustomStudySubjectDef[]>([]);
 
+  // Bottom-sheet / modal state for viewing Teacher / Leader / S/J / Overseer lists
+  const academyRoster = useAcademyRoleRoster(Boolean(careUser));
+  const [rolesSheetRole, setRolesSheetRole] = useState<AcademyRoleKey | null>(null);
+
   // Bottom-sheet / modal state for editing Member 1 - 3 slots
   const [editingSlot, setEditingSlot] = useState<EditingSlotTarget | null>(null);
   const [pickerQuery, setPickerQuery] = useState('');
@@ -289,6 +300,15 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
     );
     return [...list].sort((a, b) => a.name.localeCompare(b.name));
   }, [fullHierarchy.members, member?.projectId]);
+
+  const rosterByRole = useMemo(() => {
+    return {
+      teacherMemberIds: resolveRosterMembers(academyRoster.teacherMemberIds, candidateMembers),
+      leaderMemberIds: resolveRosterMembers(academyRoster.leaderMemberIds, candidateMembers),
+      sjMemberIds: resolveRosterMembers(academyRoster.sjMemberIds, candidateMembers),
+      ovMemberIds: resolveRosterMembers(academyRoster.ovMemberIds, candidateMembers),
+    };
+  }, [academyRoster, candidateMembers]);
 
   const filteredCandidates = useMemo(() => {
     if (!editingSlot) return [];
@@ -629,6 +649,39 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
           </div>
         </div>
 
+        {/* Academy Signers Directory Strip (Teacher, Leader, S/J, Overseer) */}
+        <div className="care-card rounded-2xl p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black text-indigo-950 flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-amber-600" />
+              Academy Signers List
+            </span>
+            <span className="text-[10px] font-bold text-slate-500">Tap role to view names</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {ACADEMY_ROLE_DEFS.map((def) => {
+              const Icon = def.icon;
+              const count = rosterByRole[def.key].length;
+              return (
+                <button
+                  key={def.key}
+                  type="button"
+                  onClick={() => setRolesSheetRole(def.key)}
+                  className={`px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-1.5 transition-all active:scale-[0.98] cursor-pointer ${def.badgeCls}`}
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="text-[11px] font-extrabold truncate">{def.label}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-white/80 text-[10px] font-black tabular-nums shrink-0">
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Sticky-friendly Horizontal Level / Book Strip + Compact Filter */}
         <div className="care-card rounded-2xl p-3 space-y-2.5">
           {/* Single-row horizontal scroll pills — super comfy on phones */}
@@ -864,18 +917,29 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                             })}
                           </div>
 
-                          {/* Read-Only Signer Slots (TCH / LDR / S/J / OV) */}
+                          {/* Read-Only Signer Slots (TCH / LDR / S/J / OV) — tap to see appointed signers list */}
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
                             {SIGNER_SLOTS.map((slot) => {
                               const data = slots?.[slot.key];
                               const checked = Boolean(data?.checked);
+                              const roleKey: AcademyRoleKey =
+                                slot.key === 'teacher'
+                                  ? 'teacherMemberIds'
+                                  : slot.key === 'leader'
+                                  ? 'leaderMemberIds'
+                                  : slot.key === 'sj'
+                                  ? 'sjMemberIds'
+                                  : 'ovMemberIds';
                               return (
-                                <div
+                                <button
                                   key={slot.key}
-                                  className={`rounded-xl px-2.5 py-1.5 border text-[10px] ${
+                                  type="button"
+                                  onClick={() => setRolesSheetRole(roleKey)}
+                                  title={`View ${slot.label} list`}
+                                  className={`text-left rounded-xl px-2.5 py-1.5 border text-[10px] transition-all active:scale-[0.98] cursor-pointer ${
                                     checked
                                       ? slot.checkedCls
-                                      : 'bg-white/70 border-slate-200 text-slate-400'
+                                      : 'bg-white/70 border-slate-200 text-slate-400 hover:border-amber-300'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-1">
@@ -899,7 +963,7 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                                       {formatStamp(data.checkedAt)}
                                     </p>
                                   )}
-                                </div>
+                                </button>
                               );
                             })}
                           </div>
@@ -1104,6 +1168,118 @@ export const MemberAcademyPortal: React.FC<MemberAcademyPortalProps> = ({
                 >
                   <Save className="w-4 h-4 text-amber-300" />
                   {savingSlot ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Phone-Friendly Bottom Sheet / Modal for Teacher, Leader, S/J & Overseer List */}
+      {rolesSheetRole &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10300] bg-slate-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setRolesSheetRole(null)}
+          >
+            <div
+              className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border-t-2 sm:border-2 border-amber-400 shadow-2xl flex flex-col max-h-[85vh] overflow-hidden animate-pop"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="px-4 py-3.5 bg-gradient-to-r from-indigo-950 via-purple-900 to-teal-900 text-white flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Shield className="w-4 h-4 text-amber-300 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black truncate">Academy Signers List</h3>
+                    <p className="text-[10px] font-bold text-amber-200/90">
+                      Teacher · Leader · Saengdonim / Jibsanim · Overseer
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRolesSheetRole(null)}
+                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* 4 Role Tabs */}
+              <div className="p-2.5 border-b border-purple-100 grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-50/70">
+                {ACADEMY_ROLE_DEFS.map((def) => {
+                  const Icon = def.icon;
+                  const active = rolesSheetRole === def.key;
+                  const count = rosterByRole[def.key].length;
+                  return (
+                    <button
+                      key={def.key}
+                      type="button"
+                      onClick={() => setRolesSheetRole(def.key)}
+                      className={`px-2.5 py-2 rounded-xl text-[11px] font-extrabold border flex items-center justify-between gap-1 cursor-pointer transition-all ${
+                        active
+                          ? `bg-gradient-to-r ${def.headerCls} text-white border-transparent shadow-sm`
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-amber-300'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1 min-w-0">
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{def.short}</span>
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums shrink-0 ${
+                          active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Members in Selected Role */}
+              {(() => {
+                const activeDef = ACADEMY_ROLE_DEFS.find((d) => d.key === rolesSheetRole)!;
+                const list = rosterByRole[rolesSheetRole];
+                return (
+                  <div className="flex-1 overflow-y-auto care-scroll p-3.5 space-y-2 min-h-[200px]">
+                    <p className="text-xs font-black text-indigo-950">
+                      {activeDef.label} ({list.length})
+                    </p>
+                    {list.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
+                        No {activeDef.label} appointed yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {list.map((m, idx) => (
+                          <div
+                            key={m.id}
+                            className={`rounded-2xl px-3 py-2.5 border flex items-center gap-3 ${activeDef.badgeCls}`}
+                          >
+                            <span className="w-6 h-6 rounded-full bg-white/80 text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                              {idx + 1}
+                            </span>
+                            <MemberAvatar name={m.name} photo={m.photo} size="sm" />
+                            <span className="text-sm font-extrabold truncate">{m.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Footer */}
+              <div className="p-3 border-t border-purple-100 bg-slate-50/80">
+                <button
+                  type="button"
+                  onClick={() => setRolesSheetRole(null)}
+                  className="w-full py-2.5 rounded-xl bg-indigo-950 text-amber-100 text-xs font-extrabold cursor-pointer"
+                >
+                  Close
                 </button>
               </div>
             </div>

@@ -1356,7 +1356,7 @@ service cloud.firestore {
 
     // 1d. Singleton Academy Signing Roles Configuration
     match /config/academyRoles {
-      allow read: if isActiveStaff();
+      allow read: if isActiveStaff() || isConfirmedMember();
       allow create, update: if isActiveAdmin() &&
         isValidAcademyRoles(request.resource.data);
       allow delete: if isActiveAdmin();

@@ -70,8 +70,8 @@ const CareContext = createContext<CareContextValue | null>(null);
 
 function readInitialMonthKey(): string {
   try {
-    const saved = localStorage.getItem('care_month_key');
-    if (saved && /^\d{4}-(0[1-9]|1[0-2])$/.test(saved)) return saved;
+    // Clear any legacy saved month so the app ALWAYS opens on the present month!
+    localStorage.removeItem('care_month_key');
   } catch {}
   return formatMonthKey(new Date());
 }
@@ -134,9 +134,6 @@ export const CareProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setMonthKey = useCallback((key: string) => {
     setMonthKeyState(key);
-    try {
-      localStorage.setItem('care_month_key', key);
-    } catch {}
     // Swap in cached records for the newly chosen month immediately (~1ms)
     setRecordsByMember(fastCacheSync.getRecords(key));
     setPrevRecordsByMember(fastCacheSync.getRecords(shiftMonthKey(key, -1)));

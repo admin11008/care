@@ -7,6 +7,7 @@ import type { Member, MemberLocation, StudyEntry } from '../types/care';
 import { useStudyCatalog } from '../utils/studySubjects';
 import { formatLifeNumber } from '../utils/lifeNumber';
 import { TargetStudyModal } from './StudyAndVisitModals';
+import { RichNoteContent } from './RichNoteEditor';
 import {
   computeAcademySummary,
   ELOHIM_SECTIONS,
@@ -510,7 +511,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                                       </p>
                                     )}
                                     {visit.subject && (
-                                      <p className="text-[10px] font-bold text-slate-600">{visit.subject}</p>
+                                      <RichNoteContent text={visit.subject} compact />
                                     )}
                                   </div>
                                 );

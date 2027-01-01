@@ -39,6 +39,8 @@ import { emitOpenMemberProfile, useHierarchyTagsVisible } from '../utils/careEve
 import { ViewModeBar, type ViewMode } from './ViewModeBar';
 import { PaginationBar, usePagination } from './PaginationBar';
 import { TargetStudyModal } from './StudyAndVisitModals';
+import { RichNoteEditor } from './RichNoteEditor';
+import { summarizeRichNote } from '../utils/richLinks';
 import {
   ArrowUpDown,
   Check,
@@ -1036,25 +1038,41 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
         />
       )}
 
-      {/* Row 3: Notes Preview Button → Opens Fullscreen Unlimited Editor Modal */}
-      <button
-        type="button"
-        onClick={() => {
-          setSubjectDraft(subject);
-          setSubjectModalOpen(true);
-        }}
-        className={`w-full px-2 py-1.5 rounded-lg border text-left flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
-          subject.trim()
-            ? 'bg-amber-50/70 border-amber-300 text-slate-800 hover:border-amber-500'
-            : 'bg-amber-50/35 border-amber-200/80 text-slate-400 hover:border-amber-400'
-        }`}
-        title={locked ? 'View full visit notes' : 'Open fullscreen notes editor'}
-      >
-        <span className="text-[11px] font-bold truncate flex-1">
-          {subject.trim() ? subject : 'Notes...'}
-        </span>
-        <Maximize2 className="w-3 h-3 text-amber-600 shrink-0" />
-      </button>
+      {/* Row 3: Notes Preview Button → Opens Fullscreen Rich Notes Editor Modal */}
+      {(() => {
+        const noteSum = summarizeRichNote(subject);
+        const totalRich = noteSum.embedCount + noteSum.bookmarkCount + noteSum.linkCount;
+        return (
+          <button
+            type="button"
+            onClick={() => {
+              setSubjectDraft(subject);
+              setSubjectModalOpen(true);
+            }}
+            className={`w-full px-2 py-1.5 rounded-lg border text-left flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
+              subject.trim()
+                ? 'bg-amber-50/70 border-amber-300 text-slate-800 hover:border-amber-500'
+                : 'bg-amber-50/35 border-amber-200/80 text-slate-400 hover:border-amber-400'
+            }`}
+            title={locked ? 'View full visit notes' : 'Open fullscreen notes & links editor'}
+          >
+            <span className="text-[11px] font-bold truncate flex-1 flex items-center gap-1 min-w-0">
+              {totalRich > 0 && (
+                <span className="px-1 py-0.2 rounded bg-indigo-100 border border-indigo-300 text-indigo-900 text-[9px] font-black shrink-0">
+                  {noteSum.embedCount > 0 ? `${noteSum.embedCount}E` : ''}
+                  {noteSum.embedCount > 0 && noteSum.bookmarkCount > 0 ? '·' : ''}
+                  {noteSum.bookmarkCount > 0 ? `${noteSum.bookmarkCount}B` : ''}
+                  {noteSum.embedCount === 0 && noteSum.bookmarkCount === 0 ? `${noteSum.linkCount}L` : ''}
+                </span>
+              )}
+              <span className="truncate">
+                {subject.trim() ? noteSum.previewText || 'Links attached' : 'Notes...'}
+              </span>
+            </span>
+            <Maximize2 className="w-3 h-3 text-amber-600 shrink-0" />
+          </button>
+        );
+      })()}
 
       {subjectModalOpen &&
         createPortal(
@@ -1086,15 +1104,14 @@ const VisitWeekBox: React.FC<VisitWeekBoxProps> = ({
                 </button>
               </div>
 
-              {/* Fullscreen Unlimited Writing Area */}
+              {/* Fullscreen Unlimited Rich Writing & Link Embed Area */}
               <div className="flex-1 p-3 sm:p-5 flex flex-col min-h-0">
-                <textarea
+                <RichNoteEditor
                   autoFocus={!locked}
                   readOnly={locked}
                   value={subjectDraft}
-                  onChange={(e) => setSubjectDraft(e.target.value)}
-                  placeholder="Write visit notes here (no limit)..."
-                  className="w-full flex-1 p-4 rounded-2xl bg-white border-2 border-amber-300/80 focus:border-violet-500 text-sm sm:text-base font-semibold text-slate-800 leading-relaxed outline-none resize-none care-scroll shadow-inner"
+                  onChange={setSubjectDraft}
+                  placeholder="Write visit notes here (no limit)... Paste any link for Bookmark / Embed / Link options!"
                 />
               </div>
 

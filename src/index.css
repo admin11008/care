@@ -1095,3 +1095,25 @@ html.care-protected img {
     visibility: hidden !important;
   }
 }
+
+/* Mobile-first compact tables: fit far more data cleanly on phone screens */
+@media (max-width: 767px) {
+  .care-table-scroller table th,
+  .care-table-scroller table td {
+    padding-left: 0.4rem !important;
+    padding-right: 0.4rem !important;
+    padding-top: 0.45rem !important;
+    padding-bottom: 0.45rem !important;
+    font-size: 11px !important;
+  }
+  .care-table-scroller table th.sticky,
+  .care-table-scroller table td.sticky {
+    max-width: 126px !important;
+    min-width: 108px !important;
+  }
+  .care-table-scroller table th.sticky:nth-child(2),
+  .care-table-scroller table td.sticky:nth-child(2) {
+    max-width: 82px !important;
+    min-width: 68px !important;
+  }
+}

@@ -307,6 +307,7 @@ export interface MemberAcademyRecord {
 }
 
 export type MainTab =
+  | 'home'
   | 'analytics'
   | 'dashboard'
   | 'input'

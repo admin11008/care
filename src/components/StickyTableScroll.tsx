@@ -205,6 +205,11 @@ export const StickyTableScroll: React.FC<StickyTableScrollProps> = ({
 
   return (
     <div className="relative">
+      {overflows && (
+        <div className="md:hidden px-2.5 py-1 bg-indigo-50/90 border-b border-indigo-200 flex items-center justify-between text-[10px] font-extrabold text-indigo-900">
+          <span>← Swipe table sideways to see all columns →</span>
+        </div>
+      )}
       <div
         ref={scrollerRef}
         className={`overflow-x-auto care-table-scroller ${className}`}

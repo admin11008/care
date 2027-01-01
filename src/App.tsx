@@ -122,6 +122,7 @@ import type {
   Member,
 } from './types/care';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
+import { HomeHubView } from './components/HomeHubView';
 import {
   BarChart3,
   BookMarked,
@@ -174,7 +175,7 @@ function readStored<T>(key: string, fallback: T): T {
 export function App() {
   const { careUser, authLoading, monthKey, setMonthKey, scopedHierarchy, fullHierarchy, pendingRecs, logout } = useCare();
   const [activeTab, setActiveTabState] = useState<MainTab>(() => {
-    const stored = readStored<MainTab>(STORAGE_KEYS.tab, 'dashboard');
+    const stored = readStored<MainTab>(STORAGE_KEYS.tab, 'home');
     return stored === 'analytics' ? 'dashboard' : stored;
   });
   const [dashboardMode, setDashboardMode] = useState<'all_status' | 'category'>(() => {
@@ -213,7 +214,7 @@ export function App() {
     itemId: string;
     rect: DOMRect;
   } | null>(null);
-  const [openMobileMenu, setOpenMobileMenu] = useState<MainTab | null>(null);
+  const [openMobileMenu, setOpenMobileMenu] = useState<MainTab | 'more' | null>(null);
   const [requestedDashView, setRequestedDashView] = useState<{ view: DashView; ts: number } | null>(null);
   const [requestedMissionBucket, setRequestedMissionBucket] = useState<{ id: string; ts: number } | null>(null);
   const [requestedMembersView, setRequestedMembersView] = useState<{ mode: ViewMode; ts: number } | null>(null);
@@ -553,6 +554,9 @@ export function App() {
 
   const getTabMenuItems = (tab: MainTab): TabMenuItem[] => {
     const now = Date.now();
+    if (tab === 'home') {
+      return [];
+    }
     if (tab === 'dashboard') {
       const openAllStatus = (view: DashView) => {
         setDashboardMode('all_status');
@@ -710,6 +714,12 @@ export function App() {
     icon: React.ReactNode;
     activeColor: string;
   }[] = [
+    {
+      id: 'home',
+      label: 'Home',
+      icon: <Home className="w-4 h-4" />,
+      activeColor: 'from-amber-600 via-purple-900 to-indigo-950 border border-amber-300/80',
+    },
     {
       id: 'dashboard',
       label: 'Dashboard',
@@ -961,47 +971,75 @@ export function App() {
 
       {/* Main Content Container */}
       <main className="w-full px-3 sm:px-6 lg:px-8 pt-2.5 space-y-2.5">
-        {/* Mobile 1-Tap Quick-Switch Strip (Always shows current page + easy horizontal sub-pills!) */}
-        {(() => {
+        {/* Mobile Compact Context Strip: always shows "← Home" + slim 1-tap switch pills */}
+        {activeTab !== 'home' && (() => {
           const curTab: MainTab = activeTab === 'analytics' ? 'dashboard' : activeTab;
           const mobileItems = getTabMenuItems(curTab);
-          if (!mobileItems || mobileItems.length <= 1) return null;
           return (
-            <div className="lg:hidden -mx-1 px-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-              <span className="px-2 py-1 rounded-lg bg-indigo-950 text-amber-300 text-[9.5px] font-black uppercase tracking-wider shrink-0">
+            <div className="lg:hidden -mx-1 px-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMobileMenu(null);
+                  setActiveTab('home');
+                }}
+                className="px-2 py-1 rounded-xl bg-indigo-950 text-amber-200 text-[10px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                title="Back to Home Launchpad"
+              >
+                <ChevronLeft className="w-3 h-3" />
+                Home
+              </button>
+              <span className="text-[11px] font-black text-indigo-950 shrink-0 px-0.5">
                 {navItems.find((n) => n.id === curTab)?.label || curTab}
               </span>
-              {mobileItems.map((sub) => (
-                <button
-                  key={`msh-${curTab}-${sub.id}`}
-                  type="button"
-                  onClick={() => {
-                    setOpenMobileMenu(null);
-                    sub.onSelect();
-                  }}
-                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
-                    sub.active
-                      ? 'bg-gradient-to-r from-amber-400 to-amber-300 border-amber-500 text-indigo-950 shadow-xs'
-                      : 'bg-white border-purple-200 text-indigo-950'
-                  }`}
-                >
-                  {sub.icon && (
-                    <span className={sub.active ? 'text-indigo-950' : 'text-violet-700'}>
-                      {sub.icon}
-                    </span>
-                  )}
-                  <span>{sub.label}</span>
-                </button>
-              ))}
+              {curTab === 'input' &&
+                mobileItems.map((sub) => (
+                  <button
+                    key={`msh-${curTab}-${sub.id}`}
+                    type="button"
+                    onClick={() => {
+                      setOpenMobileMenu(null);
+                      sub.onSelect();
+                    }}
+                    className={`px-2 py-1 rounded-xl text-[10.5px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                      sub.active
+                        ? 'bg-amber-400 border-amber-500 text-indigo-950 shadow-xs'
+                        : 'bg-white border-purple-200 text-indigo-950'
+                    }`}
+                  >
+                    <span>{sub.label}</span>
+                  </button>
+                ))}
             </div>
           );
         })()}
 
-        {/* Scope Drill-Down Tabs (shown on all tracking/dashboard tabs, hidden on Admin tab) */}
-        {activeTab !== 'admin' && <ScopeTabsBar scope={scope} onChange={setScope} />}
+        {/* Scope Drill-Down Tabs (shown on all tracking/dashboard tabs, hidden on Admin & Home) */}
+        {activeTab !== 'admin' && activeTab !== 'home' && (
+          <ScopeTabsBar scope={scope} onChange={setScope} />
+        )}
 
         <ViewErrorBoundary resetKey={`${activeTab}_${inputSubTab}`}>
         <Suspense fallback={<TabFallback />}>
+          {activeTab === 'home' && (
+            <HomeHubView
+              userName={careUser.linkedMemberName || careUser.displayName}
+              monthKey={monthKey}
+              memberCount={scopedHierarchy.members.filter((m) => !m.deleted).length}
+              isAdmin={isAdmin}
+              pendingRecsCount={pendingRecs.length}
+              onOpenInput={(sub) => {
+                setInputSubTab(sub);
+                setActiveTab('input');
+              }}
+              onOpenTab={(tab) => setActiveTab(tab)}
+              onOpenCategoryCharts={() => {
+                setDashboardMode('category');
+                setActiveTab('dashboard');
+              }}
+            />
+          )}
+
           {(activeTab === 'dashboard' || activeTab === 'analytics') &&
             (dashboardMode === 'category' || activeTab === 'analytics' ? (
               <AnalyticsView
@@ -1149,41 +1187,127 @@ export function App() {
       {openMobileMenu && (
         <MobileTabSheet
           open={true}
-          title={navItems.find((n) => n.id === openMobileMenu)?.label || 'Menu'}
-          items={getTabMenuItems(openMobileMenu)}
+          title={
+            openMobileMenu === 'more'
+              ? 'More Sections'
+              : navItems.find((n) => n.id === openMobileMenu)?.label || 'Menu'
+          }
+          items={
+            openMobileMenu === 'more'
+              ? [
+                  {
+                    id: 'more_mission',
+                    label: 'Mission',
+                    sublabel: '0W, Tithe 0, Visit 0 lists',
+                    icon: <Compass className="w-4 h-4" />,
+                    active: activeTab === 'mission',
+                    onSelect: () => setActiveTab('mission'),
+                  },
+                  {
+                    id: 'more_cultivate',
+                    label: 'Cultivate',
+                    sublabel: 'Position recommendations',
+                    icon: <Sprout className="w-4 h-4" />,
+                    active: activeTab === 'cultivate',
+                    onSelect: () => setActiveTab('cultivate'),
+                  },
+                  ...(isAdmin
+                    ? [
+                        {
+                          id: 'more_admin',
+                          label:
+                            pendingRecs.length > 0
+                              ? `Admin (${pendingRecs.length})`
+                              : 'Admin',
+                          sublabel: 'Structure, Leaders & Drive',
+                          icon: <Crown className="w-4 h-4 text-amber-500" />,
+                          active: activeTab === 'admin',
+                          onSelect: () => setActiveTab('admin'),
+                        },
+                      ]
+                    : []),
+                ]
+              : getTabMenuItems(openMobileMenu)
+          }
           onClose={() => setOpenMobileMenu(null)}
         />
       )}
 
-      {/* Mobile Bottom Tab Navigation (stays ALWAYS visible above menu sheets!) */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-[10130] care-bottom-nav px-1 py-1.5 h-[64px] flex items-center">
-        <div className="flex items-center justify-between gap-0.5 w-full overflow-x-auto no-scrollbar">
-          {navItems.map((item) => {
-            const active = activeTab === item.id;
-            const sheetOpen = openMobileMenu === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() =>
-                  setOpenMobileMenu((prev) => (prev === item.id ? null : item.id))
-                }
-                className={`flex flex-col items-center justify-center flex-1 min-w-[44px] py-1.5 px-0.5 rounded-xl transition-all cursor-pointer ${
-                  active || sheetOpen
-                    ? `bg-gradient-to-br ${item.activeColor} text-amber-50 shadow-sm`
-                    : 'text-indigo-950 hover:bg-amber-50'
-                }`}
-              >
-                {item.icon}
-                <span className="text-[8.5px] font-extrabold mt-0.5 leading-tight tracking-tight truncate max-w-full">
-                  {item.label}
-                  {(item.id === 'admin' || item.id === 'cultivate') && pendingRecs.length > 0
-                    ? `(${pendingRecs.length})`
-                    : ''}
-                </span>
-              </button>
-            );
-          })}
+      {/* Clean 5-Tab Mobile Bottom Navigation (Home · Input · Dashboard · Members · More) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-[10130] care-bottom-nav px-1.5 py-1.5 h-[62px] flex items-center">
+        <div className="grid grid-cols-5 gap-1 w-full">
+          {(
+            [
+              {
+                id: 'home' as const,
+                label: 'Home',
+                icon: <Home className="w-4 h-4" />,
+                active: activeTab === 'home' && !openMobileMenu,
+                onClick: () => {
+                  setOpenMobileMenu(null);
+                  setActiveTab('home');
+                },
+              },
+              {
+                id: 'input' as const,
+                label: 'Input',
+                icon: <ClipboardCheck className="w-4 h-4" />,
+                active: activeTab === 'input' || openMobileMenu === 'input',
+                onClick: () =>
+                  setOpenMobileMenu((prev) => (prev === 'input' ? null : 'input')),
+              },
+              {
+                id: 'dashboard' as const,
+                label: 'Status',
+                icon: <LayoutDashboard className="w-4 h-4" />,
+                active:
+                  (activeTab === 'dashboard' || activeTab === 'analytics') &&
+                  !openMobileMenu,
+                onClick: () => {
+                  setOpenMobileMenu(null);
+                  setActiveTab('dashboard');
+                },
+              },
+              {
+                id: 'members' as const,
+                label: 'Members',
+                icon: <Users className="w-4 h-4" />,
+                active: activeTab === 'members' && !openMobileMenu,
+                onClick: () => {
+                  setOpenMobileMenu(null);
+                  setActiveTab('members');
+                },
+              },
+              {
+                id: 'more' as const,
+                label: pendingRecs.length > 0 ? `More(${pendingRecs.length})` : 'More',
+                icon: <LayoutGrid className="w-4 h-4" />,
+                active:
+                  openMobileMenu === 'more' ||
+                  activeTab === 'mission' ||
+                  activeTab === 'cultivate' ||
+                  activeTab === 'admin',
+                onClick: () =>
+                  setOpenMobileMenu((prev) => (prev === 'more' ? null : 'more')),
+              },
+            ]
+          ).map((btn) => (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={btn.onClick}
+              className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all cursor-pointer ${
+                btn.active
+                  ? 'bg-gradient-to-br from-indigo-950 via-purple-900 to-amber-800 border border-amber-400/70 text-amber-50 shadow-sm'
+                  : 'text-indigo-950 hover:bg-amber-50'
+              }`}
+            >
+              {btn.icon}
+              <span className="text-[9.5px] font-extrabold mt-0.5 leading-tight truncate max-w-full">
+                {btn.label}
+              </span>
+            </button>
+          ))}
         </div>
       </nav>
     </div>

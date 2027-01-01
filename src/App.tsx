@@ -128,9 +128,14 @@ function readStored<T>(key: string, fallback: T): T {
 
 export function App() {
   const { careUser, authLoading, monthKey, setMonthKey, scopedHierarchy, fullHierarchy, pendingRecs, logout } = useCare();
-  const [activeTab, setActiveTabState] = useState<MainTab>(() =>
-    readStored<MainTab>(STORAGE_KEYS.tab, 'dashboard')
-  );
+  const [activeTab, setActiveTabState] = useState<MainTab>(() => {
+    const stored = readStored<MainTab>(STORAGE_KEYS.tab, 'dashboard');
+    return stored === 'analytics' ? 'dashboard' : stored;
+  });
+  const [dashboardMode, setDashboardMode] = useState<'all_status' | 'category'>(() => {
+    const stored = readStored<MainTab>(STORAGE_KEYS.tab, 'dashboard');
+    return stored === 'analytics' ? 'category' : 'all_status';
+  });
   const [inputSubTab, setInputSubTabState] = useState<InputSubTab>(() =>
     readStored<InputSubTab>(STORAGE_KEYS.inputSubTab, 'attendance')
   );
@@ -454,26 +459,104 @@ export function App() {
 
   const getTabMenuItems = (tab: MainTab): TabMenuItem[] => {
     const now = Date.now();
-    if (tab === 'analytics') {
-      return inputSectionMeta.map((s) => ({
-        id: s.id,
-        label: s.label,
-        sublabel: s.sublabel,
-        icon: s.icon,
-        active: activeTab === 'analytics' && analyticsCategory === s.id,
-        onSelect: () => {
-          setAnalyticsCategory(s.id);
-          setActiveTab('analytics');
-        },
-      }));
-    }
     if (tab === 'dashboard') {
+      const openAllStatus = (view: DashView) => {
+        setDashboardMode('all_status');
+        setActiveTab('dashboard');
+        setRequestedDashView({ view, ts: now });
+      };
+      const openCategory = (cat: InputSubTab) => {
+        setAnalyticsCategory(cat);
+        setDashboardMode('category');
+        setActiveTab('dashboard');
+      };
       return [
-        { id: 'overview', label: 'Overview & KPIs', sublabel: 'Full dashboard summary', icon: <LayoutDashboard className="w-4 h-4" />, active: activeTab === 'dashboard' && (!requestedDashView || requestedDashView.view === 'overview'), onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'overview', ts: now }); } },
-        { id: 'charts', label: 'Charts & Graphs', sublabel: 'Trends & breakdowns', icon: <BarChart3 className="w-4 h-4" />, active: activeTab === 'dashboard' && requestedDashView?.view === 'charts', onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'charts', ts: now }); } },
-        { id: 'compare', label: 'Month Compare', sublabel: 'Last vs This month', icon: <Clock className="w-4 h-4" />, active: activeTab === 'dashboard' && requestedDashView?.view === 'compare', onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'compare', ts: now }); } },
-        { id: 'table', label: 'Units Table', sublabel: 'Row-by-row breakdown', icon: <Table2 className="w-4 h-4" />, active: activeTab === 'dashboard' && requestedDashView?.view === 'table', onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'table', ts: now }); } },
-        { id: 'cards', label: 'Unit Cards', sublabel: 'Visual cards grid', icon: <LayoutGrid className="w-4 h-4" />, active: activeTab === 'dashboard' && requestedDashView?.view === 'cards', onSelect: () => { setActiveTab('dashboard'); setRequestedDashView({ view: 'cards', ts: now }); } },
+        {
+          id: 'all_status',
+          label: 'All Status',
+          sublabel: 'Overview, Charts, Compare & Units',
+          icon: <LayoutDashboard className="w-4 h-4" />,
+          active: activeTab === 'dashboard' && dashboardMode === 'all_status',
+          defaultExpanded: activeTab === 'dashboard' && dashboardMode === 'all_status',
+          onSelect: () => openAllStatus(requestedDashView?.view || 'overview'),
+          children: [
+            {
+              id: 'overview',
+              label: 'Overview & KPIs',
+              sublabel: 'Full dashboard summary',
+              icon: <LayoutDashboard className="w-4 h-4" />,
+              active:
+                activeTab === 'dashboard' &&
+                dashboardMode === 'all_status' &&
+                (!requestedDashView || requestedDashView.view === 'overview'),
+              onSelect: () => openAllStatus('overview'),
+            },
+            {
+              id: 'charts',
+              label: 'Charts & Graphs',
+              sublabel: 'Trends & breakdowns',
+              icon: <BarChart3 className="w-4 h-4" />,
+              active:
+                activeTab === 'dashboard' &&
+                dashboardMode === 'all_status' &&
+                requestedDashView?.view === 'charts',
+              onSelect: () => openAllStatus('charts'),
+            },
+            {
+              id: 'compare',
+              label: 'Month Compare',
+              sublabel: 'Last vs This month',
+              icon: <Clock className="w-4 h-4" />,
+              active:
+                activeTab === 'dashboard' &&
+                dashboardMode === 'all_status' &&
+                requestedDashView?.view === 'compare',
+              onSelect: () => openAllStatus('compare'),
+            },
+            {
+              id: 'table',
+              label: 'Units Table',
+              sublabel: 'Row-by-row breakdown',
+              icon: <Table2 className="w-4 h-4" />,
+              active:
+                activeTab === 'dashboard' &&
+                dashboardMode === 'all_status' &&
+                requestedDashView?.view === 'table',
+              onSelect: () => openAllStatus('table'),
+            },
+            {
+              id: 'cards',
+              label: 'Unit Cards',
+              sublabel: 'Visual cards grid',
+              icon: <LayoutGrid className="w-4 h-4" />,
+              active:
+                activeTab === 'dashboard' &&
+                dashboardMode === 'all_status' &&
+                requestedDashView?.view === 'cards',
+              onSelect: () => openAllStatus('cards'),
+            },
+          ],
+        },
+        {
+          id: 'category',
+          label: 'Category',
+          sublabel: '7 Category Analytics & Trends',
+          icon: <BarChart3 className="w-4 h-4" />,
+          active: activeTab === 'dashboard' && dashboardMode === 'category',
+          defaultExpanded: activeTab === 'dashboard' && dashboardMode === 'category',
+          onSelect: () => openCategory(analyticsCategory),
+          children: inputSectionMeta.map((s) => ({
+            id: `cat_${s.id}`,
+            label: s.label,
+            sublabel: s.sublabel,
+            icon: s.icon,
+            active:
+              activeTab === 'dashboard' &&
+              dashboardMode === 'category' &&
+              analyticsCategory === s.id,
+            onSelect: () => openCategory(s.id),
+          })),
+        },
       ];
     }
     if (tab === 'input') {
@@ -670,12 +753,6 @@ export function App() {
     activeColor: string;
   }[] = [
     {
-      id: 'analytics',
-      label: 'Analytics',
-      icon: <BarChart3 className="w-4 h-4" />,
-      activeColor: 'from-violet-950 via-purple-900 to-amber-800 border border-amber-300/80',
-    },
-    {
       id: 'dashboard',
       label: 'Dashboard',
       icon: <LayoutDashboard className="w-4 h-4" />,
@@ -866,21 +943,21 @@ export function App() {
         {activeTab !== 'admin' && <ScopeTabsBar scope={scope} onChange={setScope} />}
 
         <Suspense fallback={<TabFallback />}>
-          {activeTab === 'analytics' && (
-            <AnalyticsView
-              scope={scope}
-              category={analyticsCategory}
-              onCategoryChange={setAnalyticsCategory}
-            />
-          )}
-          {activeTab === 'dashboard' && (
-            <DashboardView
-              scope={scope}
-              onScopeChange={setScope}
-              onJumpToMission={handleJumpToMission}
-              requestedView={requestedDashView}
-            />
-          )}
+          {(activeTab === 'dashboard' || activeTab === 'analytics') &&
+            (dashboardMode === 'category' || activeTab === 'analytics' ? (
+              <AnalyticsView
+                scope={scope}
+                category={analyticsCategory}
+                onCategoryChange={setAnalyticsCategory}
+              />
+            ) : (
+              <DashboardView
+                scope={scope}
+                onScopeChange={setScope}
+                onJumpToMission={handleJumpToMission}
+                requestedView={requestedDashView}
+              />
+            ))}
 
           {activeTab === 'input' && (
             <div className="space-y-2">

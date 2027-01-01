@@ -6,9 +6,19 @@ import type {
   AcademySlotData,
   AcademySlotKey,
   AcademySubjectSlots,
+  CategorySubView,
+  CategorySubViewRequest,
+  CategoryTargetKey,
   HierarchyState,
   Member,
 } from '../types/care';
+import {
+  CategoryFocusPanel,
+  CategoryModeBar,
+  CategoryTargetPanel,
+  useCategoryTargets,
+  type CategoryFocusMemberRow,
+} from './CategoryFocusTarget';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { emitOpenMemberProfile } from '../utils/careEvents';
 import { MemberHierarchyBadges } from './MemberHierarchyBadges';
@@ -42,6 +52,7 @@ import {
 interface AcademyViewProps {
   mode: 'elohim' | 'preachingAcademy';
   scope: ScopeSelection;
+  requestedSubView?: CategorySubViewRequest | null;
 }
 
 type AcademySection = AcademySectionDef;
@@ -113,9 +124,19 @@ function computeProgress(
   };
 }
 
-export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
-  const { careUser, scopedHierarchy, fullHierarchy, academiesByMember } = useCare();
+export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requestedSubView }) => {
+  const { careUser, monthKey, scopedHierarchy, fullHierarchy, academiesByMember } = useCare();
   const sections = mode === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
+  const targetCategory: CategoryTargetKey = mode === 'elohim' ? 'elohim' : 'preaching_academy';
+  const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || 'p0');
+  const targetsByMember = useCategoryTargets(targetCategory, monthKey, careUser);
+
+  useEffect(() => {
+    if (!requestedSubView) return;
+    setSubView(requestedSubView.view);
+    if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
+  }, [requestedSubView?.ts, requestedSubView?.view, requestedSubView?.focusBucket]);
 
   const [view, setViewState] = useState<'input' | 'summary'>(() => {
     try {
@@ -286,8 +307,59 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
     ? 'from-indigo-950 via-purple-900 to-amber-800'
     : 'from-emerald-950 via-teal-900 to-indigo-950';
 
+  const focusRows = useMemo<CategoryFocusMemberRow[]>(
+    () =>
+      scopedMembers.map((member) => {
+        const rec = academiesByMember[member.id];
+        const map = mode === 'elohim' ? rec?.elohim : rec?.preachingAcademy;
+        const prog = computeProgress(map, sections);
+        return {
+          member,
+          value: prog.pct,
+          displayBadge: `${prog.pct}%`,
+        };
+      }),
+    [scopedMembers, academiesByMember, mode, sections]
+  );
+
+  const scopedTargetCount = useMemo(
+    () => scopedMembers.reduce((sum, m) => sum + (targetsByMember[m.id] ? 1 : 0), 0),
+    [scopedMembers, targetsByMember]
+  );
+
   return (
     <div className="space-y-3">
+      <CategoryModeBar
+        category={targetCategory}
+        subView={subView}
+        onSubViewChange={setSubView}
+        focusBucket={focusBucket}
+        onFocusBucketChange={setFocusBucket}
+        targetCount={scopedTargetCount}
+      />
+      {subView === 'focus' ? (
+        <CategoryFocusPanel
+          category={targetCategory}
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+          bucket={focusBucket}
+          onBucketChange={setFocusBucket}
+          onOpenTargetView={() => setSubView('target')}
+        />
+      ) : subView === 'target' ? (
+        <CategoryTargetPanel
+          category={targetCategory}
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+        />
+      ) : (
+        <>
       {/* Compact Cute Header + Inline Stats */}
       <div className="care-card rounded-2xl px-3.5 py-2.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1001,6 +1073,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope }) => {
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

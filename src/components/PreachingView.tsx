@@ -1,7 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useCare } from '../context/CareContext';
 import { togglePreachingSlot } from '../services/careService';
-import type { Member } from '../types/care';
+import type { CategorySubView, CategorySubViewRequest, Member } from '../types/care';
+import {
+  CategoryFocusPanel,
+  CategoryModeBar,
+  CategoryTargetPanel,
+  useCategoryTargets,
+  type CategoryFocusMemberRow,
+} from './CategoryFocusTarget';
 import {
   computeMemberStats,
   getDaysInMonth,
@@ -41,6 +48,7 @@ import { CompactSearch } from './CompactSearch';
 
 interface PreachingViewProps {
   scope: ScopeSelection;
+  requestedSubView?: CategorySubViewRequest | null;
 }
 
 type PreachingFilter = 'all' | '0' | '1-4' | '5-8' | '9-12' | '12+';
@@ -59,7 +67,7 @@ const COL_TINTS = [
   'bg-emerald-50/40',
 ];
 
-export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
+export const PreachingView: React.FC<PreachingViewProps> = ({ scope, requestedSubView }) => {
   const {
     careUser,
     monthKey,
@@ -71,6 +79,15 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
   } = useCare();
   const isAdmin = careUser?.role === 'admin';
   const tagsVisible = useHierarchyTagsVisible();
+  const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || '0d');
+  const targetsByMember = useCategoryTargets('preaching', monthKey, careUser);
+
+  useEffect(() => {
+    if (!requestedSubView) return;
+    setSubView(requestedSubView.view);
+    if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
+  }, [requestedSubView?.ts, requestedSubView?.view, requestedSubView?.focusBucket]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<PreachingFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -249,8 +266,57 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
     });
   };
 
+  const focusRows = useMemo<CategoryFocusMemberRow[]>(
+    () =>
+      scopedMembers.map((member) => {
+        const stats = computeMemberStats(recordsByMember[member.id], weeks, daysInMonth);
+        return {
+          member,
+          value: stats.preachingTotalDays,
+          displayBadge: `${stats.preachingTotalDays}d`,
+        };
+      }),
+    [scopedMembers, recordsByMember, weeks, daysInMonth]
+  );
+
+  const scopedTargetCount = useMemo(
+    () => scopedMembers.reduce((sum, m) => sum + (targetsByMember[m.id] ? 1 : 0), 0),
+    [scopedMembers, targetsByMember]
+  );
+
   return (
     <div className="space-y-2">
+      <CategoryModeBar
+        category="preaching"
+        subView={subView}
+        onSubViewChange={setSubView}
+        focusBucket={focusBucket}
+        onFocusBucketChange={setFocusBucket}
+        targetCount={scopedTargetCount}
+      />
+      {subView === 'focus' ? (
+        <CategoryFocusPanel
+          category="preaching"
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+          bucket={focusBucket}
+          onBucketChange={setFocusBucket}
+          onOpenTargetView={() => setSubView('target')}
+        />
+      ) : subView === 'target' ? (
+        <CategoryTargetPanel
+          category="preaching"
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+        />
+      ) : (
+        <>
       {/* Ultra-compact KPI Pills */}
       <div className="flex flex-wrap items-center gap-1.5">
         <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
@@ -737,6 +803,8 @@ export const PreachingView: React.FC<PreachingViewProps> = ({ scope }) => {
         }}
         onClose={() => setPickerState(null)}
       />
+        </>
+      )}
     </div>
   );
 };

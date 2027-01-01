@@ -985,3 +985,110 @@ export async function removeAttendanceTarget(monthKey: string, memberId: string)
   const id = `${monthKey}_${memberId}`;
   await deleteDoc(doc(db, 'attendanceTargets', id));
 }
+
+export async function saveCategoryTarget(
+  category: import('../types/care').CategoryTargetKey,
+  monthKey: string,
+  member: Member,
+  patch: { note: string; goalValue?: number | null },
+  actor: CareUser,
+  isNew: boolean
+): Promise<void> {
+  const id = `${category}_${monthKey}_${member.id}`;
+  const ref = doc(db, 'categoryTargets', id);
+  const now = Date.now();
+  const payload: Record<string, unknown> = {
+    id,
+    category,
+    monthKey,
+    memberId: member.id,
+    projectId: member.projectId,
+    areaId: member.areaId,
+    ageId: member.ageId,
+    groupId: member.groupId,
+    unitId: member.unitId,
+    note: patch.note.trim().slice(0, 1000),
+    updatedAt: now,
+    updatedBy: actor.uid,
+    updatedByName: resolveActorName(actor),
+  };
+  if (patch.goalValue && patch.goalValue >= 1 && patch.goalValue <= 100) {
+    payload.goalValue = Math.round(patch.goalValue);
+  } else if (patch.goalValue === null) {
+    payload.goalValue = deleteField();
+  }
+  if (isNew) {
+    payload.createdAt = now;
+    payload.createdBy = actor.uid;
+    await setDoc(ref, payload);
+  } else {
+    await updateDoc(ref, payload);
+  }
+  touchLastActive(actor.uid);
+}
+
+export async function batchAddCategoryTargets(
+  category: import('../types/care').CategoryTargetKey,
+  monthKey: string,
+  members: Member[],
+  note: string,
+  goalValue: number | undefined,
+  actor: CareUser,
+  existingIds: Set<string>
+): Promise<void> {
+  if (members.length === 0) return;
+  const now = Date.now();
+  const cleanNote = note.trim().slice(0, 1000);
+  const validGoal =
+    goalValue && goalValue >= 1 && goalValue <= 100 ? Math.round(goalValue) : undefined;
+  const ops = members.map((member) => {
+    const id = `${category}_${monthKey}_${member.id}`;
+    const ref = doc(db, 'categoryTargets', id);
+    const isExisting = existingIds.has(id);
+    const data: Record<string, unknown> = {
+      id,
+      category,
+      monthKey,
+      memberId: member.id,
+      projectId: member.projectId,
+      areaId: member.areaId,
+      ageId: member.ageId,
+      groupId: member.groupId,
+      unitId: member.unitId,
+      note: cleanNote,
+      updatedAt: now,
+      updatedBy: actor.uid,
+      updatedByName: resolveActorName(actor),
+    };
+    if (validGoal !== undefined) data.goalValue = validGoal;
+    if (!isExisting) {
+      data.createdAt = now;
+      data.createdBy = actor.uid;
+    }
+    return { ref, data, isExisting };
+  });
+
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 400).forEach((op) => {
+      if (op.isExisting) {
+        const updateData = { ...op.data };
+        if (!cleanNote) delete updateData.note;
+        batch.update(op.ref, updateData);
+      } else {
+        batch.set(op.ref, op.data);
+      }
+    });
+    await batch.commit();
+  }
+  touchLastActive(actor.uid);
+}
+
+export async function removeCategoryTarget(
+  category: import('../types/care').CategoryTargetKey,
+  monthKey: string,
+  memberId: string
+): Promise<void> {
+  const id = `${category}_${monthKey}_${memberId}`;
+  await deleteDoc(doc(db, 'categoryTargets', id));
+}

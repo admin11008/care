@@ -326,6 +326,41 @@ export interface AttendanceTargetEntry {
   updatedByName?: string;
 }
 
+export type CategoryTargetKey =
+  | 'sabbath_school'
+  | 'tithe'
+  | 'preaching'
+  | 'elohim'
+  | 'preaching_academy'
+  | 'visit';
+
+export type CategorySubView = 'input' | 'focus' | 'target';
+
+export interface CategorySubViewRequest {
+  view: CategorySubView;
+  focusBucket?: string;
+  ts: number;
+}
+
+export interface CategoryTargetEntry {
+  id: string; // `${category}_${monthKey}_${memberId}`
+  category: CategoryTargetKey;
+  monthKey: string; // YYYY-MM
+  memberId: string;
+  projectId: string;
+  areaId: string;
+  ageId: string;
+  groupId: string;
+  unitId: string;
+  goalValue?: number; // 1..100 (weeks, days, or %)
+  note: string; // Leader note (0..1000 chars)
+  createdAt?: number;
+  createdBy?: string;
+  updatedAt?: number;
+  updatedBy?: string;
+  updatedByName?: string;
+}
+
 export type InputSubTab =
   | 'attendance'
   | 'sabbath_school'

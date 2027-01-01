@@ -66,10 +66,14 @@ const TabFallback = () => (
 import type {
   AttendanceFocusBucket,
   AttendanceSubView,
+  CategorySubView,
+  CategorySubViewRequest,
+  CategoryTargetKey,
   InputSubTab,
   MainTab,
   Member,
 } from './types/care';
+import { CATEGORY_FOCUS_CONFIGS } from './components/CategoryFocusTarget';
 import { formatMonthTitle, shiftMonthKey } from './utils/calendar';
 import {
   BarChart3,
@@ -164,6 +168,9 @@ export function App() {
     focusBucket?: AttendanceFocusBucket;
     ts: number;
   } | null>(null);
+  const [requestedCatViews, setRequestedCatViews] = useState<
+    Partial<Record<CategoryTargetKey, CategorySubViewRequest>>
+  >({});
   const [globalProfileMember, setGlobalProfileMember] = useState<Member | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
 
@@ -543,16 +550,65 @@ export function App() {
             ],
           };
         }
+        const catKey = s.id as CategoryTargetKey;
+        const cfg = CATEGORY_FOCUS_CONFIGS[catKey];
+        const curReq = requestedCatViews[catKey];
+        const curView: CategorySubView = curReq?.view || 'input';
+        const curBucket = curReq?.focusBucket || cfg.buckets[0].id;
+        const jumpCat = (view: CategorySubView, focusBucket?: string) => {
+          setInputSubTab(s.id);
+          setActiveTab('input');
+          setRequestedCatViews((prev) => ({
+            ...prev,
+            [catKey]: { view, focusBucket, ts: Date.now() },
+          }));
+        };
         return {
           id: s.id,
           label: s.label,
           sublabel: s.sublabel,
           icon: s.icon,
           active: activeTab === 'input' && inputSubTab === s.id,
-          onSelect: () => {
-            setInputSubTab(s.id);
-            setActiveTab('input');
-          },
+          defaultExpanded: activeTab === 'input' && inputSubTab === s.id,
+          onSelect: () => jumpCat('input'),
+          children: [
+            {
+              id: `${catKey}_input`,
+              label: 'Input Table',
+              sublabel: s.sublabel,
+              icon: <Table2 className="w-3.5 h-3.5" />,
+              active: activeTab === 'input' && inputSubTab === s.id && curView === 'input',
+              onSelect: () => jumpCat('input'),
+            },
+            {
+              id: `${catKey}_focus`,
+              label: 'Focus',
+              sublabel: cfg.autoSubtitle,
+              icon: <Crosshair className="w-3.5 h-3.5" />,
+              active: activeTab === 'input' && inputSubTab === s.id && curView === 'focus',
+              defaultExpanded: activeTab === 'input' && inputSubTab === s.id && curView === 'focus',
+              onSelect: () => jumpCat('focus', curBucket),
+              children: cfg.buckets.map((b) => ({
+                id: `${catKey}_focus_${b.id}`,
+                label: b.label,
+                sublabel: b.sublabel,
+                active:
+                  activeTab === 'input' &&
+                  inputSubTab === s.id &&
+                  curView === 'focus' &&
+                  curBucket === b.id,
+                onSelect: () => jumpCat('focus', b.id),
+              })),
+            },
+            {
+              id: `${catKey}_target`,
+              label: 'Target',
+              sublabel: 'Select Members & Note',
+              icon: <Target className="w-3.5 h-3.5" />,
+              active: activeTab === 'input' && inputSubTab === s.id && curView === 'target',
+              onSelect: () => jumpCat('target'),
+            },
+          ],
         };
       });
     }
@@ -831,14 +887,35 @@ export function App() {
               {inputSubTab === 'attendance' && (
                 <AttendanceView scope={scope} requestedSubView={requestedAttView} />
               )}
-              {inputSubTab === 'sabbath_school' && <SabbathSchoolView scope={scope} />}
-              {inputSubTab === 'tithe' && <TitheView scope={scope} />}
-              {inputSubTab === 'preaching' && <PreachingView scope={scope} />}
-              {inputSubTab === 'elohim' && <AcademyView mode="elohim" scope={scope} />}
-              {inputSubTab === 'preaching_academy' && (
-                <AcademyView mode="preachingAcademy" scope={scope} />
+              {inputSubTab === 'sabbath_school' && (
+                <SabbathSchoolView
+                  scope={scope}
+                  requestedSubView={requestedCatViews.sabbath_school}
+                />
               )}
-              {inputSubTab === 'visit' && <VisitView scope={scope} />}
+              {inputSubTab === 'tithe' && (
+                <TitheView scope={scope} requestedSubView={requestedCatViews.tithe} />
+              )}
+              {inputSubTab === 'preaching' && (
+                <PreachingView scope={scope} requestedSubView={requestedCatViews.preaching} />
+              )}
+              {inputSubTab === 'elohim' && (
+                <AcademyView
+                  mode="elohim"
+                  scope={scope}
+                  requestedSubView={requestedCatViews.elohim}
+                />
+              )}
+              {inputSubTab === 'preaching_academy' && (
+                <AcademyView
+                  mode="preachingAcademy"
+                  scope={scope}
+                  requestedSubView={requestedCatViews.preaching_academy}
+                />
+              )}
+              {inputSubTab === 'visit' && (
+                <VisitView scope={scope} requestedSubView={requestedCatViews.visit} />
+              )}
             </div>
           )}
 

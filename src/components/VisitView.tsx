@@ -2,7 +2,20 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCare } from '../context/CareContext';
 import { saveVisitWeek } from '../services/careService';
-import type { HierarchyState, Member, VisitWeekEntry } from '../types/care';
+import type {
+  CategorySubView,
+  CategorySubViewRequest,
+  HierarchyState,
+  Member,
+  VisitWeekEntry,
+} from '../types/care';
+import {
+  CategoryFocusPanel,
+  CategoryModeBar,
+  CategoryTargetPanel,
+  useCategoryTargets,
+  type CategoryFocusMemberRow,
+} from './CategoryFocusTarget';
 import { computeMemberStats, getDaysInMonth, getMonthWeeks } from '../utils/calendar';
 import { getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
 import { getAgeOrderIndex, stripPrefixNum } from '../utils/ordering';
@@ -32,12 +45,13 @@ import { CompactSearch } from './CompactSearch';
 
 interface VisitViewProps {
   scope: ScopeSelection;
+  requestedSubView?: CategorySubViewRequest | null;
 }
 
 type VisitFilter = 'all' | 'visited' | 'not_visited' | 'unity';
 type SortBy = 'format' | 'name_asc' | 'name_desc' | 'visits_desc';
 
-export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
+export const VisitView: React.FC<VisitViewProps> = ({ scope, requestedSubView }) => {
   const {
     careUser,
     monthKey,
@@ -49,6 +63,15 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
   } = useCare();
   const isAdmin = careUser?.role === 'admin';
   const tagsVisible = useHierarchyTagsVisible();
+  const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || 'v0');
+  const targetsByMember = useCategoryTargets('visit', monthKey, careUser);
+
+  useEffect(() => {
+    if (!requestedSubView) return;
+    setSubView(requestedSubView.view);
+    if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
+  }, [requestedSubView?.ts, requestedSubView?.view, requestedSubView?.focusBucket]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<VisitFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('format');
@@ -172,8 +195,61 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
     await saveVisitWeek(monthKey, member, weekKey, entry, careUser);
   };
 
+  const focusRows = useMemo<CategoryFocusMemberRow[]>(
+    () =>
+      scopedMembers.map((member) => {
+        const stats = computeMemberStats(recordsByMember[member.id], weeks, daysInMonth);
+        return {
+          member,
+          value: stats.visitsCount,
+          unityCount: stats.unityVisitsCount,
+          displayBadge:
+            stats.unityVisitsCount > 0
+              ? `${stats.visitsCount}W · Unity`
+              : `${stats.visitsCount}W`,
+        };
+      }),
+    [scopedMembers, recordsByMember, weeks, daysInMonth]
+  );
+
+  const scopedTargetCount = useMemo(
+    () => scopedMembers.reduce((sum, m) => sum + (targetsByMember[m.id] ? 1 : 0), 0),
+    [scopedMembers, targetsByMember]
+  );
+
   return (
     <div className="space-y-2">
+      <CategoryModeBar
+        category="visit"
+        subView={subView}
+        onSubViewChange={setSubView}
+        focusBucket={focusBucket}
+        onFocusBucketChange={setFocusBucket}
+        targetCount={scopedTargetCount}
+      />
+      {subView === 'focus' ? (
+        <CategoryFocusPanel
+          category="visit"
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+          bucket={focusBucket}
+          onBucketChange={setFocusBucket}
+          onOpenTargetView={() => setSubView('target')}
+        />
+      ) : subView === 'target' ? (
+        <CategoryTargetPanel
+          category="visit"
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+        />
+      ) : (
+        <>
       {/* Ultra-compact KPI Pills */}
       <div className="flex flex-wrap items-center gap-1.5">
         <LeaderInputAccessBadge rule={effectiveInputRule} isAdmin={isAdmin} />
@@ -515,6 +591,8 @@ export const VisitView: React.FC<VisitViewProps> = ({ scope }) => {
           onPageSizeChange={pagination.setPageSize}
           sizeOptions={[15, 25, 50]}
         />
+      )}
+        </>
       )}
     </div>
   );

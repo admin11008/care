@@ -232,6 +232,26 @@ rules_version = '2';
 //   - updatedBy: string (required, 1..128, == auth.uid)
 //   - updatedByName: string (optional, 0..120)
 //
+// Collection: categoryTargets
+// Document ID: {targetId} (format: `${category}_${monthKey}_${memberId}`)
+// Fields:
+//   - id: string (required, == {targetId}, 1..200, immutable)
+//   - category: string (required, enum: 'sabbath_school' | 'tithe' | 'preaching' | 'elohim' | 'preaching_academy' | 'visit', immutable)
+//   - monthKey: string (required, YYYY-MM, immutable)
+//   - memberId: string (required, 1..128, immutable)
+//   - projectId: string (required, 1..128)
+//   - areaId: string (required, 1..128)
+//   - ageId: string (required, 1..128)
+//   - groupId: string (required, 1..128)
+//   - unitId: string (required, 1..128)
+//   - goalValue: int (optional, 1..100 inclusive)
+//   - note: string (optional, 0..1000)
+//   - createdAt: int (optional, >= 0, immutable)
+//   - createdBy: string (optional, 1..128, == auth.uid on create, immutable)
+//   - updatedAt: int (optional, >= 0)
+//   - updatedBy: string (required, 1..128, == auth.uid)
+//   - updatedByName: string (optional, 0..120)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -967,6 +987,66 @@ service cloud.firestore {
              isValidOptionalString(data, 'updatedByName', 0, 120);
     }
 
+    function isValidCategoryTarget(data, targetId) {
+      return hasOnlyAllowedFields(data, [
+               'id',
+               'category',
+               'monthKey',
+               'memberId',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'goalValue',
+               'note',
+               'createdAt',
+               'createdBy',
+               'updatedAt',
+               'updatedBy',
+               'updatedByName'
+             ]) &&
+             hasRequiredFields(data, [
+               'id',
+               'category',
+               'monthKey',
+               'memberId',
+               'projectId',
+               'areaId',
+               'ageId',
+               'groupId',
+               'unitId',
+               'updatedBy'
+             ]) &&
+             isNonEmptyString(data.id, 200) &&
+             data.id == targetId &&
+             data.category in [
+               'sabbath_school',
+               'tithe',
+               'preaching',
+               'elohim',
+               'preaching_academy',
+               'visit'
+             ] &&
+             isValidMonthKey(data.monthKey) &&
+             isNonEmptyString(data.memberId, 128) &&
+             targetId == data.category + '_' + data.monthKey + '_' + data.memberId &&
+             isNonEmptyString(data.projectId, 128) &&
+             isNonEmptyString(data.areaId, 128) &&
+             isNonEmptyString(data.ageId, 128) &&
+             isNonEmptyString(data.groupId, 128) &&
+             isNonEmptyString(data.unitId, 128) &&
+             (!('goalValue' in data) ||
+               (data.goalValue is int && data.goalValue >= 1 && data.goalValue <= 100)) &&
+             isValidOptionalString(data, 'note', 0, 1000) &&
+             isValidOptionalInt(data, 'createdAt', 0) &&
+             isValidOptionalString(data, 'createdBy', 1, 128) &&
+             isValidOptionalInt(data, 'updatedAt', 0) &&
+             isNonEmptyString(data.updatedBy, 128) &&
+             data.updatedBy == request.auth.uid &&
+             isValidOptionalString(data, 'updatedByName', 0, 120);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -1234,7 +1314,19 @@ service cloud.firestore {
       allow delete: if isActiveStaff();
     }
 
-    // 9. Default Deny for All Other Paths
+    // 9. Monthly Category Targets Collection (Shared Target Member List by Category)
+    match /categoryTargets/{targetId} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff() &&
+        isValidCategoryTarget(request.resource.data, targetId) &&
+        createdByMatchesAuthOnCreate(request.resource.data);
+      allow update: if isActiveStaff() &&
+        isValidCategoryTarget(request.resource.data, targetId) &&
+        areImmutableFieldsUnchanged(['id', 'category', 'monthKey', 'memberId', 'createdAt', 'createdBy']);
+      allow delete: if isActiveStaff();
+    }
+
+    // 10. Default Deny for All Other Paths
     match /{document=**} {
       allow read, write: if false;
     }

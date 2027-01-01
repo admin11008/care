@@ -3,7 +3,14 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useCare } from '../context/CareContext';
 import { toggleSabbathSchoolWeek } from '../services/careService';
-import type { Member, MemberMonthRecord } from '../types/care';
+import type { CategorySubView, CategorySubViewRequest, Member, MemberMonthRecord } from '../types/care';
+import {
+  CategoryFocusPanel,
+  CategoryModeBar,
+  CategoryTargetPanel,
+  useCategoryTargets,
+  type CategoryFocusMemberRow,
+} from './CategoryFocusTarget';
 import { getMonthWeeks, shiftMonthKey, type WeekSchedule } from '../utils/calendar';
 import { fastCacheSync } from '../utils/fastCache';
 import { getHierarchyIndex, getMemberHierarchyFields, memberMatchesSearch } from '../utils/scope';
@@ -33,6 +40,7 @@ import {
 
 interface SabbathSchoolViewProps {
   scope: ScopeSelection;
+  requestedSubView?: CategorySubViewRequest | null;
 }
 
 type SSFilter = 'all' | '0w' | '1w' | '2w' | '3w' | '4w_plus';
@@ -135,7 +143,7 @@ function getStatusBadgeStyle(count: number): { label: string; cls: string } {
   };
 }
 
-export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope }) => {
+export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope, requestedSubView }) => {
   const {
     careUser,
     monthKey,
@@ -147,6 +155,15 @@ export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope }) =
     globalInputRule,
     effectiveInputRule,
   } = useCare();
+  const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
+  const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || '0w');
+  const targetsByMember = useCategoryTargets('sabbath_school', monthKey, careUser);
+
+  useEffect(() => {
+    if (!requestedSubView) return;
+    setSubView(requestedSubView.view);
+    if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
+  }, [requestedSubView?.ts, requestedSubView?.view, requestedSubView?.focusBucket]);
 
   const isAdmin = careUser?.role === 'admin';
   const tagsVisible = useHierarchyTagsVisible();
@@ -384,8 +401,55 @@ export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope }) =
     'bg-amber-500 text-white',
   ];
 
+  const focusRows = useMemo<CategoryFocusMemberRow[]>(
+    () =>
+      rows.map((r) => ({
+        member: r.member,
+        value: r.total,
+        displayBadge: `${r.total}W`,
+        lastDisplay: `Last: ${r.lastTotal}W`,
+      })),
+    [rows]
+  );
+
+  const scopedTargetCount = useMemo(
+    () => rows.reduce((sum, r) => sum + (targetsByMember[r.member.id] ? 1 : 0), 0),
+    [rows, targetsByMember]
+  );
+
   return (
     <div className="space-y-2.5">
+      <CategoryModeBar
+        category="sabbath_school"
+        subView={subView}
+        onSubViewChange={setSubView}
+        focusBucket={focusBucket}
+        onFocusBucketChange={setFocusBucket}
+        targetCount={scopedTargetCount}
+      />
+      {subView === 'focus' ? (
+        <CategoryFocusPanel
+          category="sabbath_school"
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+          bucket={focusBucket}
+          onBucketChange={setFocusBucket}
+          onOpenTargetView={() => setSubView('target')}
+        />
+      ) : subView === 'target' ? (
+        <CategoryTargetPanel
+          category="sabbath_school"
+          monthKey={monthKey}
+          rows={focusRows}
+          fullHierarchy={fullHierarchy}
+          careUser={careUser}
+          targetsByMember={targetsByMember}
+        />
+      ) : (
+        <>
       {/* Compact Single-Line KPI Summary Strip */}
       <div className="flex flex-wrap items-center gap-1.5">
         <button
@@ -1006,6 +1070,8 @@ export const SabbathSchoolView: React.FC<SabbathSchoolViewProps> = ({ scope }) =
         onPageChange={pagination.setPage}
         onPageSizeChange={pagination.setPageSize}
       />
+        </>
+      )}
     </div>
   );
 };

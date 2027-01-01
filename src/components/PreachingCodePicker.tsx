@@ -88,7 +88,7 @@ export const PreachingCodePicker: React.FC<PreachingCodePickerProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] bg-slate-900/55 flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[10180] bg-slate-900/55 flex items-center justify-center p-3 sm:p-4"
       onClick={onClose}
     >
       <div

@@ -139,7 +139,7 @@ export const MemberPhotoModal: React.FC<MemberPhotoModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-5 bg-indigo-950/75"
+      className="fixed inset-0 z-[10160] flex items-center justify-center p-3 sm:p-5 bg-indigo-950/75"
       onClick={(e) => {
         if (e.target === e.currentTarget && !uploading && !removing) onClose();
       }}

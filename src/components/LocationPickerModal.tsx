@@ -246,7 +246,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 h-[100dvh] z-[10000] flex flex-col bg-indigo-950 text-white animate-pop">
+    <div className="fixed inset-0 h-[100dvh] z-[10160] flex flex-col bg-indigo-950 text-white animate-pop">
       {/* Top Royal Header */}
       <div className="px-3 sm:px-5 py-3 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 border-b-2 border-amber-400/80 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">

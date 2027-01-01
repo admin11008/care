@@ -61,12 +61,12 @@ export const MemoEditorModal: React.FC<MemoEditorModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] bg-indigo-950/80 flex items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[10150] bg-indigo-950/80 flex items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <div className="w-full h-full sm:h-[92dvh] sm:max-w-4xl sm:rounded-3xl bg-[#faf6ee] border-0 sm:border-2 border-amber-400 shadow-2xl flex flex-col overflow-hidden animate-pop">
+      <div className="w-full h-[100dvh] sm:h-[92dvh] sm:max-w-4xl sm:rounded-3xl bg-[#faf6ee] border-0 sm:border-2 border-amber-400 shadow-2xl flex flex-col overflow-hidden animate-pop">
         {/* Royal Fullscreen Header */}
         <div className="bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 px-4 sm:px-6 py-3.5 border-b-2 border-amber-400 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
@@ -112,7 +112,7 @@ export const MemoEditorModal: React.FC<MemoEditorModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-6 py-3 bg-white border-t-2 border-amber-400/60 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white border-t-2 border-amber-400/60 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             disabled={saving}

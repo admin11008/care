@@ -167,7 +167,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] bg-indigo-950/80 flex items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[10150] bg-indigo-950/80 flex items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

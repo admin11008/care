@@ -135,7 +135,7 @@ export const ShiftMembersModal: React.FC<ShiftMembersModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-4 bg-slate-900/55"
+      className="fixed inset-0 z-[10160] flex items-center justify-center p-3 sm:p-4 bg-slate-900/55"
       onClick={onCancel}
     >
       <form

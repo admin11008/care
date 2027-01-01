@@ -2013,7 +2013,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-4 bg-slate-900/55"
+            className="fixed inset-0 z-[10150] flex items-center justify-center p-3 sm:p-4 bg-slate-900/55"
             onClick={() => setDetailModal(null)}
           >
             <div

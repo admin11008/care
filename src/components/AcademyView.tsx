@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCare } from '../context/CareContext';
-import { resolveActorName, saveAcademySlot } from '../services/careService';
+import {
+  createCustomStudySubject,
+  deleteCustomStudySubject,
+  resolveActorName,
+  saveAcademySlot,
+} from '../services/careService';
 import type {
   AcademySlotData,
   AcademySlotKey,
@@ -41,20 +46,26 @@ import {
   PREACHING_ACADEMY_SECTIONS,
   type AcademySectionDef,
 } from '../utils/academies';
+import { useStudyCatalog } from '../utils/studySubjects';
+import { formatMonthTitle, parseMonthKey } from '../utils/calendar';
 import {
   ArrowUpDown,
   Award,
   BookOpen,
   Check,
   ChevronDown,
+  ClipboardList,
   Clock,
   Filter,
+  FolderPlus,
   GraduationCap,
   LayoutGrid,
   ListChecks,
   Lock,
   Search,
   Table2,
+  Target,
+  Trash2,
   X,
   User,
 } from 'lucide-react';
@@ -136,7 +147,54 @@ function computeProgress(
 
 export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requestedSubView }) => {
   const { careUser, monthKey, scopedHierarchy, fullHierarchy, academiesByMember } = useCare();
-  const sections = mode === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
+  const { customSubjects } = useStudyCatalog(true);
+  const baseSections = mode === 'elohim' ? ELOHIM_SECTIONS : PREACHING_ACADEMY_SECTIONS;
+  const customSubjectsForMode = useMemo(
+    () => customSubjects.filter((s) => s.categoryId === mode),
+    [customSubjects, mode]
+  );
+
+  // Live merge: built-in sections + any custom subjects added in Study/Academy!
+  const sections: AcademySection[] = useMemo(() => {
+    const merged: AcademySection[] = baseSections.map((sec) => ({
+      ...sec,
+      items: [...sec.items],
+    }));
+    const byLabel = new Map<string, AcademySection>();
+    merged.forEach((sec) => byLabel.set(sec.label.toLowerCase(), sec));
+
+    customSubjectsForMode.forEach((sub) => {
+      const secLabel = (sub.sectionLabel || 'Custom').trim();
+      const key = secLabel.toLowerCase();
+      let target = byLabel.get(key);
+      if (!target) {
+        const short = secLabel
+          .split(/\s+/)
+          .map((w) => w[0] || '')
+          .join('')
+          .toUpperCase()
+          .slice(0, 4);
+        target = {
+          id: `CS_${secLabel.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 18)}`,
+          label: secLabel,
+          shortLabel: secLabel.length <= 6 ? secLabel : short || 'NEW',
+          items: [],
+        };
+        merged.push(target);
+        byLabel.set(key, target);
+      }
+      if (!target.items.some((it) => it.key === sub.subjectKey)) {
+        target.items.push({ key: sub.subjectKey, label: sub.subjectLabel });
+      }
+    });
+    return merged;
+  }, [baseSections, customSubjectsForMode]);
+
+  const totalSubjectsCount = useMemo(
+    () => sections.reduce((sum, s) => sum + s.items.length, 0),
+    [sections]
+  );
+
   const targetCategory: CategoryTargetKey = mode === 'elohim' ? 'elohim' : 'preaching_academy';
   const [subView, setSubView] = useState<CategorySubView>(requestedSubView?.view || 'input');
   const [focusBucket, setFocusBucket] = useState<string>(requestedSubView?.focusBucket || 'p25');
@@ -148,13 +206,19 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     if (requestedSubView.focusBucket) setFocusBucket(requestedSubView.focusBucket);
   }, [requestedSubView?.ts, requestedSubView?.view, requestedSubView?.focusBucket]);
 
-  const [view, setViewState] = useState<'input' | 'summary'>(() => {
+  const [view, setViewState] = useState<'input' | 'summary' | 'logs'>(() => {
     try {
       const saved = localStorage.getItem(`care_academy_view_v2_${mode}`);
-      if (saved === 'input' || saved === 'summary') return saved;
+      if (saved === 'input' || saved === 'summary' || saved === 'logs') return saved;
     } catch {}
     return 'summary';
   });
+  const [logsRange, setLogsRange] = useState<'month' | 'all'>('month');
+  const [showSubjectMgr, setShowSubjectMgr] = useState(false);
+  const [newSubSection, setNewSubSection] = useState('');
+  const [newSubLabel, setNewSubLabel] = useState('');
+  const [subSaving, setSubSaving] = useState(false);
+  const [subError, setSubError] = useState<string | null>(null);
   const [matrixMode, setMatrixMode] = useState<'sections' | 'subjects'>('sections');
   const [tableSectionFilter, setTableSectionFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<
@@ -182,7 +246,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     return sections[0].id;
   });
 
-  const setView = (next: 'input' | 'summary') => {
+  const setView = (next: 'input' | 'summary' | 'logs') => {
     setViewState(next);
     try {
       localStorage.setItem(`care_academy_view_v2_${mode}`, next);
@@ -207,7 +271,11 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     setStatusFilter('all');
     try {
       const savedView = localStorage.getItem(`care_academy_view_v2_${mode}`);
-      setViewState(savedView === 'input' || savedView === 'summary' ? savedView : 'summary');
+      setViewState(
+        savedView === 'input' || savedView === 'summary' || savedView === 'logs'
+          ? savedView
+          : 'summary'
+      );
     } catch {
       setViewState('summary');
     }
@@ -388,9 +456,6 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
   const isAdmin = careUser?.role === 'admin';
   const canEditSJ = Boolean(isAdmin || careUser?.canSignSJ);
   const title = isElohim ? 'Elohim Academy' : 'Preaching Academy';
-  const subtitle = isElohim
-    ? 'Levels 1–5 · Staff of Moses 1 & 2'
-    : 'Books 1–8 · 80 Subjects';
   const gradClass = isElohim
     ? 'from-indigo-950 via-purple-900 to-amber-800'
     : 'from-emerald-950 via-teal-900 to-indigo-950';
@@ -414,6 +479,119 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
     () => scopedMembers.reduce((sum, m) => sum + (targetsByMember[m.id] ? 1 : 0), 0),
     [scopedMembers, targetsByMember]
   );
+
+  // Build signed slot logs (This Month vs All Time) matching Study Tracker's Logs view!
+  const signedLogsData = useMemo(() => {
+    const { year, monthIndex } = parseMonthKey(monthKey);
+    const monthStart = new Date(year, monthIndex, 1).getTime();
+    const monthEnd = new Date(year, monthIndex + 1, 1).getTime();
+
+    const itemLookup = new Map<string, { sec: AcademySection; label: string }>();
+    sections.forEach((sec) => {
+      sec.items.forEach((it) => itemLookup.set(it.key, { sec, label: it.label }));
+    });
+
+    const all: {
+      id: string;
+      member: Member;
+      secId: string;
+      secShort: string;
+      secLabel: string;
+      itemKey: string;
+      itemLabel: string;
+      slotKey: AcademySlotKey;
+      slotShort: string;
+      signerName: string;
+      checkedAt: number;
+      inMonth: boolean;
+    }[] = [];
+
+    scopedMembers.forEach((member) => {
+      const rec = academiesByMember[member.id];
+      const map = mode === 'elohim' ? rec?.elohim : rec?.preachingAcademy;
+      if (!map) return;
+      Object.entries(map).forEach(([itemKey, slots]) => {
+        if (!slots) return;
+        const meta = itemLookup.get(itemKey);
+        if (!meta) return;
+        SLOTS.forEach((slot) => {
+          const sd = slots[slot.key];
+          if (!sd?.checked) return;
+          const ts = sd.checkedAt || rec?.updatedAt || 0;
+          const inMonth = ts >= monthStart && ts < monthEnd;
+          all.push({
+            id: `${member.id}_${itemKey}_${slot.key}`,
+            member,
+            secId: meta.sec.id,
+            secShort: meta.sec.shortLabel,
+            secLabel: meta.sec.label,
+            itemKey,
+            itemLabel: meta.label,
+            slotKey: slot.key,
+            slotShort: slot.short,
+            signerName: sd.name || rec?.updatedByName || '',
+            checkedAt: ts,
+            inMonth,
+          });
+        });
+      });
+    });
+
+    all.sort((a, b) => b.checkedAt - a.checkedAt);
+    const monthLogs = all.filter((l) => l.inMonth);
+    return { all, monthLogs };
+  }, [scopedMembers, academiesByMember, mode, sections, monthKey]);
+
+  const filteredSignedLogs = useMemo(() => {
+    let list = logsRange === 'month' ? signedLogsData.monthLogs : signedLogsData.all;
+    if (tableSectionFilter) {
+      list = list.filter((l) => l.secId === tableSectionFilter);
+    }
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter((l) => {
+        const hay = `${l.member.name} ${l.signerName} ${l.itemLabel} ${l.secLabel} ${l.slotShort}`.toLowerCase();
+        return hay.includes(q);
+      });
+    }
+    return list;
+  }, [logsRange, signedLogsData, tableSectionFilter, search]);
+
+  const handleAddAcademySubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!careUser || !newSubLabel.trim()) return;
+    setSubError(null);
+    setSubSaving(true);
+    try {
+      await createCustomStudySubject(
+        {
+          categoryId: mode,
+          categoryLabel: title,
+          sectionLabel: newSubSection.trim() || sections[sections.length - 1]?.label || 'Custom',
+          subjectLabel: newSubLabel,
+        },
+        careUser
+      );
+      setNewSubLabel('');
+      setNewSubSection('');
+    } catch (err) {
+      setSubError(err instanceof Error ? err.message : 'Could not add subject.');
+    } finally {
+      setSubSaving(false);
+    }
+  };
+
+  const handleDeleteCustomSubject = async (id: string) => {
+    try {
+      await deleteCustomStudySubject(id);
+    } catch (err) {
+      setSubError(err instanceof Error ? err.message : 'Could not delete subject.');
+    }
+  };
+
+  const activeScopeLabel = tableSectionFilter
+    ? `${sections.find((s) => s.id === tableSectionFilter)?.shortLabel || tableSectionFilter} (${visibleTableSubjects.length})`
+    : `All (${totalSubjectsCount})`;
 
   return (
     <div className="space-y-3">
@@ -448,77 +626,145 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
         />
       ) : (
         <>
-      {/* Compact Cute Header + Inline Stats */}
-      <div className="care-card rounded-2xl px-3.5 py-2.5 space-y-2">
+      {/* Royal Header + KPI Strip + Section Chips (Full parity with Study Tracker!) */}
+      <div className="care-card rounded-3xl p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className={`w-8 h-8 rounded-xl bg-gradient-to-br ${gradClass} text-white flex items-center justify-center shadow-sm shrink-0`}
+              className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${gradClass} border border-amber-300 text-white flex items-center justify-center shadow-sm shrink-0`}
             >
-              {isElohim ? <GraduationCap className="w-4 h-4" /> : <BookOpen className="w-4 h-4" />}
+              {isElohim ? (
+                <GraduationCap className="w-5 h-5 text-amber-200" />
+              ) : (
+                <BookOpen className="w-5 h-5 text-amber-200" />
+              )}
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-extrabold text-indigo-950 leading-tight truncate">{title}</h2>
-              <p className="text-[10px] text-slate-500 font-bold truncate">{subtitle}</p>
+              <h2 className="text-base sm:text-lg font-black text-indigo-950 leading-tight truncate">
+                {title} · {formatMonthTitle(monthKey)}
+              </h2>
+              <p className="text-[11px] font-bold text-slate-600 truncate">
+                {scopedMembers.length} members · {totalSubjectsCount} subjects across {sections.length}{' '}
+                sections · Synced live with Study Tracker
+              </p>
             </div>
           </div>
 
-          {/* Cute Compact Inline KPI Pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="px-2 py-1 rounded-lg bg-purple-50 border border-purple-200 text-[10px] font-extrabold text-indigo-950 tabular-nums">
-              Members: {memberRows.length}
-            </span>
-            <span className="px-2 py-1 rounded-lg bg-violet-50 border border-violet-300 text-[10px] font-extrabold text-violet-800 tabular-nums">
-              Progress: {overallStats.avgPct}%
-            </span>
-            <span className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-[10px] font-extrabold text-emerald-800 tabular-nums">
-              Done: {overallStats.totalCompleted}
-            </span>
-            <span className="px-2 py-1 rounded-lg bg-pink-50 border border-pink-300 text-[10px] font-extrabold text-pink-800 tabular-nums">
-              Stamps: {overallStats.totalChecks}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search / Life No..."
-                className="w-36 sm:w-40 pl-8 pr-2.5 py-1.5 rounded-xl bg-white border border-purple-200 text-[11px] font-semibold outline-none focus:border-pink-400"
-              />
-            </div>
-
+          <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex p-0.5 rounded-xl bg-purple-100/80 border border-purple-300">
               <button
                 type="button"
                 onClick={() => setView('summary')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer ${
                   view === 'summary'
                     ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-200 shadow-xs'
                     : 'text-indigo-950 hover:bg-white/70'
                 }`}
               >
-                <Table2 className="w-3 h-3" />
-                Members Table
+                <Table2 className="w-3.5 h-3.5" />
+                Members Table ({memberRows.length})
               </button>
               <button
                 type="button"
                 onClick={() => setView('input')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer ${
                   view === 'input'
                     ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-200 shadow-xs'
                     : 'text-indigo-950 hover:bg-white/70'
                 }`}
               >
-                <LayoutGrid className="w-3 h-3" />
+                <LayoutGrid className="w-3.5 h-3.5" />
                 Input Cards
               </button>
+              <button
+                type="button"
+                onClick={() => setView('logs')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer ${
+                  view === 'logs'
+                    ? 'bg-gradient-to-r from-indigo-950 to-purple-900 text-amber-200 shadow-xs'
+                    : 'text-indigo-950 hover:bg-white/70'
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                Signed Logs ({filteredSignedLogs.length})
+              </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowSubjectMgr((v) => !v)}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                showSubjectMgr
+                  ? 'bg-indigo-950 border-amber-400 text-amber-200'
+                  : 'bg-amber-50 hover:bg-amber-100 border-amber-400 text-amber-950'
+              }`}
+            >
+              <FolderPlus className="w-4 h-4" />
+              Subjects
+            </button>
           </div>
         </div>
+
+        {/* Royal KPI Mini-Pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-indigo-900 text-[11px] font-black text-indigo-950 tabular-nums">
+            Members Started:{' '}
+            <span className="text-emerald-700">
+              {tableSummary.membersStarted}/{tableSummary.memberCount}
+            </span>
+          </div>
+          <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-emerald-600 text-[11px] font-black text-indigo-950 tabular-nums">
+            Avg Progress ({activeScopeLabel}):{' '}
+            <span className="text-emerald-700">{overallStats.avgPct}%</span>
+          </div>
+          <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-violet-600 text-[11px] font-black text-indigo-950 tabular-nums">
+            Done: <span className="text-violet-700">{overallStats.totalCompleted}</span>
+          </div>
+          <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-pink-600 text-[11px] font-black text-indigo-950 tabular-nums">
+            Stamps: <span className="text-pink-700">{overallStats.totalChecks}</span>
+          </div>
+          <div className="px-2.5 py-1 rounded-xl bg-white border border-purple-200 border-l-[3px] border-l-sky-600 text-[11px] font-black text-indigo-950 tabular-nums">
+            This Month: <span className="text-sky-700">{signedLogsData.monthLogs.length}</span>
+          </div>
+          <div className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-300 border-l-[3px] border-l-amber-500 text-[11px] font-black text-amber-950 tabular-nums inline-flex items-center gap-1">
+            <Target className="w-3 h-3 text-amber-600" />
+            Target: {scopedTargetCount}
+          </div>
+        </div>
+
+        {/* Dynamic Section Filter Chips right in Header */}
+        {sections.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setTableSectionFilter('')}
+              className={`px-2 py-0.5 rounded-lg border text-[10px] font-black cursor-pointer ${
+                !tableSectionFilter
+                  ? 'bg-amber-400 border-amber-500 text-indigo-950'
+                  : 'bg-purple-50 border-purple-200 text-slate-600 hover:border-amber-400'
+              }`}
+            >
+              All Sections ({sections.length})
+            </button>
+            {sections.map((sec) => (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() =>
+                  setTableSectionFilter(tableSectionFilter === sec.id ? '' : sec.id)
+                }
+                className={`px-2 py-0.5 rounded-lg border text-[10px] font-black cursor-pointer tabular-nums ${
+                  tableSectionFilter === sec.id
+                    ? 'bg-amber-400 border-amber-500 text-indigo-950'
+                    : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
+                }`}
+                title={sec.label}
+              >
+                {sec.shortLabel} ({sec.items.length})
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Sleek Thin Status Bar */}
         <div className="h-1.5 w-full rounded-full bg-purple-100 overflow-hidden">
@@ -529,42 +775,197 @@ export const AcademyView: React.FC<AcademyViewProps> = ({ mode, scope, requested
         </div>
       </div>
 
-      {view === 'summary' ? (
-        /* ROYAL ALL-MEMBERS PROGRESS TABLE (Matches Study Tracker Table!) */
-        <div className="space-y-2.5">
-          {/* Section Filter Chips */}
-          {sections.length > 1 && (
-            <div className="care-card rounded-2xl px-3 py-2 flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setTableSectionFilter('')}
-                className={`px-2.5 py-1 rounded-xl border text-[10px] font-black cursor-pointer ${
-                  !tableSectionFilter
-                    ? 'bg-indigo-950 border-amber-400 text-amber-200'
-                    : 'bg-white border-purple-200 text-slate-700 hover:border-amber-400'
-                }`}
-              >
-                All Sections ({sections.length})
-              </button>
-              {sections.map((sec) => (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() =>
-                    setTableSectionFilter(tableSectionFilter === sec.id ? '' : sec.id)
-                  }
-                  className={`px-2 py-1 rounded-xl border text-[10px] font-black cursor-pointer tabular-nums ${
-                    tableSectionFilter === sec.id
-                      ? 'bg-amber-400 border-amber-500 text-indigo-950'
-                      : 'bg-purple-50 border-purple-200 text-indigo-950 hover:border-amber-400'
-                  }`}
-                  title={sec.label}
+      {/* Inline Manage Custom Subjects Panel (auto-synced with Study Tracker!) */}
+      {showSubjectMgr && (
+        <div className="care-card rounded-3xl p-4 border-2 border-amber-400 space-y-3 animate-pop">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-indigo-950 flex items-center gap-1.5">
+                <FolderPlus className="w-4 h-4 text-amber-600" />
+                Manage {title} Subjects
+              </h3>
+              <p className="text-[11px] font-bold text-slate-500">
+                Add new subjects or levels/books here — updates live in {title}, Study Tracker &amp;
+                Target Study pickers.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSubjectMgr(false)}
+              className="p-1 rounded-lg hover:bg-purple-50 text-slate-500 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {subError && (
+            <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-300 rounded-xl px-3 py-1.5">
+              {subError}
+            </p>
+          )}
+
+          <form
+            onSubmit={handleAddAcademySubject}
+            className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-amber-50/70 border border-amber-300"
+          >
+            <input
+              type="text"
+              value={newSubSection}
+              onChange={(e) => setNewSubSection(e.target.value)}
+              placeholder={isElohim ? 'Section (e.g. Level 6)' : 'Section (e.g. Book 9)'}
+              className="w-44 px-2.5 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold outline-none focus:border-amber-500"
+            />
+            <input
+              type="text"
+              value={newSubLabel}
+              onChange={(e) => setNewSubLabel(e.target.value)}
+              placeholder="New subject title..."
+              className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold outline-none focus:border-amber-500"
+            />
+            <button
+              type="submit"
+              disabled={subSaving || !newSubLabel.trim()}
+              className="care-btn-primary px-4 py-1.5 rounded-xl text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+            >
+              {subSaving ? 'Adding...' : 'Add Subject'}
+            </button>
+          </form>
+
+          {customSubjectsForMode.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto care-scroll">
+              {customSubjectsForMode.map((sub) => (
+                <span
+                  key={sub.id}
+                  className="px-2 py-1 rounded-lg bg-white border border-purple-200 text-[10px] font-bold text-indigo-950 inline-flex items-center gap-1.5"
                 >
-                  {sec.shortLabel} ({sec.items.length})
-                </button>
+                  <span className="px-1 rounded bg-amber-100 text-amber-950 font-black">
+                    {sub.sectionLabel}
+                  </span>
+                  <span className="truncate max-w-[220px]">{sub.subjectLabel}</span>
+                  {(careUser?.role === 'admin' || sub.createdBy === careUser?.uid) && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteCustomSubject(sub.id)}
+                      className="text-rose-600 hover:text-rose-800 cursor-pointer"
+                      title="Delete custom subject"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {view === 'logs' ? (
+        /* SIGNED LOGS VIEW (Matching Study Tracker's Study Logs!) */
+        <div className="space-y-2.5">
+          <div className="care-card rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search member, signer, subject, slot..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="inline-flex p-0.5 rounded-xl bg-purple-50 border border-purple-200">
+              <button
+                type="button"
+                onClick={() => setLogsRange('month')}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
+                  logsRange === 'month' ? 'bg-indigo-950 text-amber-200' : 'text-slate-600'
+                }`}
+              >
+                This Month ({signedLogsData.monthLogs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setLogsRange('all')}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
+                  logsRange === 'all' ? 'bg-indigo-950 text-amber-200' : 'text-slate-600'
+                }`}
+              >
+                All Time ({signedLogsData.all.length})
+              </button>
+            </div>
+          </div>
+
+          <div className="care-card rounded-3xl overflow-hidden">
+            <div className="px-4 py-2.5 bg-gradient-to-r from-indigo-950 via-purple-950 to-amber-900 border-b-2 border-amber-400/70 flex items-center justify-between">
+              <span style={{ color: '#FFFFFF' }} className="text-xs sm:text-sm font-black">
+                Signed Stamp Records ({filteredSignedLogs.length})
+              </span>
+            </div>
+
+            {filteredSignedLogs.length === 0 ? (
+              <div className="py-12 text-center space-y-1">
+                <p className="text-sm font-black text-slate-600">No signed records found</p>
+                <p className="text-xs font-semibold text-slate-400">
+                  Click any cell in <strong>Members Table</strong> or open{' '}
+                  <strong>Input Cards</strong> to sign slots.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-purple-100 max-h-[68vh] overflow-y-auto care-scroll">
+                {filteredSignedLogs.slice(0, 200).map((log) => (
+                  <div
+                    key={log.id}
+                    className="px-4 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 hover:bg-amber-50/40"
+                  >
+                    <div className="space-y-0.5 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {log.checkedAt > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-400 text-amber-950 text-[9px] font-black tabular-nums">
+                            {formatStamp(log.checkedAt)}
+                          </span>
+                        )}
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-100 border border-indigo-300 text-indigo-900 text-[9px] font-black">
+                          {log.secShort}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-400 text-emerald-900 text-[9px] font-black">
+                          {log.slotShort}
+                        </span>
+                      </div>
+                      <p className="text-xs font-black text-indigo-950 truncate">{log.itemLabel}</p>
+                      <div className="flex flex-wrap items-center gap-x-3 text-[11px] font-bold text-slate-600">
+                        <button
+                          type="button"
+                          onClick={() => emitOpenMemberProfile(log.member)}
+                          className="text-indigo-950 hover:text-violet-700 hover:underline font-black cursor-pointer"
+                        >
+                          {log.member.name}
+                        </button>
+                        {log.signerName && (
+                          <span className="text-teal-800">Signed by: {log.signerName}</span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMemberId(log.member.id);
+                        setActiveSectionId(log.secId);
+                        setView('input');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-amber-50 border border-purple-200 hover:border-amber-400 text-[10px] font-black text-indigo-950 cursor-pointer shrink-0"
+                    >
+                      Open
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : view === 'summary' ? (
+        /* ROYAL ALL-MEMBERS PROGRESS TABLE (Matches Study Tracker Table!) */
+        <div className="space-y-2.5">
 
           {/* Control Bar */}
           <div className="care-card rounded-2xl p-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
